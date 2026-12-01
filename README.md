@@ -18,7 +18,8 @@ GitHub Pages works too: *Settings → Pages → deploy from branch*, then open t
   - ferns, wildflowers, mushrooms (fly agaric and boletes), logs and stumps
 
   Wind-blown grass bends as you walk through it. A trail winds through the woods, and there's a pond with cattails and lily pads.
-- **Ten animals**, each with its own behaviour: red deer (stags and hinds), red fox, grey wolf, European rabbit, wild boar, brown bear, badger, red squirrel (it climbs trees to escape), hedgehog (curls up), and tawny owl (perches, tracks you with its head, flies off).
+- **A journey to find ten animals.** There's exactly one of each, every one in its own hidden haunt. Prints lead off the trail to each haunt, and some have other signs: owl pellets under a dead snag, stripped cones under the squirrel's tree, churned mud by the boar. You'll hear their calls when you're close, and each notebook page holds a written clue. Finding one plays a short cinematic.
+- **Animal behaviour:** red deer (stags and hinds), red fox, grey wolf, European rabbit, wild boar, brown bear, badger, red squirrel (it climbs trees to escape), hedgehog (curls up), and tawny owl (perches, tracks you with its head, flies off).
   Animals hear you. Running gives you away and crouching lets you sneak.
 - **Binoculars:** hold right mouse (or press F) to raise them. Scroll to zoom. Keep an animal in the circle until it's identified.
 - **Field notebook (N):** a 3D leather journal. Each new species gets a pencil sketch made from your actual binocular view, a study drawing rendered from its 3D model, and notes on habitat, diet, rarity, number of sightings and closest distance. Turn pages with A/D.
@@ -35,7 +36,9 @@ GitHub Pages works too: *Settings → Pages → deploy from branch*, then open t
 | Right mouse / F | binoculars |
 | Mouse wheel | zoom |
 | N / Tab | notebook |
+| Space / click | skip a discovery cinematic |
 | A / D | turn pages |
+| hold Right mouse (notebook open) | bring the notebook up to read |
 | M | sound on/off |
 
 ## Source
@@ -54,6 +57,7 @@ node build.mjs
 | `30_world.js` | renderer, sky, fog, terrain shader, instanced LOD vegetation, grass, motes |
 | `35_clutter.js` | streamed 3D forest-floor debris and tree roots |
 | `40_animals.js` | animal bodies, coats and behaviour |
+| `45_journey.js` | haunts, tracks & signs, animal calls, discovery cinematics |
 | `50_player.js` | movement, collisions, binoculars, spotting |
 | `60_notebook.js` | the 3D field notebook |
 | `70_audio.js` | Web Audio soundscape |

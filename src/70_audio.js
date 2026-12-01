@@ -88,6 +88,33 @@ const Audio_ = {
   flutter(pos) { if (!this.ctx) return; const p = this.panner(pos); for (let i = 0; i < 8; i++) setTimeout(() => this.burst(p, 600, 1, 0.08, 0.5), i * 70); },
   page() { if (!this.ctx) return; this.burst(this.master, 3000, 0.5, 0.25, 0.25, 'highpass'); },
   scribble() { if (!this.ctx) return; for (let i = 0; i < 6; i++) setTimeout(() => this.burst(this.master, 4000 + Math.random() * 2000, 2, 0.09, 0.15), i * 90); },
+  chord() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    for (const [f, d] of [[220, 0], [277.2, 0.15], [329.6, 0.3], [440, 0.6], [554.4, 1.0]]) {
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(0.07, t + d + 1.2); g.gain.linearRampToValueAtTime(0.0001, t + 7.5);
+      o.connect(g).connect(this.master); o.start(t + d); o.stop(t + 8);
+    }
+  },
+  call(key, pos) {
+    if (!this.ctx) return;
+    const out = this.panner(pos), t = this.ctx.currentTime;
+    switch (key) {
+      case 'fox': for (let i = 0; i < 3; i++) this.tone(out, t + i * 0.5, 900, 520, 0.22, 0.5, 'sawtooth'); break;
+      case 'deer': this.tone(out, t, 140, 95, 2.2, 0.6, 'sawtooth'); this.tone(out, t + 0.05, 280, 190, 2.0, 0.2, 'triangle'); break;
+      case 'wolf': { const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = 'triangle';
+        o.frequency.setValueAtTime(380, t); o.frequency.linearRampToValueAtTime(620, t + 1.2); o.frequency.linearRampToValueAtTime(600, t + 3); o.frequency.linearRampToValueAtTime(420, t + 4.2);
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.45, t + 0.8); g.gain.linearRampToValueAtTime(0.0001, t + 4.4); o.connect(g).connect(out); o.start(t); o.stop(t + 4.5); break; }
+      case 'owl': this.tone(out, t, 520, 480, 0.7, 0.5, 'triangle'); for (let i = 0; i < 4; i++) this.tone(out, t + 1.1 + i * 0.13, 540, 500, 0.12, 0.35, 'triangle'); break;
+      case 'boar': for (let i = 0; i < 4; i++) setTimeout(() => this.burst(out, 160, 2, 0.25, 1.2, 'bandpass', this.brown), i * 320); break;
+      case 'bear': this.burst(out, 90, 1.5, 1.6, 1.6, 'bandpass', this.brown); break;
+      case 'squirrel': for (let i = 0; i < 14; i++) this.click(out, t + i * 0.06, 0.6); break;
+      case 'badger': for (let i = 0; i < 6; i++) this.tone(out, t + i * 0.09, 1800, 1300, 0.06, 0.25, 'square'); break;
+      case 'rabbit': for (let i = 0; i < 2; i++) setTimeout(() => this.burst(out, 120, 1, 0.12, 1.4, 'lowpass', this.brown), i * 180); break;
+      case 'hedgehog': for (let i = 0; i < 8; i++) setTimeout(() => this.burst(out, 2200, 1.5, 0.08, 0.8), i * 140); break;
+    }
+  },
   toggleMute() { if (!this.ctx) return; this.muted = !this.muted; this.master.gain.value = this.muted ? 0 : 0.8; toast(this.muted ? 'Sound off (M)' : 'Sound on (M)', 1200); },
   update() {
     if (!this.ctx) return;

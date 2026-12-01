@@ -15,21 +15,47 @@ const Notebook = {
   },
   build() {
     const g = new THREE.Group();
-    const W = 0.15, H = 0.21;
-    const leather = new THREE.MeshStandardMaterial({ color: 0x4a2a16, roughness: 0.55, fog: false });
-    const edge = new THREE.MeshStandardMaterial({ color: 0xd9cfb4, roughness: 0.9, fog: false });
+    const W = 0.15, H = 0.21, T = 0.005;
+    // pages bow up from the gutter then flatten toward the fore-edge
+    const pageY = (x) => T + 0.006 + 0.014 * (x < 0.03 ? Math.sin((x / 0.03) * Math.PI / 2) : 1) * (1 - 0.62 * (x / W));
+    this.pageY = pageY; this.W = W;
+    // pebbled leather normal map
+    const lt = paintTexture(256, 256, (u, v, c) => { const n = pfbm(u, v, 24, 24, 3, 61); const k = 0.85 + 0.3 * pfbm(u, v, 4, 4, 2, 62); c[0] = 92 * k; c[1] = 54 * k; c[2] = 30 * k; return n; }, 4);
+    lt.map.repeat.set(2, 2); lt.normalMap.repeat.set(2, 2);
+    const leather = new THREE.MeshStandardMaterial({ map: lt.map, normalMap: lt.normalMap, roughness: 0.5, fog: false });
+    // stacked page edges
+    const ec = document.createElement('canvas'); ec.width = 4; ec.height = 128;
+    const ex = ec.getContext('2d');
+    for (let y = 0; y < 128; y++) { const k = 205 + (y % 3 === 0 ? -35 : 0) + Math.floor(Math.random() * 14); ex.fillStyle = `rgb(${k},${k - 10},${k - 32})`; ex.fillRect(0, y, 4, 1); }
+    const et = new THREE.CanvasTexture(ec); et.colorSpace = THREE.SRGBColorSpace; et.wrapS = et.wrapT = THREE.RepeatWrapping;
+    const edge = new THREE.MeshStandardMaterial({ map: et, roughness: 0.9, fog: false });
     for (const s of [-1, 1]) {
-      const c = new THREE.Mesh(new THREE.BoxGeometry(W + 0.008, 0.003, H + 0.012), leather); c.position.set(s * (W / 2 + 0.004), -0.0015, 0); g.add(c);
-      const b = new THREE.Mesh(new THREE.BoxGeometry(W - 0.002, 0.01, H - 0.002), edge); b.position.set(s * (W / 2 + 0.001), 0.005, 0); g.add(b);
+      const c = new THREE.Mesh(new THREE.BoxGeometry(W + 0.012, T, H + 0.014), leather); c.position.set(s * (W / 2 + 0.006), T / 2 - 0.0005, 0); g.add(c);
+      // page block side walls following the page curve
+      const pos = [], uv = [], idx = [];
+      const N = 24;
+      const wall = (z) => {
+        const base = pos.length / 3;
+        for (let i = 0; i <= N; i++) {
+          const x = (i / N) * (W - 0.002) + 0.001, y = pageY(x);
+          pos.push(s * x, T, z, s * x, y, z); uv.push(i / N, 0, i / N, (y - T) / 0.004);
+        }
+        for (let i = 0; i < N; i++) { const a = base + i * 2; (z > 0) === (s > 0) ? idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3) : idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+      };
+      wall(H / 2 - 0.001); wall(-H / 2 + 0.001);
+      const xo = s * (W - 0.001), yo = pageY(W - 0.001), b0 = pos.length / 3;
+      pos.push(xo, T, -H / 2, xo, T, H / 2, xo, yo, H / 2, xo, yo, -H / 2); uv.push(0, 0, 1, 0, 1, (yo - T) / 0.004, 0, (yo - T) / 0.004);
+      s > 0 ? idx.push(b0, b0 + 2, b0 + 1, b0, b0 + 3, b0 + 2) : idx.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3);
+      const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); wg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); wg.setIndex(idx); wg.computeVertexNormals();
+      g.add(new THREE.Mesh(wg, new THREE.MeshStandardMaterial({ map: et, roughness: 0.9, fog: false, side: THREE.DoubleSide })));
     }
-    const spine = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, H + 0.012, 12, 1, true), leather); spine.rotation.x = Math.PI / 2; spine.position.y = -0.004; g.add(spine);
+    const spine = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, H + 0.014, 16, 1, true, Math.PI / 2, Math.PI), leather);
+    spine.rotation.x = Math.PI / 2; spine.position.y = 0.0; g.add(spine);
+    for (const z of [-1, 1]) { const hb = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.012, 8), new THREE.MeshStandardMaterial({ color: 0x8a1c1c, roughness: 0.6, fog: false })); hb.rotation.z = Math.PI / 2; hb.position.set(0, T + 0.004, z * (H / 2 - 0.002)); g.add(hb); }
     const pageGeo = (side) => {
-      const geo = new THREE.PlaneGeometry(W, H, 24, 1); geo.rotateX(-Math.PI / 2);
+      const geo = new THREE.PlaneGeometry(W, H, 32, 1); geo.rotateX(-Math.PI / 2);
       const pos = geo.attributes.position;
-      for (let i = 0; i < pos.count; i++) {
-        const x = pos.getX(i) + W / 2; // 0..W from spine
-        pos.setX(i, side * x); pos.setY(i, 0.0105 + 0.007 * Math.pow(1 - x / W, 3));
-      }
+      for (let i = 0; i < pos.count; i++) { const x = pos.getX(i) + W / 2; pos.setX(i, side * x); pos.setY(i, pageY(x) + 0.0003); }
       if (side < 0) { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); geo.index.array.reverse(); }
       geo.computeVertexNormals();
       return geo;
@@ -40,28 +66,35 @@ const Notebook = {
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
       this.canv[name] = { c, t };
     }
-    const pm = (t) => new THREE.MeshBasicMaterial({ map: t, fog: false, color: 0xe6e2da });
+    const pm = (t, side = THREE.FrontSide) => new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.32, roughness: 0.92, fog: false, side });
     this.pages.L = new THREE.Mesh(pageGeo(-1), pm(this.canv.L.t)); g.add(this.pages.L);
     this.pages.R = new THREE.Mesh(pageGeo(1), pm(this.canv.R.t)); g.add(this.pages.R);
     // flipping leaf: front = old right page, back = new left page
-    const flip = new THREE.Group(); flip.visible = false; g.add(flip);
-    const fg = new THREE.PlaneGeometry(W, H, 16, 1); fg.rotateX(-Math.PI / 2); fg.translate(W / 2, 0.0112, 0);
+    const flip = new THREE.Group(); flip.visible = false; flip.position.y = T + 0.018; g.add(flip);
+    const fg = new THREE.PlaneGeometry(W, H, 16, 1); fg.rotateX(-Math.PI / 2); fg.translate(W / 2, 0, 0);
     this.flipFront = new THREE.Mesh(fg, pm(this.canv.FR.t));
     const bg = fg.clone(); const uv = bg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
-    this.flipBack = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ map: this.canv.FL.t, fog: false, color: 0xe6e2da, side: THREE.BackSide }));
+    this.flipBack = new THREE.Mesh(bg, pm(this.canv.FL.t, THREE.BackSide));
     flip.add(this.flipFront, this.flipBack); this.flipGroup = flip;
-    // pencil & ribbon
-    const pencil = new THREE.Mesh(new THREE.CylinderGeometry(0.0038, 0.0038, 0.15, 6), new THREE.MeshStandardMaterial({ color: 0xd8941a, roughness: 0.45, fog: false }));
-    pencil.rotation.set(Math.PI / 2, 0, 0.12); pencil.position.set(W + 0.016, 0.004, 0.0); g.add(pencil);
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.0038, 0.02, 6), new THREE.MeshStandardMaterial({ color: 0xd8b48a, roughness: 0.8, fog: false }));
-    tip.rotation.set(-Math.PI / 2, 0, 0); tip.position.set(W + 0.016 - 0.0089, 0.004, -0.085); g.add(tip);
-    const rib = new THREE.Mesh(new THREE.PlaneGeometry(0.007, 0.26), new THREE.MeshStandardMaterial({ color: 0x7a1010, roughness: 0.5, side: THREE.DoubleSide, fog: false }));
-    rib.rotation.x = -Math.PI / 2 + 0.05; rib.position.set(0.004, 0.0185, 0.03); g.add(rib);
-    g.traverse((o) => { if (o.isMesh) o.renderOrder = 10; });
+    // hexagonal pencil with ferrule & eraser, tucked against the right page
+    const pen = new THREE.Group();
+    const pm2 = (c, r = 0.5, m = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, fog: false });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.0037, 0.0037, 0.14, 6), pm2(0x2f5a3a, 0.4)); pen.add(body);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.0037, 0.018, 6), pm2(0xd8b48a, 0.8)); tip.position.y = -0.079; tip.rotation.x = Math.PI; pen.add(tip);
+    const lead = new THREE.Mesh(new THREE.ConeGeometry(0.0012, 0.005, 6), pm2(0x222222, 0.3, 0.4)); lead.position.y = -0.0865; lead.rotation.x = Math.PI; pen.add(lead);
+    const fer = new THREE.Mesh(new THREE.CylinderGeometry(0.0039, 0.0039, 0.008, 12), pm2(0xb8a060, 0.3, 0.9)); fer.position.y = 0.074; pen.add(fer);
+    const er = new THREE.Mesh(new THREE.CylinderGeometry(0.0037, 0.0037, 0.007, 12), pm2(0xc86a6a, 0.8)); er.position.y = 0.0815; pen.add(er);
+    pen.rotation.set(Math.PI / 2, 0, -0.14); pen.position.set(W * 0.82, pageY(W * 0.82) + 0.004, 0.0); g.add(pen);
+    // silk ribbon draped down the gutter
+    const rg = new THREE.PlaneGeometry(0.0065, 0.29, 1, 24); rg.rotateX(-Math.PI / 2);
+    const rp = rg.attributes.position;
+    for (let i = 0; i < rp.count; i++) { const z = rp.getZ(i), t = (z + 0.145) / 0.29; rp.setX(i, rp.getX(i) + 0.004 + 0.012 * t); rp.setY(i, z < H / 2 ? pageY(0.006 + 0.012 * t) + 0.0006 : pageY(0.01) - (z - H / 2) * 1.6); }
+    rg.computeVertexNormals();
+    g.add(new THREE.Mesh(rg, new THREE.MeshStandardMaterial({ color: 0x8a1414, roughness: 0.35, side: THREE.DoubleSide, fog: false })));
+    g.traverse((o) => { if (o.isMesh) { o.renderOrder = 10; o.castShadow = false; o.receiveShadow = false; } });
     g.visible = false;
     camera.add(g);
     this.group = g;
-    const lamp = new THREE.PointLight(0xfff0dd, 0.25, 1.2); lamp.position.set(0, 0.25, 0.25); g.add(lamp);
   },
   // render every animal model to a small image for the "study drawing"
   renderStudies() {
@@ -118,8 +151,10 @@ const Notebook = {
     this.openT = clamp(this.openT + (target ? dt * 2.5 : -dt * 3), 0, 1);
     const e = this.openT * this.openT * (3 - 2 * this.openT);
     this.group.visible = this.openT > 0.001;
-    this.group.position.set(0, -0.06 - 0.4 * (1 - e), -0.34);
-    this.group.rotation.set(0.95 + 0.6 * (1 - e), 0, 0);
+    this.read = lerp(this.read || 0, this.isOpen && player.binocHeld ? 1 : 0, clamp(dt * 6, 0, 1));
+    const r = this.read * this.read * (3 - 2 * this.read), tt = performance.now() * 0.001;
+    this.group.position.set(lerp(0.05, 0, r) + Math.sin(tt * 0.7) * 0.002, lerp(-0.155, -0.075, r) - 0.45 * (1 - e) + Math.sin(tt * 1.1) * 0.0015, lerp(-0.52, -0.33, r));
+    this.group.rotation.set(lerp(1.0, 0.92, r) + 0.6 * (1 - e), lerp(-0.16, 0, r), lerp(0.07, 0, r));
     if (this.flipping) {
       const f = this.flipping;
       f.t = Math.min(1, f.t + dt * 2.4);
@@ -129,7 +164,7 @@ const Notebook = {
       const pos = this.flipFront.geometry.attributes.position, pb = this.flipBack.geometry.attributes.position;
       const bend = Math.sin(s * Math.PI) * 0.35 * (f.dir > 0 ? 1 : -1);
       for (let i = 0; i < pos.count; i++) {
-        const x = pos.getX(i), y = 0.0112 + bend * x * x * 2.5;
+        const x = pos.getX(i), y = bend * x * x * 2.5;
         pos.setY(i, y); pb.setY(i, y);
       }
       pos.needsUpdate = pb.needsUpdate = true;
@@ -145,11 +180,8 @@ const Notebook = {
     d.count++; d.closest = Math.min(d.closest, dist);
     if (first) {
       d.first = new Date();
-      pendingCapture = a.key; // grabbed right after this frame renders
-      const n = Object.values(this.data).filter((x) => x.count > 0).length;
-      toast(`<b>New species spotted — ${SPECIES[a.key].name}</b><br><i>${SPECIES[a.key].latin}</i> · sketched into your notebook <span class="k">N</span><br>${n} / ${Object.keys(SPECIES).length} species`, 5500);
-      Audio_.scribble();
       this.spread = Object.keys(SPECIES).indexOf(a.key) + 1;
+      Cutscene.start(a); // the cinematic grabs the sketch at its best moment
     } else toast(`${SPECIES[a.key].name} · sighting #${d.count} logged`, 2200);
     $('tally').textContent = `${Object.values(this.data).filter((x) => x.count > 0).length} / ${Object.keys(SPECIES).length} species`;
     if (this.isOpen) this.refresh();
@@ -172,7 +204,7 @@ const Notebook = {
     ink(ctx, 46, '#5a3a20'); ctx.fillText('Whisperwood — mixed old forest', 115, 255);
     ctx.strokeStyle = 'rgba(90,60,30,0.5)'; ctx.lineWidth = 3; scribbleLine(ctx, 110, 280, 760);
     ink(ctx, 40, '#2d2418');
-    const lines = ['Walk softly. Crouch (C) to sneak —', 'animals hear you running long before', 'you see them.', '', 'Raise the binoculars (right mouse / F),', 'hold an animal in the circle until it', 'is identified. Each new species is', 'sketched on its own page.', '', 'Scroll to zoom.  Turn pages: A / D.'];
+    const lines = ['One of each creature lives somewhere', 'in these woods — ten in all. Follow', 'tracks off the trail, listen for calls,', 'read the clue on each page.', '', 'Crouch (C) to sneak. Raise the', 'binoculars (right mouse / F) and hold', 'an animal in the circle to record it.', '', 'Turn pages: A / D.'];
     lines.forEach((l, i) => ctx.fillText(l, 115, 370 + i * 56));
     const mins = Math.floor((performance.now() - player.startTime) / 60000);
     ink(ctx, 40, '#5a3a20');
@@ -191,7 +223,7 @@ const Notebook = {
         ctx.strokeStyle = '#1d4a2a'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(116, y - 18); ctx.lineTo(130, y - 2); ctx.lineTo(160, y - 50); ctx.stroke();
         ink(ctx, 46, '#2d2418'); ctx.fillText(sp.name, 180, y);
         ink(ctx, 34, '#6a5a44'); ctx.fillText(`×${d.count}`, 690, y);
-      } else { ink(ctx, 46, 'rgba(60,50,40,0.35)'); ctx.fillText('? ? ?   ' + '★'.repeat(sp.rarity), 180, y); }
+      } else { ink(ctx, 46, 'rgba(60,50,40,0.4)'); ctx.fillText('? ? ?', 180, y); ink(ctx, 28, 'rgba(80,60,40,0.6)'); ctx.fillText(CLUES[k].split(/[.—]/)[0].slice(0, 46) + '…', 290, y - 4); }
     });
   },
   drawSpeciesLeft(ctx, key) {
@@ -221,6 +253,7 @@ const Notebook = {
     scribbleLine(ctx, 100, 320, 700);
     let y = 400;
     const para = (title, text) => { ink(ctx, 44, '#3a2a1a'); ctx.fillText(title, 100, y); y += 56; ink(ctx, 38, '#2d2418'); y = wrap(ctx, known ? text : '…', 120, y, 680, 50) + 26; };
+    if (!known) { ink(ctx, 44, '#3a2a1a'); ctx.fillText('Field clue', 100, y); y += 56; ink(ctx, 40, '#2d2418'); y = wrap(ctx, CLUES[key], 120, y, 680, 52) + 30; }
     para('Habitat', sp.habitat);
     para('Diet', sp.diet);
     ink(ctx, 44, '#3a2a1a'); ctx.fillText('Notes', 100, y); y += 56; ink(ctx, 38, '#2d2418');

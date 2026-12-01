@@ -361,49 +361,6 @@ function buildAnimal(key) { return key === 'owl' ? buildOwl() : buildQuadruped(k
 
 // ---------------------------------------------------------------- behaviour
 const ANIMALS = [];
-function spawnAnimals() {
-  const rng = mulberry32(99);
-  const ok = (key, x, z) => {
-    if (Math.abs(x) > PLAY - 10 || Math.abs(z) > PLAY - 10) return false;
-    if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 2) return false;
-    const b = biome(x, z), d = density(x, z), m = meadow(x, z);
-    switch (key) {
-      case 'deer': case 'rabbit': return m > 0.3 || d < 0.45;
-      case 'bear': case 'wolf': return b > 0.5;
-      case 'squirrel': return d > 0.45;
-      case 'boar': case 'badger': return d > 0.4 && b < 0.7;
-      default: return true;
-    }
-  };
-  for (const key of Object.keys(SPECIES)) {
-    const sp = SPECIES[key];
-    // herds / groups for some species
-    const groups = key === 'deer' ? 2 : key === 'boar' ? 2 : key === 'wolf' ? 1 : sp.count;
-    const per = Math.ceil(sp.count / groups);
-    for (let gi = 0; gi < groups; gi++) {
-      let hx = 0, hz = 0, tries = 0;
-      do { hx = (rng() - 0.5) * WORLD * 0.8; hz = (rng() - 0.5) * WORLD * 0.8; tries++; } while ((!ok(key, hx, hz) || Math.hypot(hx, hz - pathZ(0)) < 40) && tries < 400);
-      for (let k = 0; k < per && ANIMALS.filter((a) => a.key === key).length < sp.count; k++) {
-        const { root, parts } = buildAnimal(key);
-        const x = hx + (rng() - 0.5) * 12, z = hz + (rng() - 0.5) * 12;
-        const a = { key, sp, root, parts, pos: new V3(x, height(x, z), z), heading: rng() * TAU, speed: 0, state: 'idle', timer: rng() * 5, home: new V3(hx, 0, hz),
-          target: null, phase: rng() * 10, headPitch: 0, headYaw: 0, alert: 0, climb: 0, tree: null, perch: null, flyT: 0, from: null, to: null, rng: mulberry32(Math.floor(rng() * 1e9)),
-          isStag: key === 'deer' && k === 0 };
-        if (key === 'deer' && k > 0) { // hinds have no antlers
-          parts.head.children.forEach((c) => { if (c.material === HORN_MAT) c.visible = false; });
-        }
-        if (key === 'owl') {
-          const p = PERCHES[Math.floor(rng() * PERCHES.length)];
-          if (p) { a.pos.copy(p); a.perch = p; }
-        }
-        root.position.copy(a.pos);
-        scene.add(root);
-        ANIMALS.push(a);
-      }
-    }
-  }
-}
-
 function nearestTree(x, z) {
   let best = null, bd = 1e9;
   for (const o of obstaclesNear(x, z, 2)) if (o.kind === 'oak' || o.kind === 'spruce' || o.kind === 'birch') { const d = Math.hypot(o.x - x, o.z - z); if (d < bd) { bd = d; best = o; } }
@@ -419,8 +376,9 @@ function updateAnimals(dt, player) {
     const sp = a.sp, r = a.rng;
     // how noticeable is the player?
     const noise = player.running ? 1.7 : player.crouch ? 0.45 : player.moving ? 1.0 : 0.7;
-    const detect = sp.wary * noise;
+    const detect = sp.wary * noise * 1.3;
     a.timer -= dt;
+    if (a.frozen) { a.speed = 0; animateQuadrupedOrOwl(a, dt); continue; }
     if (a.key === 'owl') { updateOwl(a, dt, dist, detect, pp); continue; }
     if (a.state !== 'flee' && a.state !== 'climb' && dist < detect * 0.55) {
       if (a.key === 'squirrel') { a.tree = nearestTree(a.pos.x, a.pos.z); a.state = a.tree ? 'toTree' : 'flee'; }
@@ -452,7 +410,7 @@ function updateAnimals(dt, player) {
       case 'flee':
         want = sp.run;
         a.heading = turnTo(a.heading, Math.atan2(dx, dz) + Math.sin(a.phase * 0.3) * 0.4, dt * 4);
-        if (a.timer <= 0 && dist > detect * 1.3) { a.state = 'idle'; a.timer = 3; a.home.set(a.pos.x, 0, a.pos.z); }
+        if (a.timer <= 0 && dist > detect * 1.3) { a.state = 'walk'; a.timer = 40; const ang = r() * TAU; a.target = new V3(a.haunt.x + Math.cos(ang) * 10, 0, a.haunt.z + Math.sin(ang) * 10); }
         break;
       case 'curl':
         if (a.timer <= 0 && dist > 4) { a.state = 'idle'; a.timer = 2; }
@@ -490,6 +448,11 @@ function updateAnimals(dt, player) {
     const gy = height(a.pos.x, a.pos.z);
     animateQuadruped(a, dt, gy);
   }
+}
+function animateQuadrupedOrOwl(a, dt) {
+  if (a.key === 'owl') { a.root.position.copy(a.pos); return; }
+  a.state = 'idle';
+  animateQuadruped(a, dt, height(a.pos.x, a.pos.z));
 }
 function turnTo(h, target, k) { let d = target - h; d = Math.atan2(Math.sin(d), Math.cos(d)); return h + clamp(d, -k, k); }
 

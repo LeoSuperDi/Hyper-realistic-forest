@@ -507,7 +507,7 @@ function updateGrass(p) {
     const dp = Math.hypot(x - POND.x, z - POND.z);
     if (h3 > dens || dp < POND.r - 1) continue;
     const sc = 0.6 + h1 * 0.8;
-    pos.set(x, heightFast(x, z) - 0.03, z); q.setFromAxisAngle(new V3(0, 1, 0), h2 * TAU); s.set(sc, sc * (0.7 + h3 + meadow(x, z) * 0.6), sc);
+    pos.set(x, heightFast(x, z) - 0.03, z); q.setFromAxisAngle(new V3(0, 1, 0), h2 * TAU); s.set(sc, sc * (0.65 + 0.45 * h3 + meadow(x, z) * 0.35), sc);
     m.compose(pos, q, s); m.toArray(arr, c * 16); c++;
     if (c >= grass.count && c >= arr.length / 16) break;
   }

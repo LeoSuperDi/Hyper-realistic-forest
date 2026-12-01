@@ -53,7 +53,8 @@ function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; frame++;
   U.time.value += dt;
-  if (started && (locked || location.hash.includes('auto'))) updatePlayer(dt);
+  if (Cutscene.active) Cutscene.update(dt);
+  else if (started && (locked || location.hash.includes('auto'))) updatePlayer(dt);
   else updatePlayer(0);
   updateBinoculars(dt);
   Notebook.update(dt);
@@ -66,6 +67,7 @@ function loop(now) {
   updateGrass(player.pos);
   updateClutter(player.pos);
   updateAnimals(dt, player);
+  updateCalls(dt);
   motes.material.uniforms.shadowMap.value = sun.shadow.map ? sun.shadow.map.texture : null;
   motes.material.uniforms.shadowMatrix.value.copy(sun.shadow.matrix);
   water.material.normalMap.offset.set(U.time.value * 0.004, U.time.value * 0.0025);
@@ -73,5 +75,5 @@ function loop(now) {
   Post.render();
   if (pendingCapture) { Notebook.data[pendingCapture].sketch = captureSketch(); pendingCapture = null; Notebook.refresh(); }
 }
-window.__wd = { player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
+window.__wd = { Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
 boot().catch((e) => { $('loadmsg').textContent = 'Error: ' + e.message; console.error(e); });

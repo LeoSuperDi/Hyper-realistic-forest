@@ -35,21 +35,33 @@
   #spot svg { width: 84px; height: 84px; }
   #spotlabel { margin-top: 8px; font-size: 20px; letter-spacing: .06em; text-shadow: 0 1px 6px #000; white-space: nowrap; }
   .reticle { position: fixed; left: 50%; top: 50%; width: 46vh; height: 1px; margin-left: -23vh; background: linear-gradient(90deg, transparent, rgba(255,255,255,.25) 20%, transparent 40%, transparent 60%, rgba(255,255,255,.25) 80%, transparent); }
+  #bars::before, #bars::after { content: ''; position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 15; transition: height 1.1s cubic-bezier(.6,0,.2,1); }
+  #bars::before { top: 0; } #bars::after { bottom: 0; }
+  body.cinema #bars::before, body.cinema #bars::after { height: 11vh; }
+  body.cinema #cross, body.cinema #tally, body.cinema #help, body.cinema #toast { opacity: 0 !important; }
+  #ctitle { position: fixed; left: 7vw; bottom: 15vh; z-index: 16; opacity: 0; transform: translateY(12px); transition: all 1.4s; text-shadow: 0 2px 18px rgba(0,0,0,.7); pointer-events: none; }
+  #ctitle.show { opacity: 1; transform: none; }
+  #ctitle .cn { font-size: clamp(36px, 5vw, 70px); letter-spacing: .08em; }
+  #ctitle .cl { font-style: italic; font-size: 26px; opacity: .9; margin-top: -4px; }
+  #ctitle .cc { font-size: 17px; letter-spacing: .25em; text-transform: uppercase; opacity: .75; margin-top: 14px; }
+  #skip { position: fixed; right: 3vw; bottom: 3.5vh; z-index: 16; font-size: 15px; letter-spacing: .2em; opacity: 0; transition: opacity 1s; pointer-events: none; }
+  body.cinema #skip { opacity: .55; }
 </style>
 </head>
 <body>
 <div id="loading"><h1>WHISPERWOOD</h1><div class="sub">a procedural forest, grown in your browser</div><div id="loadmsg">Planting seeds…</div></div>
 <div id="start">
   <h1>WHISPERWOOD</h1>
-  <div class="sub">late afternoon · mixed old forest · ten species to find</div>
+  <div class="sub">high summer · mixed old forest · one of each creature, ten to find</div>
   <div class="keys">
     <span class="k">W</span><span class="k">A</span><span class="k">S</span><span class="k">D</span> walk &nbsp; <span class="k">Shift</span> run &nbsp; <span class="k">C</span> crouch / sneak &nbsp; <span class="k">Space</span> jump<br>
     hold <span class="k">Right mouse</span> or <span class="k">F</span> binoculars &nbsp; <span class="k">Wheel</span> zoom<br>
-    <span class="k">N</span> field notebook &nbsp; <span class="k">A</span>/<span class="k">D</span> turn pages &nbsp; <span class="k">M</span> sound
+    <span class="k">N</span> field notebook &nbsp; <span class="k">A</span>/<span class="k">D</span> turn pages &nbsp; hold <span class="k">Right mouse</span> to read close &nbsp; <span class="k">M</span> sound
   </div>
   <div class="enter">CLICK TO ENTER</div>
 </div>
 <div id="pause">PAUSED — CLICK TO RETURN</div>
+<div id="bars"></div><div id="ctitle"></div><div id="skip">SPACE TO SKIP</div>
 <div id="hud">
   <div id="binoc"><div class="reticle"></div></div>
   <div id="cross"></div>
