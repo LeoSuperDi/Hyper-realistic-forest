@@ -194,8 +194,8 @@ const MAMMALS = {
   // Cookie: a 25 lb (11 kg) cockapoo, ~38 cm at the shoulder, sturdy and curly
   // Cookie: 25 lb (11 kg) cockapoo modelled on her photo — leggy, light caramel curls, white paws & bib,
   // round fluffy head, long wavy ears, plumed tail curled over her back, dark collar
-  cookie: { H: 0.41, L: 0.46, D: 0.2, W: 0.1, neckL: 0.13, neckA: 56, neckR0: 0.078, neckR1: 0.068, headL: 0.13, headH: 0.15, headW: 0.09, muzzleR: 0.04, muzzleDrop: 0.12, legR: 0.017, foot: 'paw', eyeR: 0.015, fluffy: true,
-    tail: [[0, 0, 0.03], [-0.035, 0.07, 0.042], [-0.02, 0.15, 0.048], [0.03, 0.19, 0.044], [0.08, 0.18, 0.022]], ears: [0.15, 0.068, 2.75, 0.15], floppy: true, curl: 0.0025, res: 0.005 },
+  cookie: { H: 0.41, L: 0.46, D: 0.2, W: 0.1, neckL: 0.13, neckA: 56, neckR0: 0.078, neckR1: 0.068, headL: 0.13, headH: 0.15, headW: 0.09, muzzleR: 0.04, muzzleDrop: 0.12, legR: 0.017, foot: 'paw', eyeR: 0.019, fluffy: true, noseColor: [0.3, 0.17, 0.13],
+    tail: [[0, 0, 0.03], [-0.035, 0.07, 0.042], [-0.02, 0.15, 0.048], [0.03, 0.19, 0.044], [0.08, 0.18, 0.022]], ears: [0.16, 0.072, 2.8, 0.1], floppy: true, curl: 0.0025, res: 0.005 },
 };
 
 // coat colouring in terms of the template's own landmarks
@@ -253,8 +253,8 @@ function mammalColor(key, M, Ly) {
       case 'cookie': {
         // light caramel with paler curl tips; white socks and chest bib
         const curlT = noise3(q.x * 55, q.y * 55, q.z * 55);
-        c = lerp3([0.88, 0.68, 0.47], [0.98, 0.86, 0.66], curlT);
-        if (part === 'head') c = lerp3(c, [0.96, 0.82, 0.62], nearMuzzle(q) * 0.7);
+        c = lerp3([0.9, 0.68, 0.48], [0.99, 0.85, 0.68], curlT);
+        if (part === 'head') c = lerp3(c, [0.99, 0.89, 0.74], sm(T[2] + M.headL * 0.45, T[2] + M.headL * 0.8, q.z) * 0.85);
         if (part === 'ear') c = lerp3([0.8, 0.58, 0.38], [0.93, 0.74, 0.52], curlT);
         if (part === 'body' && f > 0.3 * L && u < H - D * 0.45 && Math.abs(s) < W * 0.55) c = lerp3(c, [0.96, 0.93, 0.87], sm(H - D * 0.45, H - D * 0.75, u) * 0.85);
         if (part === 'leg') c = lerp3(c, [0.96, 0.94, 0.89], sm(0.085, 0.05, u));
@@ -265,7 +265,7 @@ function mammalColor(key, M, Ly) {
     }
     // darker skin round the eyes and nostrils, hooves and pads
     if (part === 'head') {
-      for (const sg of [1, -1]) { const e = Ly.at(M.headL * (M.fluffy ? 0.62 : 0.31), M.headH * 0.2, sg * M.headW * (M.fluffy ? 0.62 : 0.8)); const d = Math.hypot(q.x - e[0], q.y - e[1], q.z - e[2]); c = lerp3(c, [0.08, 0.06, 0.05], sm(M.eyeR * (key === 'cookie' ? 1.5 : 2.4), M.eyeR * 1.1, d) * 0.85); }
+      for (const sg of [1, -1]) { const e = Ly.at(M.headL * (M.fluffy ? 0.7 : 0.31), M.headH * (M.fluffy ? 0.16 : 0.2), sg * M.headW * (M.fluffy ? 0.5 : 0.8)); const d = Math.hypot(q.x - e[0], q.y - e[1], q.z - e[2]); c = lerp3(c, [0.08, 0.06, 0.05], sm(M.eyeR * (key === 'cookie' ? 1.5 : 2.4), M.eyeR * 1.1, d) * 0.85); }
       c = lerp3(c, [0.08, 0.06, 0.05], sm(T[2] + M.headL * 0.95, T[2] + M.headL * 1.03, q.z) * (key === 'cookie' ? 0 : key === 'fox' || key === 'wolf' ? 0.45 : 0.3));
     }
     if (part === 'leg' && u < M.legR * (M.foot === 'hoof' ? 2.5 : 1.0)) c = M.foot === 'hoof' ? [0.07, 0.06, 0.05] : lerp3(c, [0.12, 0.1, 0.09], 0.5);
@@ -301,11 +301,11 @@ function buildMammal(key) {
     const b = Ly.at(M.headL * 0.02, M.headH * 0.42, sg * M.headW * 0.58), base = new V3(...b);
     const d = new V3(Math.sin(tilt) * sg, Math.cos(tilt), -Math.sin(back)).normalize();
     const pts = [0, 0.35, 0.7, 1].map((t) => base.clone().addScaledVector(d, eL * t));
-    const rad = M.floppy ? [[ew * 0.6, ew * 0.35], [ew, ew * 0.35], [ew * 1.05, ew * 0.32], [ew * 0.7, ew * 0.25]] : [[ew * 0.7, ew * 0.28], [ew, ew * 0.22], [ew * 0.7, ew * 0.16], [ew * 0.1, ew * 0.06]];
+    const rad = M.floppy ? [[ew * 0.55, ew * 0.5], [ew * 0.95, ew * 0.6], [ew, ew * 0.55], [ew * 0.65, ew * 0.42]] : [[ew * 0.7, ew * 0.28], [ew, ew * 0.22], [ew * 0.7, ew * 0.16], [ew * 0.1, ew * 0.06]];
     addH(curl(blobChain(pts, rad, new V3(1, 0, 0), (q, n) => colorOf(q, n, 'ear'), 12, 3)), mat).name = 'ear';
   }
-  for (const sg of [1, -1]) { const e = Ly.at(M.headL * (M.fluffy ? 0.62 : 0.31), M.headH * 0.2, sg * M.headW * (M.fluffy ? 0.62 : 0.8)); addH(sphereGeo(new V3(...e), M.eyeR, [1, 1, 1]), EYE_MAT); }
-  addH(sphereGeo(new V3(...Ly.at(M.headL + M.muzzleR * (M.fluffy ? 0.95 : 0.25), -M.headH * (M.muzzleDrop || 0.3) + (M.fluffy ? M.muzzleR * 0.3 : 0))), M.muzzleR * (M.fluffy ? 0.5 : 0.78), [0.02, 0.018, 0.015], [1.15, 0.8, 0.7]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25 }));
+  for (const sg of [1, -1]) { const e = Ly.at(M.headL * (M.fluffy ? 0.7 : 0.31), M.headH * (M.fluffy ? 0.16 : 0.2), sg * M.headW * (M.fluffy ? 0.5 : 0.8)); addH(sphereGeo(new V3(...e), M.eyeR, [1, 1, 1]), EYE_MAT); }
+  addH(sphereGeo(new V3(...Ly.at(M.headL + M.muzzleR * (M.fluffy ? 0.95 : 0.25), -M.headH * (M.muzzleDrop || 0.3) + (M.fluffy ? M.muzzleR * 0.3 : 0))), M.muzzleR * (M.fluffy ? 0.5 : 0.78), M.noseColor ? srgb(M.noseColor) : [0.02, 0.018, 0.015], [1.15, 0.8, 0.7]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25 }));
   { // mouth: dark lip line running back from under the nose to each corner
     const md = M.muzzleDrop || 0.3, mr = M.muzzleR, f0 = M.fluffy ? 0.62 : 0.45;
     const mid = new V3(...Ly.at(M.headL + mr * f0, -M.headH * md - mr * (M.fluffy ? 0.72 : 0.8)));
