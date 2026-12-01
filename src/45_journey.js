@@ -154,7 +154,7 @@ const Cutscene = {
   orbitPos(ang, k) {
     const c = this.center, R = this.R * (1 - 0.12 * k);
     const p = new V3(c.x + Math.sin(ang) * R, 0, c.z + Math.cos(ang) * R);
-    p.y = Math.max(heightFast(p.x, p.z) + 0.75 + this.a.sp.size * 0.35, c.y + this.a.sp.size * 0.2 + 0.25 * k);
+    p.y = Math.max(heightFast(p.x, p.z) + Math.min(0.75, 0.25 + this.a.sp.size * 0.45) + this.a.sp.size * 0.2, c.y + this.a.sp.size * 0.15 + 0.15 * k);
     return p;
   },
   skip() { if (this.active && this.t > 1.0) this.t = Math.max(this.t, this.dur - 0.9); },

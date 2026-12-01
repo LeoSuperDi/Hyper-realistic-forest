@@ -153,9 +153,11 @@ function windPatch(mat, { flutter = 0, sway = 1, translucent = false, grassy = f
 
 const MATS = {};
 function makeMaterials(tex) {
-  MATS.leaves = windPatch(new THREE.MeshStandardMaterial({ map: tex.atlas, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true, roughness: 0.78, alphaToCoverage: true }), { flutter: 1, translucent: true });
-  MATS.leavesLow = windPatch(new THREE.MeshStandardMaterial({ map: tex.atlas, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true, roughness: 0.8, alphaToCoverage: true }), { flutter: 0, translucent: true });
-  MATS.fern = windPatch(new THREE.MeshStandardMaterial({ map: tex.atlas, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true, roughness: 0.7, alphaToCoverage: true }), { flutter: 0.4, sway: 0, translucent: true });
+  // waxy leaves with real surface relief (cupping, midrib, veins) instead of flat paper
+  const leafN = tex.atlas.userData.normal, ns = new THREE.Vector2(1.6, 1.6);
+  MATS.leaves = windPatch(new THREE.MeshStandardMaterial({ map: tex.atlas, normalMap: leafN, normalScale: ns, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true, roughness: 0.5, alphaToCoverage: true }), { flutter: 1, translucent: true });
+  MATS.leavesLow = windPatch(new THREE.MeshStandardMaterial({ map: tex.atlas, normalMap: leafN, normalScale: ns, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true, roughness: 0.55, alphaToCoverage: true }), { flutter: 0, translucent: true });
+  MATS.fern = windPatch(new THREE.MeshStandardMaterial({ map: tex.atlas, normalMap: leafN, normalScale: ns, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true, roughness: 0.45, alphaToCoverage: true }), { flutter: 0.4, sway: 0, translucent: true });
   MATS.oak = windPatch(new THREE.MeshStandardMaterial({ map: tex.oak.map, normalMap: tex.oak.normalMap, normalScale: new THREE.Vector2(1.4, 1.4), roughness: 0.95, vertexColors: true }));
   MATS.birch = windPatch(new THREE.MeshStandardMaterial({ map: tex.birch.map, normalMap: tex.birch.normalMap, roughness: 0.8, vertexColors: true }));
   MATS.pine = windPatch(new THREE.MeshStandardMaterial({ map: tex.pine.map, normalMap: tex.pine.normalMap, normalScale: new THREE.Vector2(1.5, 1.5), roughness: 0.95, vertexColors: true }));
@@ -454,24 +456,28 @@ function makeGrass() {
     const a = rng() * TAU, dir = new V3(Math.cos(a), 0, Math.sin(a)), side = new V3(-dir.z, 0, dir.x);
     const lean = 0.1 + rng() * 0.25;
     let prev = null;
+    const vr = rng();
     for (let s = 0; s <= 4; s++) {
       const t = s / 4, ww = w * (1 - t * 0.9);
       const c = new V3(ox, h * t, oz).addScaledVector(dir, lean * t * t * h);
-      const l = blades.v(c.clone().addScaledVector(side, -ww), new V3(0, 1, 0), 0, t, [t, rng(), 0]);
-      const r = blades.v(c.clone().addScaledVector(side, ww), new V3(0, 1, 0), 1, t, [t, rng(), 0]);
-      if (prev) blades.quad(prev[0], prev[1], r, l);
-      prev = [l, r];
+      // folded along the midrib: centre vertex pushed back, edges forward -> V cross-section
+      const up = new V3(0, 1, 0);
+      const l = blades.v(c.clone().addScaledVector(side, -ww).addScaledVector(dir, ww * 0.5), up.clone().addScaledVector(side, -0.9).addScaledVector(dir, 0.5).normalize(), 0, t, [t, vr, 0]);
+      const m = blades.v(c.clone(), up.clone().addScaledVector(dir, 0.8).normalize(), 0.5, t, [t, vr, 1]);
+      const r = blades.v(c.clone().addScaledVector(side, ww).addScaledVector(dir, ww * 0.5), up.clone().addScaledVector(side, 0.9).addScaledVector(dir, 0.5).normalize(), 1, t, [t, vr, 0]);
+      if (prev) { blades.quad(prev[0], prev[1], m, l); blades.quad(prev[1], prev[2], r, m); }
+      prev = [l, m, r];
     }
   }
   const geo = blades.build();
   const R = 30, SP = 0.42;
   const N = Math.ceil((2 * R / SP) ** 2);
-  const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.85, vertexColors: false });
+  const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.55, vertexColors: false });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = U.time; sh.uniforms.uPlayer = U.playerPos; sh.uniforms.uClear = U.clear;
-    sh.vertexShader = 'uniform float uTime; uniform vec3 uPlayer; uniform vec4 uClear; attribute vec3 color; varying float vT; varying float vVar; varying float vFade;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.vertexShader = 'uniform float uTime; uniform vec3 uPlayer; uniform vec4 uClear; attribute vec3 color; varying float vT; varying float vVar; varying float vFade; varying float vRib;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vec3 ip = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
-      float t = color.x; vT = t; vVar = fract(sin(dot(ip.xz, vec2(12.9898, 78.233))) * 43758.5453);
+      float t = color.x; vT = t; vRib = 1.0 - color.z; vVar = fract(sin(dot(ip.xz, vec2(12.9898, 78.233))) * 43758.5453 + color.y);
       float dist = length(ip.xz - cameraPosition.xz);
       vFade = smoothstep(${R.toFixed(1)}, ${(R * 0.6).toFixed(1)}, dist);
       transformed.y *= vFade;
@@ -481,10 +487,13 @@ function makeGrass() {
       transformed.x += w; transformed.z += w * 0.5;
       vec3 away = ip - uPlayer; float pd = length(away.xz);
       transformed.xz += normalize(away.xz + 1e-4) * smoothstep(1.4, 0.0, pd) * t * t * 0.45;`);
-    sh.fragmentShader = 'varying float vT; varying float vVar; varying float vFade;\n' + sh.fragmentShader.replace('#include <color_fragment>', `
+    sh.fragmentShader = 'varying float vT; varying float vVar; varying float vFade; varying float vRib;\n' + sh.fragmentShader.replace('#include <color_fragment>', `
       vec3 base = mix(vec3(0.02, 0.032, 0.008), vec3(0.05, 0.07, 0.015), vVar);
       vec3 tip = mix(vec3(0.1, 0.16, 0.035), vec3(0.2, 0.2, 0.07), vVar * vVar);
-      diffuseColor.rgb = mix(base, tip, vT * vT);`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      diffuseColor.rgb = mix(base, tip, vT * vT);
+      // a few dried, straw-tipped blades and a darker midrib
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.27, 0.14), smoothstep(0.86, 0.95, vVar) * smoothstep(0.5, 1.0, vT));
+      diffuseColor.rgb *= 0.85 + 0.15 * vRib;`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       { float bl = pow(saturate(dot(-geometryViewDir, directionalLights[0].direction)), 3.0);
         reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * bl * vT * 0.35; }`);
   };

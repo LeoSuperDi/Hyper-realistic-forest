@@ -181,8 +181,20 @@ function groundLitter(S = 1024) {
 function foliageAtlas(S = 1024) {
   const T = S / 2;
   const cv = canvas(S, S), ctx = cv.getContext('2d');
+  const hcv = canvas(S, S), hx = hcv.getContext('2d');
+  hx.fillStyle = '#000'; hx.fillRect(0, 0, S, S);
   const rng = mulberry32(7);
   const leaf = (x, y, ang, L, W, hue, sat, lig, serr) => {
+    // height: cupped blade (edges raised), sunken midrib, ridged side veins
+    hx.save(); hx.translate(x, y); hx.rotate(ang);
+    hx.beginPath(); hx.moveTo(0, 0);
+    hx.bezierCurveTo(W * 1.2, -L * 0.25, W * 0.9, -L * 0.8, 0, -L); hx.bezierCurveTo(-W * 0.9, -L * 0.8, -W * 1.2, -L * 0.25, 0, 0);
+    const hg = hx.createLinearGradient(-W, 0, W, 0);
+    hg.addColorStop(0, '#d8d8d8'); hg.addColorStop(0.42, '#7a7a7a'); hg.addColorStop(0.5, '#555'); hg.addColorStop(0.58, '#7a7a7a'); hg.addColorStop(1, '#d8d8d8');
+    hx.fillStyle = hg; hx.fill();
+    hx.strokeStyle = 'rgba(150,150,150,0.8)'; hx.lineWidth = Math.max(0.5, W * 0.05);
+    for (let k = 1; k < 6; k++) { const t = k / 6.5; hx.beginPath(); hx.moveTo(0, -L * t); hx.lineTo(W * 0.7, -L * (t + 0.12)); hx.moveTo(0, -L * t); hx.lineTo(-W * 0.7, -L * (t + 0.12)); hx.stroke(); }
+    hx.restore();
     ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
     ctx.beginPath(); ctx.moveTo(0, 0);
     const steps = serr ? 9 : 1;
@@ -206,10 +218,12 @@ function foliageAtlas(S = 1024) {
     ctx.restore();
   };
   const stem = (pts, w, color) => {
-    ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-    ctx.stroke();
+    for (const [c, col] of [[ctx, color], [hx, '#eee']]) {
+      c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
+      c.stroke();
+    }
   };
   const spray = (ox, oy, count, Lr, Wr, hue, satBase, ligBase, serr) => {
     ctx.save(); ctx.beginPath(); ctx.rect(ox, oy, T, T); ctx.clip();
@@ -254,6 +268,7 @@ function foliageAtlas(S = 1024) {
           const lig = 16 + rng() * 14;
           ctx.strokeStyle = `hsl(${140 + rng() * 20},${30 + rng() * 15}%,${lig}%)`; ctx.lineWidth = 2.2;
           ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + Math.cos(na) * nl, py + Math.sin(na) * nl); ctx.stroke();
+          hx.strokeStyle = '#ccc'; hx.lineWidth = 2.2; hx.beginPath(); hx.moveTo(px, py); hx.lineTo(px + Math.cos(na) * nl, py + Math.sin(na) * nl); hx.stroke();
           ctx.strokeStyle = `hsla(${120},${35}%,${lig + 18}%,0.6)`; ctx.lineWidth = 1;
           ctx.beginPath(); ctx.moveTo(px + Math.cos(na) * nl * 0.6, py + Math.sin(na) * nl * 0.6); ctx.lineTo(px + Math.cos(na) * nl, py + Math.sin(na) * nl); ctx.stroke();
         }
@@ -294,7 +309,11 @@ function foliageAtlas(S = 1024) {
     else { out[o] = 40; out[o + 1] = 62; out[o + 2] = 22; }
     out[o + 3] = a;
   }
-  return dataTex(out, S, S, true);
+  const hd = hx.getImageData(0, 0, S, S).data, hgt = new Float32Array(S * S);
+  for (let i = 0; i < S * S; i++) hgt[i] = hd[i * 4] / 255;
+  const tex = dataTex(out, S, S, true);
+  tex.userData.normal = heightToNormal(hgt, S, S, 3.0);
+  return tex;
 }
 // atlas tile uv rects (u0,v0,u1,v1) with v up
 const TILE = [[0, 0.5, 0.5, 1], [0.5, 0.5, 1, 1], [0, 0, 0.5, 0.5], [0.5, 0, 1, 0.5]];

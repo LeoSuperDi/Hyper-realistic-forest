@@ -431,7 +431,7 @@ function cookieSpec() {
 }
 const SPEC_FN = { cookie: cookieSpec, deer: deerSpec, fox: () => foxSpec(1, false), wolf: () => foxSpec(1.75, true), rabbit: rabbitSpec, boar: boarSpec, bear: bearSpec, badger: badgerSpec, squirrel: squirrelSpec, hedgehog: hedgehogSpec };
 function buildAnimal(key) {
-  const r = key === 'owl' ? buildOwl() : buildQuadruped(key, SPEC_FN[key]());
+  const r = key === 'owl' ? buildOwl() : MAMMALS[key] ? buildMammal(key) : buildQuadruped(key, SPEC_FN[key]());
   r.shells = addFurShells(r.root, key);
   return r;
 }

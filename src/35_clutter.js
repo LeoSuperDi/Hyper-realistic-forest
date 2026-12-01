@@ -118,7 +118,7 @@ function mossGeo(seed) {
   for (let i = 0; i < p.count; i++) {
     const v = new V3().fromBufferAttribute(p, i);
     const bump = 1 + 0.3 * (noise3(v.x * 3 + seed, v.y * 3, v.z * 3) - 0.5) * 2 + 0.12 * (noise3(v.x * 14, v.y * 14, v.z * 14) - 0.5) * 2;
-    v.multiplyScalar(bump); v.y = Math.max(v.y, -0.1) * 0.4; v.x *= 1.3;
+    v.multiplyScalar(bump); v.y = Math.max(v.y, -0.1) * 0.6; v.x *= 1.25;
     p.setXYZ(i, v.x, v.y, v.z);
     const t = noise3(v.x * 9, v.y * 9 + seed, v.z * 9);
     cols.push(...srgb(lerp3([0.1, 0.16, 0.03], [0.34, 0.44, 0.1], t * (0.5 + v.y * 1.5))));
@@ -185,7 +185,25 @@ function makeClutter() {
     im.count = 0; im.frustumCulled = false; im.castShadow = !!o.shadow; im.receiveShadow = true;
     im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
     scene.add(im);
-    CLUTTER.types.push(Object.assign({ name, im, salt: CLUTTER.types.length * 7919 + 13 }, o));
+    const shells = [];
+    if (o.pile) for (let i = 1; i <= 6; i++) {
+      const L = i / 6, sm2 = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+      sm2.onBeforeCompile = (sh) => {
+        sh.vertexShader = 'varying vec3 vSP;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+          vSP = position; transformed += objectNormal * ${(o.pile * L).toFixed(4)};`);
+        sh.fragmentShader = 'varying vec3 vSP;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+          { vec3 q = vSP * 34.0; vec3 c = floor(q); vec3 f = fract(q) - 0.5; float h = fract(sin(dot(c, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+            if (h < ${(L * 0.85).toFixed(3)} || length(f) > ${(0.6 * (1 - L * 0.6)).toFixed(3)}) discard;
+            diffuseColor.rgb *= ${(0.6 + 0.6 * L).toFixed(2)} * vec3(0.95, 1.05, 0.8); }`);
+      };
+      sm2.customProgramCacheKey = () => 'pile' + name + i;
+      fadePatch(sm2, o.R, 'pile' + name + i);
+      const sim = new THREE.InstancedMesh(geo, sm2, cap);
+      sim.instanceMatrix = im.instanceMatrix; sim.instanceColor = im.instanceColor;
+      sim.count = 0; sim.frustumCulled = false; sim.receiveShadow = true;
+      scene.add(sim); shells.push(sim);
+    }
+    CLUTTER.types.push(Object.assign({ name, im, shells, salt: CLUTTER.types.length * 7919 + 13 }, o));
   };
   // prob(x, z, ctx) -> 0..1 ; ctx has path, pond, dens, conifer, meadow, moss
   T('leaves', leafClusterGeo(3), std(0.8, THREE.DoubleSide), { R: 24, cell: 0.85, cap: 3200, s: [0.8, 1.3], flat: true,
@@ -194,7 +212,7 @@ function makeClutter() {
     prob: (c) => 0.8 * (1 - c.meadow * 0.5) * (c.path < 1.0 ? 0.4 : 1) * (c.pond < 3 ? 0.2 : 1) });
   T('pebbles', pebbleGeo(1), std(0.75), { R: 20, cell: 0.6, cap: 3000, s: [0.018, 0.06], color: [0.55, 1.0],
     prob: (c) => 0.12 + (c.path < 1.6 ? 0.55 : 0) + (c.pond < 4 && c.pond > -1 ? 0.6 : 0) });
-  T('stones', makeRock(77, 1, 0.6), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), { R: 40, cell: 3.2, cap: 700, s: [0.08, 0.32], shadow: true, sink: 0.35, tilt: 0.3,
+  T('stones', makeRock(77, 1, 0.6), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, color: 0x9a968c }), { R: 40, cell: 3.2, cap: 700, s: [0.08, 0.32], shadow: true, sink: 0.35, tilt: 0.3,
     prob: (c) => 0.22 + (c.path < 2.5 ? 0.15 : 0) + (c.pond < 5 ? 0.3 : 0) });
   T('sticks', stickGeo(5, false), std(0.9), { R: 28, cell: 1.5, cap: 1500, s: [0.35, 0.95], aniso: true, shadow: true, color: [0.8, 1.2],
     prob: (c) => 0.25 + c.dens * 0.4 - (c.path < 1 ? 0.2 : 0) });
@@ -202,7 +220,7 @@ function makeClutter() {
     prob: (c) => 0.15 + c.dens * 0.35 });
   T('branches', branchGeo(4), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), { R: 50, cell: 7, cap: 300, s: [0.8, 1.5], shadow: true,
     prob: (c) => (c.path < 2.5 ? 0 : 0.3 * c.dens + 0.05) });
-  T('moss', mossGeo(2), std(1.0), { R: 32, cell: 1.6, cap: 1500, s: [0.12, 0.45], shadow: true, color: [0.8, 1.2],
+  T('moss', mossGeo(2), std(1.0), { R: 32, cell: 1.6, cap: 1500, s: [0.12, 0.45], shadow: true, pile: 0.06, color: [0.8, 1.2],
     prob: (c) => c.moss * 0.85 + (c.pond < 6 && c.pond > 0 ? 0.3 : 0) });
   T('cones', coneGeo(), std(0.8), { R: 18, cell: 0.9, cap: 1600, s: [0.8, 1.3], color: [0.8, 1.15],
     prob: (c) => c.conifer * 0.55 * (c.path < 1 ? 0.3 : 1) });
@@ -241,5 +259,6 @@ function updateClutter(p) {
       c++;
     }
     T.im.count = c; T.im.instanceMatrix.needsUpdate = true; T.im.instanceColor.needsUpdate = true;
+    for (const sh of T.shells) sh.count = c;
   }
 }

@@ -245,7 +245,7 @@ const Notebook = {
     scribbleLine(ctx, 100, 325, 700);
     let y = 410; ink(ctx, 40, '#2d2418');
     for (const t of ['Not a wild animal at all. Found her behind the strange paw-print stone near the start of the trail.',
-      'Curly apricot coat, floppy ears, tail that never stops.', 'Diet: anything, but especially cookies.',
+      'Curly apricot coat, floppy ears, tail that never stops. Weighs 25 lb — about 11 kg of fluff.', 'Diet: anything, but especially cookies.',
       'Behaviour: follows me everywhere, sits when I stop, barks at nothing in particular.', 'Verdict: very good girl.']) y = wrap(ctx, '– ' + t, 110, y, 690, 52) + 16;
     if (this.cookie.first) { ink(ctx, 34, '#5a3a20'); ctx.fillText(`met ${this.cookie.first.toLocaleDateString()}`, 100, 1130); }
   },
