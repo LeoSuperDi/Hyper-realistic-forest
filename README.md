@@ -1,1 +1,62 @@
-# Hyper-realistic-forest
+# Whisperwood — a hyper-detailed procedural forest
+
+A first-person forest you can explore in your browser, in **one self-contained HTML file**.
+Every tree, leaf, pebble, animal, the binoculars and your field notebook is generated in code when the page loads.
+Nothing is downloaded except three.js.
+
+**Play:** open `index.html` in a desktop browser (Chrome/Edge/Firefox) and click to enter.
+GitHub Pages works too: *Settings → Pages → deploy from branch*, then open the page URL.
+
+## What's in the forest
+
+- **Light & atmosphere:** volumetric sun shafts ray-marched through the canopy's shadow map, height fog that takes on the sun's colour, drifting pollen that glows only in sunbeams, light passing through backlit leaves, filmic tone-mapping and a colour grade.
+- **Trees:** recursively grown oaks, birches, spruces and dead snags. Bark textures are painted from tileable noise and come with normal maps. Leaves sway and flutter in the wind, and roots spread from every trunk.
+- **Forest floor:** a 3D layer that streams in around you:
+  - curled fallen leaves, pebbles, half-buried mossy stones
+  - twigs, forked sticks, fallen branches, bark chips
+  - pinecones under the conifers, moss cushions, earthworms on damp soil
+  - ferns, wildflowers, mushrooms (fly agaric and boletes), logs and stumps
+
+  Wind-blown grass bends as you walk through it. A trail winds through the woods, and there's a pond with cattails and lily pads.
+- **Ten animals**, each with its own behaviour: red deer (stags and hinds), red fox, grey wolf, European rabbit, wild boar, brown bear, badger, red squirrel (it climbs trees to escape), hedgehog (curls up), and tawny owl (perches, tracks you with its head, flies off).
+  Animals hear you. Running gives you away and crouching lets you sneak.
+- **Binoculars:** hold right mouse (or press F) to raise them. Scroll to zoom. Keep an animal in the circle until it's identified.
+- **Field notebook (N):** a 3D leather journal. Each new species gets a pencil sketch made from your actual binocular view, a study drawing rendered from its 3D model, and notes on habitat, diet, rarity, number of sightings and closest distance. Turn pages with A/D.
+- **Procedural soundscape:** wind gusts, several kinds of birdsong, a woodpecker, a cuckoo, an owl, footsteps that sound different on leaves, soil and water, and animals crashing away.
+
+## Controls
+
+| | |
+|---|---|
+| W A S D | walk |
+| Shift | run |
+| C | crouch / sneak |
+| Space | jump |
+| Right mouse / F | binoculars |
+| Mouse wheel | zoom |
+| N / Tab | notebook |
+| A / D | turn pages |
+| M | sound on/off |
+
+## Source
+
+`index.html` is built from the readable sources in `src/`:
+
+```bash
+node build.mjs
+```
+
+| file | contents |
+|---|---|
+| `00_core.js` | noise, terrain height function, trail, pond, sun & sky constants |
+| `10_textures.js` | bark (3 species), leaf-litter ground, foliage atlas, water normals |
+| `20_geometry.js` | tree / plant / rock / log / mushroom generators |
+| `30_world.js` | renderer, sky, fog, terrain shader, instanced LOD vegetation, grass, motes |
+| `35_clutter.js` | streamed 3D forest-floor debris and tree roots |
+| `40_animals.js` | animal bodies, coats and behaviour |
+| `50_player.js` | movement, collisions, binoculars, spotting |
+| `60_notebook.js` | the 3D field notebook |
+| `70_audio.js` | Web Audio soundscape |
+| `80_post.js` | volumetric light, tone-mapping, grading, binocular optics |
+
+You need a decent GPU. On a slow machine, make the window smaller.

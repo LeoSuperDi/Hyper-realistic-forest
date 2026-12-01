@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Whisperwood — a procedural forest field journal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=Cormorant+Garamond:ital,wght@0,500;1,400&display=swap" rel="stylesheet">
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }</script>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f0c; font-family: "Cormorant Garamond", Georgia, serif; color: #efe6d2; }
+  canvas { display: block; }
+  #loading, #start, #pause { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  #loading { background: radial-gradient(ellipse at 50% 40%, #1d2a20, #070a08 70%); z-index: 30; transition: opacity 1.2s; }
+  #loading.done { opacity: 0; pointer-events: none; }
+  #start { z-index: 20; background: linear-gradient(180deg, rgba(5,8,6,.15), rgba(5,8,6,.65)); cursor: pointer; opacity: 0; transition: opacity 1.5s; }
+  #start.ready { opacity: 1; }
+  h1 { font-weight: 500; font-size: clamp(42px, 7vw, 92px); letter-spacing: .14em; margin: 0; text-shadow: 0 2px 30px rgba(0,0,0,.5); }
+  .sub { font-style: italic; font-size: 22px; opacity: .85; margin-top: 6px; }
+  .keys { margin-top: 38px; font-size: 18px; line-height: 1.9; opacity: .9; }
+  .k { display: inline-block; min-width: 1.4em; padding: 0 .4em; border: 1px solid rgba(239,230,210,.5); border-radius: 4px; font-family: ui-monospace, monospace; font-size: .8em; line-height: 1.5; }
+  .enter { margin-top: 40px; font-size: 24px; letter-spacing: .3em; animation: pulse 2.4s infinite; }
+  @keyframes pulse { 50% { opacity: .45; } }
+  #loadmsg { font-style: italic; font-size: 20px; margin-top: 18px; opacity: .8; }
+  #pause { display: none; z-index: 20; background: rgba(5,8,6,.55); cursor: pointer; font-size: 26px; letter-spacing: .2em; }
+  #hud { display: none; pointer-events: none; }
+  #cross { position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: rgba(255,255,255,.55); box-shadow: 0 0 4px rgba(0,0,0,.6); }
+  #tally { position: fixed; left: 26px; bottom: 22px; font-size: 20px; opacity: .8; text-shadow: 0 1px 6px #000; }
+  #help { position: fixed; right: 26px; bottom: 22px; font-size: 16px; opacity: .55; text-shadow: 0 1px 6px #000; text-align: right; }
+  #toast { position: fixed; left: 50%; top: 9%; transform: translate(-50%, -10px); max-width: 560px; padding: 14px 26px; text-align: center; font-size: 21px; line-height: 1.4;
+    background: rgba(20,24,18,.55); backdrop-filter: blur(6px); border: 1px solid rgba(239,230,210,.18); border-radius: 3px; opacity: 0; transition: all .7s; }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  #binoc { position: fixed; inset: 0; opacity: 0; transition: opacity .25s; }
+  #spot { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); opacity: 0; transition: opacity .3s; text-align: center; }
+  #spot svg { width: 84px; height: 84px; }
+  #spotlabel { margin-top: 8px; font-size: 20px; letter-spacing: .06em; text-shadow: 0 1px 6px #000; white-space: nowrap; }
+  .reticle { position: fixed; left: 50%; top: 50%; width: 46vh; height: 1px; margin-left: -23vh; background: linear-gradient(90deg, transparent, rgba(255,255,255,.25) 20%, transparent 40%, transparent 60%, rgba(255,255,255,.25) 80%, transparent); }
+</style>
+</head>
+<body>
+<div id="loading"><h1>WHISPERWOOD</h1><div class="sub">a procedural forest, grown in your browser</div><div id="loadmsg">Planting seeds…</div></div>
+<div id="start">
+  <h1>WHISPERWOOD</h1>
+  <div class="sub">late afternoon · mixed old forest · ten species to find</div>
+  <div class="keys">
+    <span class="k">W</span><span class="k">A</span><span class="k">S</span><span class="k">D</span> walk &nbsp; <span class="k">Shift</span> run &nbsp; <span class="k">C</span> crouch / sneak &nbsp; <span class="k">Space</span> jump<br>
+    hold <span class="k">Right mouse</span> or <span class="k">F</span> binoculars &nbsp; <span class="k">Wheel</span> zoom<br>
+    <span class="k">N</span> field notebook &nbsp; <span class="k">A</span>/<span class="k">D</span> turn pages &nbsp; <span class="k">M</span> sound
+  </div>
+  <div class="enter">CLICK TO ENTER</div>
+</div>
+<div id="pause">PAUSED — CLICK TO RETURN</div>
+<div id="hud">
+  <div id="binoc"><div class="reticle"></div></div>
+  <div id="cross"></div>
+  <div id="spot"><svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="36" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="2"/>
+    <circle id="spotring" cx="42" cy="42" r="36" fill="none" stroke="#f3e2b5" stroke-width="3" stroke-dasharray="226" stroke-dashoffset="226" transform="rotate(-90 42 42)"/></svg>
+    <div id="spotlabel"></div></div>
+  <div id="toast"></div>
+  <div id="tally">0 / 10 species</div>
+  <div id="help">RMB binoculars · N notebook · C sneak</div>
+</div>
+<script type="module">
+/*__SCRIPT__*/
+</script>
+</body>
+</html>
