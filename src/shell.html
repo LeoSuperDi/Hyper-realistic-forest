@@ -46,6 +46,7 @@
   #ctitle .cc { font-size: 17px; letter-spacing: .25em; text-transform: uppercase; opacity: .75; margin-top: 14px; }
   #skip { position: fixed; right: 3vw; bottom: 3.5vh; z-index: 16; font-size: 15px; letter-spacing: .2em; opacity: 0; transition: opacity 1s; pointer-events: none; }
   body.cinema #skip { opacity: .55; }
+  #prompt { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); font-size: 20px; letter-spacing: .1em; opacity: 0; transition: opacity .3s; text-shadow: 0 1px 6px #000; }
 </style>
 </head>
 <body>
@@ -69,6 +70,7 @@
     <circle id="spotring" cx="42" cy="42" r="36" fill="none" stroke="#f3e2b5" stroke-width="3" stroke-dasharray="226" stroke-dashoffset="226" transform="rotate(-90 42 42)"/></svg>
     <div id="spotlabel"></div></div>
   <div id="toast"></div>
+  <div id="prompt">Press <span class="k">E</span></div>
   <div id="tally">0 / 10 species</div>
   <div id="help">RMB binoculars · N notebook · C sneak</div>
 </div>

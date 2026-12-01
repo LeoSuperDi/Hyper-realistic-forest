@@ -6,7 +6,7 @@
 const HAND = '"Caveat", "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive';
 const PW = 900, PH = 1260;
 const Notebook = {
-  data: {}, spread: 0, group: null, pages: {}, flipping: null, openT: 0, isOpen: false, studies: {},
+  data: {}, cookie: { found: false, sketch: null, first: null }, spread: 0, group: null, pages: {}, flipping: null, openT: 0, isOpen: false, studies: {},
   init() {
     for (const k of Object.keys(SPECIES)) this.data[k] = { count: 0, first: null, closest: Infinity, sketch: null };
     this.build();
@@ -104,7 +104,7 @@ const Notebook = {
     const dl = new THREE.DirectionalLight(0xffffff, 2.5); dl.position.set(2, 3, 4); sc.add(dl);
     const cam = new THREE.PerspectiveCamera(30, 512 / 320, 0.01, 100);
     const buf = new Uint8Array(512 * 320 * 4);
-    for (const key of Object.keys(SPECIES)) {
+    for (const key of [...Object.keys(SPECIES), 'cookie']) {
       const { root } = buildAnimal(key);
       root.rotation.y = -Math.PI / 2 - 0.35;
       sc.add(root);
@@ -129,7 +129,7 @@ const Notebook = {
   },
   open() { this.isOpen = true; this.group.visible = true; this.refresh(); },
   close() { this.isOpen = false; },
-  spreads() { return 1 + Object.keys(SPECIES).length; },
+  spreads() { return 1 + Object.keys(SPECIES).length + (this.cookie.found ? 1 : 0); },
   flip(dir) {
     if (this.flipping) return;
     const n = this.spread + dir;
@@ -192,6 +192,7 @@ const Notebook = {
     const keysArr = Object.keys(SPECIES);
     if (spread === 0) side === 'L' ? this.drawIntro(ctx) : this.drawChecklist(ctx);
     else {
+      if (spread > keysArr.length) { side === 'L' ? this.drawCookieLeft(ctx) : this.drawCookieRight(ctx); slot.t.needsUpdate = true; return; }
       const key = keysArr[spread - 1];
       side === 'L' ? this.drawSpeciesLeft(ctx, key) : this.drawSpeciesRight(ctx, key);
     }
@@ -225,6 +226,28 @@ const Notebook = {
         ink(ctx, 34, '#6a5a44'); ctx.fillText(`×${d.count}`, 690, y);
       } else { ink(ctx, 46, 'rgba(60,50,40,0.4)'); ctx.fillText('? ? ?', 180, y); ink(ctx, 28, 'rgba(80,60,40,0.6)'); ctx.fillText(CLUES[k].split(/[.—]/)[0].slice(0, 46) + '…', 290, y - 4); }
     });
+    if (this.cookie.found) { ink(ctx, 46, '#8a2a2a'); ctx.fillText('♥  Cookie  (secret)', 180, 1150); }
+  },
+  drawCookieLeft(ctx) {
+    const c = this.cookie, st = this.studies.cookie;
+    if (c.sketch) {
+      ctx.save(); ctx.translate(PW / 2, 400); ctx.rotate(0.03);
+      ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(-352, -232, 712, 472);
+      ctx.drawImage(c.sketch, -360, -240, 720, 470); tape(ctx, -330, -250, -0.4); tape(ctx, 330, -250, 0.4); ctx.restore();
+    }
+    ctx.drawImage(st.sketch, 150, 740, 600, 375);
+    ink(ctx, 60, '#8a2a2a'); ctx.fillText('♥', 120, 1150);
+  },
+  drawCookieRight(ctx) {
+    ink(ctx, 84, '#2d2418'); ctx.fillText('Cookie', 100, 190);
+    ink(ctx, 40, '#6a4a2a'); ctx.fillText('Canis lupus familiaris — cockapoo', 104, 245);
+    ink(ctx, 38, '#8a6a2a'); ctx.fillText('rarity: one of a kind', 104, 300);
+    scribbleLine(ctx, 100, 325, 700);
+    let y = 410; ink(ctx, 40, '#2d2418');
+    for (const t of ['Not a wild animal at all. Found her behind the strange paw-print stone near the start of the trail.',
+      'Curly apricot coat, floppy ears, tail that never stops.', 'Diet: anything, but especially cookies.',
+      'Behaviour: follows me everywhere, sits when I stop, barks at nothing in particular.', 'Verdict: very good girl.']) y = wrap(ctx, '– ' + t, 110, y, 690, 52) + 16;
+    if (this.cookie.first) { ink(ctx, 34, '#5a3a20'); ctx.fillText(`met ${this.cookie.first.toLocaleDateString()}`, 100, 1130); }
   },
   drawSpeciesLeft(ctx, key) {
     const d = this.data[key], st = this.studies[key];

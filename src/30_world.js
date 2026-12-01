@@ -2,7 +2,7 @@
 //  Renderer, sky, atmosphere, terrain, water, instanced vegetation, grass and
 //  drifting motes.
 // ============================================================================
-const U = { time: { value: 0 }, playerPos: { value: new V3() } }; // shared shader uniforms
+const U = { time: { value: 0 }, playerPos: { value: new V3() }, clear: { value: new THREE.Vector4(0, 0, 0, 0) } }; // shared shader uniforms
 
 // ---- atmospheric fog (exponential, sun-tinted in-scattering), patched into every material
 THREE.ShaderChunk.fog_pars_vertex = `#ifdef USE_FOG
@@ -264,6 +264,8 @@ class Field {
       let li = -1;
       for (let l = 0; l < this.levels.length; l++) if (d2 < this.levels[l].dist * this.levels[l].dist) { li = l; break; }
       if (li < 0) continue;
+      const cl = U.clear.value;
+      if (cl.w > 0 && this.boundR < 2 && (x - cl.x) ** 2 + (z - cl.z) ** 2 < cl.w * cl.w) continue;
       const s = Math.hypot(a[o], a[o + 1], a[o + 2]);
       sph.center.set(x, y + this.boundR * 0.5 * s, z); sph.radius = this.boundR * s + (li === 0 ? 12 : 0);
       if (!frustum.intersectsSphere(sph)) continue;
@@ -466,13 +468,14 @@ function makeGrass() {
   const N = Math.ceil((2 * R / SP) ** 2);
   const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.85, vertexColors: false });
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = U.time; sh.uniforms.uPlayer = U.playerPos;
-    sh.vertexShader = 'uniform float uTime; uniform vec3 uPlayer; attribute vec3 color; varying float vT; varying float vVar; varying float vFade;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.uniforms.uTime = U.time; sh.uniforms.uPlayer = U.playerPos; sh.uniforms.uClear = U.clear;
+    sh.vertexShader = 'uniform float uTime; uniform vec3 uPlayer; uniform vec4 uClear; attribute vec3 color; varying float vT; varying float vVar; varying float vFade;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vec3 ip = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
       float t = color.x; vT = t; vVar = fract(sin(dot(ip.xz, vec2(12.9898, 78.233))) * 43758.5453);
       float dist = length(ip.xz - cameraPosition.xz);
       vFade = smoothstep(${R.toFixed(1)}, ${(R * 0.6).toFixed(1)}, dist);
       transformed.y *= vFade;
+      if (uClear.w > 0.0) transformed *= smoothstep(uClear.w * 0.85, uClear.w * 1.1, length(ip.xz - uClear.xz));
       float ph = uTime * 1.6 + ip.x * 0.15 + ip.z * 0.11;
       float w = (sin(ph) * 0.6 + sin(ph * 2.3 + color.y * 6.0) * 0.25 + 0.3) * t * t * 0.16;
       transformed.x += w; transformed.z += w * 0.5;

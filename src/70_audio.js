@@ -88,6 +88,12 @@ const Audio_ = {
   flutter(pos) { if (!this.ctx) return; const p = this.panner(pos); for (let i = 0; i < 8; i++) setTimeout(() => this.burst(p, 600, 1, 0.08, 0.5), i * 70); },
   page() { if (!this.ctx) return; this.burst(this.master, 3000, 0.5, 0.25, 0.25, 'highpass'); },
   scribble() { if (!this.ctx) return; for (let i = 0; i < 6; i++) setTimeout(() => this.burst(this.master, 4000 + Math.random() * 2000, 2, 0.09, 0.15), i * 90); },
+  bark(pos) {
+    if (!this.ctx) return;
+    const out = this.panner(pos.clone().add(new V3(0, 0.4, 0))), t = this.ctx.currentTime;
+    this.tone(out, t, 720, 420, 0.13, 0.7, 'sawtooth'); this.burst(out, 900, 1.2, 0.12, 0.6);
+  },
+  boop() { if (!this.ctx) return; const t = this.ctx.currentTime; this.tone(this.master, t, 330, 330, 0.25, 0.2, 'sine'); this.tone(this.master, t + 0.12, 495, 495, 0.4, 0.15, 'sine'); },
   chord() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;

@@ -27,6 +27,7 @@ async function boot() {
   makeMotes();
   await progress('Waking the animals…');
   spawnAnimals();
+  SecretStone.init();
   makeBinoculars();
   await (document.fonts ? document.fonts.ready : Promise.resolve());
   Notebook.init();
@@ -68,12 +69,14 @@ function loop(now) {
   updateClutter(player.pos);
   updateAnimals(dt, player);
   updateCalls(dt);
+  SecretStone.update(dt);
+  Cookie.update(dt);
   motes.material.uniforms.shadowMap.value = sun.shadow.map ? sun.shadow.map.texture : null;
   motes.material.uniforms.shadowMatrix.value.copy(sun.shadow.matrix);
   water.material.normalMap.offset.set(U.time.value * 0.004, U.time.value * 0.0025);
   Audio_.update();
   Post.render();
-  if (pendingCapture) { Notebook.data[pendingCapture].sketch = captureSketch(); pendingCapture = null; Notebook.refresh(); }
+  if (pendingCapture) { (pendingCapture === 'cookie' ? Notebook.cookie : Notebook.data[pendingCapture]).sketch = captureSketch(); pendingCapture = null; Notebook.refresh(); }
 }
-window.__wd = { Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
+window.__wd = { Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
 boot().catch((e) => { $('loadmsg').textContent = 'Error: ' + e.message; console.error(e); });

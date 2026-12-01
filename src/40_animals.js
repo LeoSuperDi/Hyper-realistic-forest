@@ -39,7 +39,7 @@ const SPECIES = {
 };
 
 // ---------------------------------------------------------------- body builder
-function blobChain(pts, radii, side, colFn, segs = 16, sub = 5) {
+function blobChain(pts, radii, side, colFn, segs = 20, sub = 6) {
   const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
   const n = pts.length, M = (n - 1) * sub;
   const g = new Geo();
@@ -101,17 +101,29 @@ function furMaterial(scale) {
         diffuseColor.rgb *= 0.78 + 0.44 * fur; }`);
   };
   m.customProgramCacheKey = () => 'fur' + scale;
+  m.userData.isFur = true;
   return m;
 }
 const EYE_MAT = new THREE.MeshStandardMaterial({ color: 0x050403, roughness: 0.04, metalness: 0.1, envMapIntensity: 2 });
 const HORN_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
 
 function buildQuadruped(key, spec) {
-  const furScale = 60 / Math.max(0.3, SPECIES[key].size);
+  const info = SPECIES[key] || COOKIE;
+  const furScale = 60 / Math.max(0.3, info.size);
   const mat = furMaterial(furScale);
   const root = new THREE.Group();
   const col = (part) => (q, n) => srgb(spec.color(q.z, q.x, q.y, part, n, q));
-  const chainGeo = (arr, part, side = new V3(1, 0, 0)) => blobChain(arr.map((a) => P3(a[0], a[1], a[4] || 0)), arr.map((a) => [a[2], a[3]]), side, col(part));
+  const curl = (geo) => {
+    if (!spec.curl) return geo;
+    const p = geo.attributes.position, n = geo.attributes.normal;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const k = spec.curl * ((noise3(x * 70, y * 70, z * 70) - 0.5) * 2 + 0.5 * (noise3(x * 150 + 3, y * 150, z * 150) - 0.5));
+      p.setXYZ(i, x + n.getX(i) * k, y + n.getY(i) * k, z + n.getZ(i) * k);
+    }
+    geo.computeVertexNormals(); return geo;
+  };
+  const chainGeo = (arr, part, side = new V3(1, 0, 0)) => curl(blobChain(arr.map((a) => P3(a[0], a[1], a[4] || 0)), arr.map((a) => [a[2], a[3]]), side, col(part)));
   const parts = {};
   root.add(parts.body = new THREE.Mesh(chainGeo(spec.body, 'body'), mat));
   // head group with pivot at first head point
@@ -122,7 +134,7 @@ function buildQuadruped(key, spec) {
   for (const [f, u, s, L, w, tilt, back] of spec.ears || []) for (const sg of [1, -1]) {
     const base = P3(f, u, s * sg), d = new V3(Math.sin(tilt) * sg, Math.cos(tilt), -Math.sin(back)).normalize();
     const pts = [0, 0.35, 0.7, 1].map((t) => base.clone().addScaledVector(d, L * t));
-    addH(blobChain(pts, [[w * 0.7, w * 0.25], [w, w * 0.2], [w * 0.7, w * 0.16], [w * 0.1, w * 0.06]], new V3(1, 0, 0), col('ear'), 10, 3), mat);
+    addH(curl(blobChain(pts, spec.floppy ? [[w * 0.6, w * 0.35], [w, w * 0.35], [w * 1.05, w * 0.32], [w * 0.7, w * 0.25]] : [[w * 0.7, w * 0.25], [w, w * 0.2], [w * 0.7, w * 0.16], [w * 0.1, w * 0.06]], new V3(1, 0, 0), col('ear'), 12, 3)), mat);
   }
   if (spec.eyes) { const [f, u, s, r] = spec.eyes; for (const sg of [1, -1]) addH(sphereGeo(P3(f, u, s * sg), r, [1, 1, 1]), EYE_MAT); }
   if (spec.nose) { const [f, u, r] = spec.nose; addH(sphereGeo(P3(f, u), r, [0.02, 0.018, 0.015], [1.2, 0.7, 0.9]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3 })); }
@@ -356,8 +368,73 @@ function buildOwl() {
   root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return { root, parts: { head, wings, legs: [] } };
 }
-const SPEC_FN = { deer: deerSpec, fox: () => foxSpec(1, false), wolf: () => foxSpec(1.75, true), rabbit: rabbitSpec, boar: boarSpec, bear: bearSpec, badger: badgerSpec, squirrel: squirrelSpec, hedgehog: hedgehogSpec };
-function buildAnimal(key) { return key === 'owl' ? buildOwl() : buildQuadruped(key, SPEC_FN[key]()); }
+// ---------------------------------------------------------------- shell fur
+// ~10 offset shells per furry mesh; each discards everything except tapering
+// strands, combed along the body. Only drawn for animals close to the camera.
+const SHELL_N = 10;
+const FUR = {
+  deer: [0.011, 420, [0, -0.4, -0.7]], fox: [0.026, 480, [0, -0.25, -0.9]], wolf: [0.04, 300, [0, -0.3, -0.9]],
+  rabbit: [0.014, 900, [0, -0.2, -0.9]], boar: [0.022, 230, [0, -0.1, -0.6]], bear: [0.055, 170, [0, -0.5, -0.5]],
+  badger: [0.026, 360, [0, -0.3, -0.8]], squirrel: [0.012, 1100, [0, -0.2, -0.9]], owl: [0.012, 700, [0, -0.9, -0.3]],
+  cookie: [0.034, 160, [0, -0.05, 0]],
+};
+const shellMats = {};
+function shellMat(key, i) {
+  const id = key + i;
+  if (shellMats[id]) return shellMats[id];
+  const [len, dens, comb] = FUR[key], L = i / SHELL_N;
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vSP;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vSP = position;
+      transformed += (objectNormal + vec3(${comb.map((x) => x.toFixed(2)).join(',')}) * ${L.toFixed(3)}) * ${(len * L).toFixed(5)};`);
+    sh.fragmentShader = 'varying vec3 vSP;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { vec3 q = vSP * ${dens.toFixed(1)};
+        ${key === 'cookie' ? 'q += vec3(sin(q.y * 0.9), sin(q.z * 0.9), sin(q.x * 0.9)) * 0.6;' : ''}
+        vec3 c = floor(q); vec3 f = fract(q) - 0.5;
+        float h = fract(sin(dot(c, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+        if (h < ${(L * 0.92).toFixed(3)} || length(f) > ${(0.64 * (1 - L * 0.72)).toFixed(3)}) discard;
+        diffuseColor.rgb *= ${(0.55 + 0.55 * L).toFixed(3)} * (0.9 + 0.2 * h); }`);
+  };
+  m.customProgramCacheKey = () => 'shell' + id;
+  shellMats[id] = m;
+  return m;
+}
+function addFurShells(root, key) {
+  if (!FUR[key]) return [];
+  const furry = [], out = [];
+  root.traverse((o) => { if (o.isMesh && o.material.userData.isFur) furry.push(o); });
+  for (const o of furry) for (let i = 1; i <= SHELL_N; i++) { const s = new THREE.Mesh(o.geometry, shellMat(key, i)); s.receiveShadow = true; o.add(s); out.push(s); }
+  return out;
+}
+
+// ---------------------------------------------------------------- Cookie (secret)
+const COOKIE = { name: 'Cookie', latin: 'Canis lupus familiaris', size: 0.45, walk: 1.5, run: 5.2, stride: 0.33, gait: 'walk', rarity: 5 };
+function cookieSpec() {
+  return {
+    curl: 0.006, floppy: true,
+    body: [[-0.22, 0.33, 0.07, 0.08], [-0.16, 0.35, 0.1, 0.11], [-0.03, 0.34, 0.11, 0.12], [0.1, 0.35, 0.1, 0.12], [0.17, 0.38, 0.085, 0.1], [0.21, 0.44, 0.068, 0.072], [0.23, 0.48, 0.058, 0.062]],
+    head: [[0.22, 0.48, 0.062, 0.062], [0.27, 0.525, 0.088, 0.084], [0.33, 0.515, 0.064, 0.058], [0.375, 0.49, 0.04, 0.036], [0.4, 0.48, 0.022, 0.022]],
+    ears: [[0.27, 0.575, 0.06, 0.13, 0.045, 2.55, 0.15]],
+    eyes: [0.335, 0.54, 0.042, 0.012], nose: [0.403, 0.482, 0.017],
+    legs: [{ name: 'F', s: 0.06, pts: [[0.12, 0.32, 0.035, 0.04], [0.13, 0.18, 0.026, 0.028], [0.13, 0.045, 0.023, 0.025], [0.145, 0.016, 0.025, 0.032]] },
+      { name: 'B', s: 0.065, pts: [[-0.16, 0.32, 0.045, 0.055], [-0.12, 0.19, 0.031, 0.036], [-0.17, 0.08, 0.021, 0.023], [-0.155, 0.016, 0.025, 0.032]] }],
+    tail: [[-0.22, 0.37, 0.026, 0.026], [-0.27, 0.42, 0.032, 0.032], [-0.29, 0.47, 0.027, 0.027], [-0.29, 0.5, 0.012, 0.012]],
+    color: (f, s, u, part, n, q) => {
+      let c = [0.97, 0.72, 0.48];
+      if (part === 'head') c = lerp3(c, [0.93, 0.76, 0.56], sm(0.33, 0.38, f));
+      if (part === 'ear') c = [0.86, 0.58, 0.36];
+      if (part === 'body') c = lerp3(c, [0.93, 0.78, 0.6], sm(0.3, 0.25, u));
+      return mottle(c, q, 0.12, 50);
+    },
+  };
+}
+const SPEC_FN = { cookie: cookieSpec, deer: deerSpec, fox: () => foxSpec(1, false), wolf: () => foxSpec(1.75, true), rabbit: rabbitSpec, boar: boarSpec, bear: bearSpec, badger: badgerSpec, squirrel: squirrelSpec, hedgehog: hedgehogSpec };
+function buildAnimal(key) {
+  const r = key === 'owl' ? buildOwl() : buildQuadruped(key, SPEC_FN[key]());
+  r.shells = addFurShells(r.root, key);
+  return r;
+}
 
 // ---------------------------------------------------------------- behaviour
 const ANIMALS = [];
@@ -372,6 +449,8 @@ function updateAnimals(dt, player) {
   for (const a of ANIMALS) {
     const dx = a.pos.x - pp.x, dz = a.pos.z - pp.z, dist = Math.hypot(dx, dz);
     a.root.visible = dist < 260;
+    const showFur = dist < 38 || a.frozen;
+    if (a.shells && a.shells[0] && a.shells[0].visible !== showFur) for (const sh of a.shells) sh.visible = showFur;
     if (dist > 300) continue;
     const sp = a.sp, r = a.rng;
     // how noticeable is the player?

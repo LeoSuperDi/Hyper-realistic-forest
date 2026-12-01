@@ -55,11 +55,11 @@ function spawnAnimals() {
   const H = findHaunts();
   for (const key of Object.keys(SPECIES)) {
     const sp = SPECIES[key], r = mulberry32(key.length * 977 + 5);
-    const { root, parts } = buildAnimal(key);
+    const { root, parts, shells } = buildAnimal(key);
     const h = H[key];
     const a = { key, sp, root, parts, pos: h.clone(), heading: r() * TAU, speed: 0, state: 'idle', timer: r() * 5, home: new V3(h.x, 0, h.z), haunt: h.clone(),
       target: null, phase: r() * 10, headPitch: 0, headYaw: 0, alert: 0, climb: 0, tree: null, perch: key === 'owl' ? h : null, flyT: 0, from: null, to: null, rng: r,
-      callT: 8 + r() * 15, frozen: false };
+      callT: 8 + r() * 15, frozen: false, shells };
     root.position.copy(a.pos);
     scene.add(root);
     ANIMALS.push(a);
@@ -128,14 +128,14 @@ function updateCalls(dt) {
 // ---------------------------------------------------------------- discovery cinematic
 const Cutscene = {
   active: false, t: 0, a: null, dur: 8.2,
-  start(a) {
+  start(a, title) {
     this.active = true; this.t = 0; this.a = a; this.captured = false;
     a.frozen = true; a.state = 'idle'; a.speed = 0;
     player.binocHeld = false; player.binoc = 0;
     this.p0 = camera.position.clone(); this.q0 = camera.quaternion.clone();
     const c = a.root.position.clone().add(new V3(0, a.sp.size * 0.45, 0));
     this.center = c;
-    const R = Math.max(2.2, a.sp.size * 3.2);
+    const R = Math.max(1.3, a.sp.size * 3.2);
     this.R = R;
     // pick a clear orbit start angle close to the player's side
     const base = Math.atan2(this.p0.x - c.x, this.p0.z - c.z);
@@ -145,8 +145,10 @@ const Cutscene = {
       if (!lineBlocked(p, c) && !obstaclesNear(p.x, p.z, 0).some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.r + 0.4)) { this.ang0 = ang; break; }
     }
     this.dir = Math.sin(base * 7) > 0 ? 1 : -1;
+    U.clear.value.set(c.x, c.y, c.z, R + 0.6);
     document.body.classList.add('cinema');
-    $('ctitle').innerHTML = `<div class="cn">${a.sp.name}</div><div class="cl">${a.sp.latin}</div><div class="cc">Species ${Object.values(Notebook.data).filter((x) => x.count > 0).length} of ${Object.keys(SPECIES).length} · ${'★'.repeat(a.sp.rarity)}</div>`;
+    $('ctitle').innerHTML = title || `<div class="cn">${a.sp.name}</div><div class="cl">${a.sp.latin}</div><div class="cc">Species ${Object.values(Notebook.data).filter((x) => x.count > 0).length} of ${Object.keys(SPECIES).length} · ${'★'.repeat(a.sp.rarity)}</div>`;
+    if (a.shells) for (const sh of a.shells) sh.visible = true;
     Audio_.chord();
   },
   orbitPos(ang, k) {
@@ -177,9 +179,10 @@ const Cutscene = {
     if (t >= this.dur) this.end();
   },
   end() {
-    this.active = false; document.body.classList.remove('cinema'); $('ctitle').classList.remove('show');
+    this.active = false; U.clear.value.w = 0; document.body.classList.remove('cinema'); $('ctitle').classList.remove('show');
     camera.fov = 68; camera.updateProjectionMatrix();
     const a = this.a; a.frozen = false; a.state = 'idle'; a.timer = 4;
+    if (a.key === 'cookie') { toast('<b>Cookie</b> will follow you everywhere now.<br>She has her own secret page in your notebook <span class="k">N</span>', 6500); return; }
     const n = Object.values(Notebook.data).filter((x) => x.count > 0).length;
     toast(n >= Object.keys(SPECIES).length
       ? '<b>Every species recorded.</b><br>Your field journal of Whisperwood is complete.'

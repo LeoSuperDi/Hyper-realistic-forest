@@ -18,6 +18,7 @@ function setupInput() {
     if (player.notebook && (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'KeyQ')) Notebook.flip(-1);
     if (e.code === 'KeyF') player.binocHeld = !player.binocHeld;
     if (e.code === 'KeyC') player.crouch = !player.crouch;
+    if (e.code === 'KeyE') SecretStone.press();
     if (e.code === 'KeyM') Audio_.toggleMute();
     if (e.code === 'Space') { e.preventDefault(); Cutscene.skip(); }
   });

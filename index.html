@@ -46,6 +46,7 @@
   #ctitle .cc { font-size: 17px; letter-spacing: .25em; text-transform: uppercase; opacity: .75; margin-top: 14px; }
   #skip { position: fixed; right: 3vw; bottom: 3.5vh; z-index: 16; font-size: 15px; letter-spacing: .2em; opacity: 0; transition: opacity 1s; pointer-events: none; }
   body.cinema #skip { opacity: .55; }
+  #prompt { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); font-size: 20px; letter-spacing: .1em; opacity: 0; transition: opacity .3s; text-shadow: 0 1px 6px #000; }
 </style>
 </head>
 <body>
@@ -69,6 +70,7 @@
     <circle id="spotring" cx="42" cy="42" r="36" fill="none" stroke="#f3e2b5" stroke-width="3" stroke-dasharray="226" stroke-dashoffset="226" transform="rotate(-90 42 42)"/></svg>
     <div id="spotlabel"></div></div>
   <div id="toast"></div>
+  <div id="prompt">Press <span class="k">E</span></div>
   <div id="tally">0 / 10 species</div>
   <div id="help">RMB binoculars · N notebook · C sneak</div>
 </div>
@@ -873,7 +875,7 @@ function makeFlowers(seed) {
 //  Renderer, sky, atmosphere, terrain, water, instanced vegetation, grass and
 //  drifting motes.
 // ============================================================================
-const U = { time: { value: 0 }, playerPos: { value: new V3() } }; // shared shader uniforms
+const U = { time: { value: 0 }, playerPos: { value: new V3() }, clear: { value: new THREE.Vector4(0, 0, 0, 0) } }; // shared shader uniforms
 
 // ---- atmospheric fog (exponential, sun-tinted in-scattering), patched into every material
 THREE.ShaderChunk.fog_pars_vertex = `#ifdef USE_FOG
@@ -1135,6 +1137,8 @@ class Field {
       let li = -1;
       for (let l = 0; l < this.levels.length; l++) if (d2 < this.levels[l].dist * this.levels[l].dist) { li = l; break; }
       if (li < 0) continue;
+      const cl = U.clear.value;
+      if (cl.w > 0 && this.boundR < 2 && (x - cl.x) ** 2 + (z - cl.z) ** 2 < cl.w * cl.w) continue;
       const s = Math.hypot(a[o], a[o + 1], a[o + 2]);
       sph.center.set(x, y + this.boundR * 0.5 * s, z); sph.radius = this.boundR * s + (li === 0 ? 12 : 0);
       if (!frustum.intersectsSphere(sph)) continue;
@@ -1337,13 +1341,14 @@ function makeGrass() {
   const N = Math.ceil((2 * R / SP) ** 2);
   const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.85, vertexColors: false });
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = U.time; sh.uniforms.uPlayer = U.playerPos;
-    sh.vertexShader = 'uniform float uTime; uniform vec3 uPlayer; attribute vec3 color; varying float vT; varying float vVar; varying float vFade;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.uniforms.uTime = U.time; sh.uniforms.uPlayer = U.playerPos; sh.uniforms.uClear = U.clear;
+    sh.vertexShader = 'uniform float uTime; uniform vec3 uPlayer; uniform vec4 uClear; attribute vec3 color; varying float vT; varying float vVar; varying float vFade;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vec3 ip = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
       float t = color.x; vT = t; vVar = fract(sin(dot(ip.xz, vec2(12.9898, 78.233))) * 43758.5453);
       float dist = length(ip.xz - cameraPosition.xz);
       vFade = smoothstep(${R.toFixed(1)}, ${(R * 0.6).toFixed(1)}, dist);
       transformed.y *= vFade;
+      if (uClear.w > 0.0) transformed *= smoothstep(uClear.w * 0.85, uClear.w * 1.1, length(ip.xz - uClear.xz));
       float ph = uTime * 1.6 + ip.x * 0.15 + ip.z * 0.11;
       float w = (sin(ph) * 0.6 + sin(ph * 2.3 + color.y * 6.0) * 0.25 + 0.3) * t * t * 0.16;
       transformed.x += w; transformed.z += w * 0.5;
@@ -1715,7 +1720,7 @@ const SPECIES = {
 };
 
 // ---------------------------------------------------------------- body builder
-function blobChain(pts, radii, side, colFn, segs = 16, sub = 5) {
+function blobChain(pts, radii, side, colFn, segs = 20, sub = 6) {
   const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
   const n = pts.length, M = (n - 1) * sub;
   const g = new Geo();
@@ -1777,17 +1782,29 @@ function furMaterial(scale) {
         diffuseColor.rgb *= 0.78 + 0.44 * fur; }`);
   };
   m.customProgramCacheKey = () => 'fur' + scale;
+  m.userData.isFur = true;
   return m;
 }
 const EYE_MAT = new THREE.MeshStandardMaterial({ color: 0x050403, roughness: 0.04, metalness: 0.1, envMapIntensity: 2 });
 const HORN_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
 
 function buildQuadruped(key, spec) {
-  const furScale = 60 / Math.max(0.3, SPECIES[key].size);
+  const info = SPECIES[key] || COOKIE;
+  const furScale = 60 / Math.max(0.3, info.size);
   const mat = furMaterial(furScale);
   const root = new THREE.Group();
   const col = (part) => (q, n) => srgb(spec.color(q.z, q.x, q.y, part, n, q));
-  const chainGeo = (arr, part, side = new V3(1, 0, 0)) => blobChain(arr.map((a) => P3(a[0], a[1], a[4] || 0)), arr.map((a) => [a[2], a[3]]), side, col(part));
+  const curl = (geo) => {
+    if (!spec.curl) return geo;
+    const p = geo.attributes.position, n = geo.attributes.normal;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const k = spec.curl * ((noise3(x * 70, y * 70, z * 70) - 0.5) * 2 + 0.5 * (noise3(x * 150 + 3, y * 150, z * 150) - 0.5));
+      p.setXYZ(i, x + n.getX(i) * k, y + n.getY(i) * k, z + n.getZ(i) * k);
+    }
+    geo.computeVertexNormals(); return geo;
+  };
+  const chainGeo = (arr, part, side = new V3(1, 0, 0)) => curl(blobChain(arr.map((a) => P3(a[0], a[1], a[4] || 0)), arr.map((a) => [a[2], a[3]]), side, col(part)));
   const parts = {};
   root.add(parts.body = new THREE.Mesh(chainGeo(spec.body, 'body'), mat));
   // head group with pivot at first head point
@@ -1798,7 +1815,7 @@ function buildQuadruped(key, spec) {
   for (const [f, u, s, L, w, tilt, back] of spec.ears || []) for (const sg of [1, -1]) {
     const base = P3(f, u, s * sg), d = new V3(Math.sin(tilt) * sg, Math.cos(tilt), -Math.sin(back)).normalize();
     const pts = [0, 0.35, 0.7, 1].map((t) => base.clone().addScaledVector(d, L * t));
-    addH(blobChain(pts, [[w * 0.7, w * 0.25], [w, w * 0.2], [w * 0.7, w * 0.16], [w * 0.1, w * 0.06]], new V3(1, 0, 0), col('ear'), 10, 3), mat);
+    addH(curl(blobChain(pts, spec.floppy ? [[w * 0.6, w * 0.35], [w, w * 0.35], [w * 1.05, w * 0.32], [w * 0.7, w * 0.25]] : [[w * 0.7, w * 0.25], [w, w * 0.2], [w * 0.7, w * 0.16], [w * 0.1, w * 0.06]], new V3(1, 0, 0), col('ear'), 12, 3)), mat);
   }
   if (spec.eyes) { const [f, u, s, r] = spec.eyes; for (const sg of [1, -1]) addH(sphereGeo(P3(f, u, s * sg), r, [1, 1, 1]), EYE_MAT); }
   if (spec.nose) { const [f, u, r] = spec.nose; addH(sphereGeo(P3(f, u), r, [0.02, 0.018, 0.015], [1.2, 0.7, 0.9]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3 })); }
@@ -2032,8 +2049,73 @@ function buildOwl() {
   root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return { root, parts: { head, wings, legs: [] } };
 }
-const SPEC_FN = { deer: deerSpec, fox: () => foxSpec(1, false), wolf: () => foxSpec(1.75, true), rabbit: rabbitSpec, boar: boarSpec, bear: bearSpec, badger: badgerSpec, squirrel: squirrelSpec, hedgehog: hedgehogSpec };
-function buildAnimal(key) { return key === 'owl' ? buildOwl() : buildQuadruped(key, SPEC_FN[key]()); }
+// ---------------------------------------------------------------- shell fur
+// ~10 offset shells per furry mesh; each discards everything except tapering
+// strands, combed along the body. Only drawn for animals close to the camera.
+const SHELL_N = 10;
+const FUR = {
+  deer: [0.011, 420, [0, -0.4, -0.7]], fox: [0.026, 480, [0, -0.25, -0.9]], wolf: [0.04, 300, [0, -0.3, -0.9]],
+  rabbit: [0.014, 900, [0, -0.2, -0.9]], boar: [0.022, 230, [0, -0.1, -0.6]], bear: [0.055, 170, [0, -0.5, -0.5]],
+  badger: [0.026, 360, [0, -0.3, -0.8]], squirrel: [0.012, 1100, [0, -0.2, -0.9]], owl: [0.012, 700, [0, -0.9, -0.3]],
+  cookie: [0.034, 160, [0, -0.05, 0]],
+};
+const shellMats = {};
+function shellMat(key, i) {
+  const id = key + i;
+  if (shellMats[id]) return shellMats[id];
+  const [len, dens, comb] = FUR[key], L = i / SHELL_N;
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vSP;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vSP = position;
+      transformed += (objectNormal + vec3(${comb.map((x) => x.toFixed(2)).join(',')}) * ${L.toFixed(3)}) * ${(len * L).toFixed(5)};`);
+    sh.fragmentShader = 'varying vec3 vSP;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { vec3 q = vSP * ${dens.toFixed(1)};
+        ${key === 'cookie' ? 'q += vec3(sin(q.y * 0.9), sin(q.z * 0.9), sin(q.x * 0.9)) * 0.6;' : ''}
+        vec3 c = floor(q); vec3 f = fract(q) - 0.5;
+        float h = fract(sin(dot(c, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+        if (h < ${(L * 0.92).toFixed(3)} || length(f) > ${(0.64 * (1 - L * 0.72)).toFixed(3)}) discard;
+        diffuseColor.rgb *= ${(0.55 + 0.55 * L).toFixed(3)} * (0.9 + 0.2 * h); }`);
+  };
+  m.customProgramCacheKey = () => 'shell' + id;
+  shellMats[id] = m;
+  return m;
+}
+function addFurShells(root, key) {
+  if (!FUR[key]) return [];
+  const furry = [], out = [];
+  root.traverse((o) => { if (o.isMesh && o.material.userData.isFur) furry.push(o); });
+  for (const o of furry) for (let i = 1; i <= SHELL_N; i++) { const s = new THREE.Mesh(o.geometry, shellMat(key, i)); s.receiveShadow = true; o.add(s); out.push(s); }
+  return out;
+}
+
+// ---------------------------------------------------------------- Cookie (secret)
+const COOKIE = { name: 'Cookie', latin: 'Canis lupus familiaris', size: 0.45, walk: 1.5, run: 5.2, stride: 0.33, gait: 'walk', rarity: 5 };
+function cookieSpec() {
+  return {
+    curl: 0.006, floppy: true,
+    body: [[-0.22, 0.33, 0.07, 0.08], [-0.16, 0.35, 0.1, 0.11], [-0.03, 0.34, 0.11, 0.12], [0.1, 0.35, 0.1, 0.12], [0.17, 0.38, 0.085, 0.1], [0.21, 0.44, 0.068, 0.072], [0.23, 0.48, 0.058, 0.062]],
+    head: [[0.22, 0.48, 0.062, 0.062], [0.27, 0.525, 0.088, 0.084], [0.33, 0.515, 0.064, 0.058], [0.375, 0.49, 0.04, 0.036], [0.4, 0.48, 0.022, 0.022]],
+    ears: [[0.27, 0.575, 0.06, 0.13, 0.045, 2.55, 0.15]],
+    eyes: [0.335, 0.54, 0.042, 0.012], nose: [0.403, 0.482, 0.017],
+    legs: [{ name: 'F', s: 0.06, pts: [[0.12, 0.32, 0.035, 0.04], [0.13, 0.18, 0.026, 0.028], [0.13, 0.045, 0.023, 0.025], [0.145, 0.016, 0.025, 0.032]] },
+      { name: 'B', s: 0.065, pts: [[-0.16, 0.32, 0.045, 0.055], [-0.12, 0.19, 0.031, 0.036], [-0.17, 0.08, 0.021, 0.023], [-0.155, 0.016, 0.025, 0.032]] }],
+    tail: [[-0.22, 0.37, 0.026, 0.026], [-0.27, 0.42, 0.032, 0.032], [-0.29, 0.47, 0.027, 0.027], [-0.29, 0.5, 0.012, 0.012]],
+    color: (f, s, u, part, n, q) => {
+      let c = [0.97, 0.72, 0.48];
+      if (part === 'head') c = lerp3(c, [0.93, 0.76, 0.56], sm(0.33, 0.38, f));
+      if (part === 'ear') c = [0.86, 0.58, 0.36];
+      if (part === 'body') c = lerp3(c, [0.93, 0.78, 0.6], sm(0.3, 0.25, u));
+      return mottle(c, q, 0.12, 50);
+    },
+  };
+}
+const SPEC_FN = { cookie: cookieSpec, deer: deerSpec, fox: () => foxSpec(1, false), wolf: () => foxSpec(1.75, true), rabbit: rabbitSpec, boar: boarSpec, bear: bearSpec, badger: badgerSpec, squirrel: squirrelSpec, hedgehog: hedgehogSpec };
+function buildAnimal(key) {
+  const r = key === 'owl' ? buildOwl() : buildQuadruped(key, SPEC_FN[key]());
+  r.shells = addFurShells(r.root, key);
+  return r;
+}
 
 // ---------------------------------------------------------------- behaviour
 const ANIMALS = [];
@@ -2048,6 +2130,8 @@ function updateAnimals(dt, player) {
   for (const a of ANIMALS) {
     const dx = a.pos.x - pp.x, dz = a.pos.z - pp.z, dist = Math.hypot(dx, dz);
     a.root.visible = dist < 260;
+    const showFur = dist < 38 || a.frozen;
+    if (a.shells && a.shells[0] && a.shells[0].visible !== showFur) for (const sh of a.shells) sh.visible = showFur;
     if (dist > 300) continue;
     const sp = a.sp, r = a.rng;
     // how noticeable is the player?
@@ -2255,11 +2339,11 @@ function spawnAnimals() {
   const H = findHaunts();
   for (const key of Object.keys(SPECIES)) {
     const sp = SPECIES[key], r = mulberry32(key.length * 977 + 5);
-    const { root, parts } = buildAnimal(key);
+    const { root, parts, shells } = buildAnimal(key);
     const h = H[key];
     const a = { key, sp, root, parts, pos: h.clone(), heading: r() * TAU, speed: 0, state: 'idle', timer: r() * 5, home: new V3(h.x, 0, h.z), haunt: h.clone(),
       target: null, phase: r() * 10, headPitch: 0, headYaw: 0, alert: 0, climb: 0, tree: null, perch: key === 'owl' ? h : null, flyT: 0, from: null, to: null, rng: r,
-      callT: 8 + r() * 15, frozen: false };
+      callT: 8 + r() * 15, frozen: false, shells };
     root.position.copy(a.pos);
     scene.add(root);
     ANIMALS.push(a);
@@ -2328,14 +2412,14 @@ function updateCalls(dt) {
 // ---------------------------------------------------------------- discovery cinematic
 const Cutscene = {
   active: false, t: 0, a: null, dur: 8.2,
-  start(a) {
+  start(a, title) {
     this.active = true; this.t = 0; this.a = a; this.captured = false;
     a.frozen = true; a.state = 'idle'; a.speed = 0;
     player.binocHeld = false; player.binoc = 0;
     this.p0 = camera.position.clone(); this.q0 = camera.quaternion.clone();
     const c = a.root.position.clone().add(new V3(0, a.sp.size * 0.45, 0));
     this.center = c;
-    const R = Math.max(2.2, a.sp.size * 3.2);
+    const R = Math.max(1.3, a.sp.size * 3.2);
     this.R = R;
     // pick a clear orbit start angle close to the player's side
     const base = Math.atan2(this.p0.x - c.x, this.p0.z - c.z);
@@ -2345,8 +2429,10 @@ const Cutscene = {
       if (!lineBlocked(p, c) && !obstaclesNear(p.x, p.z, 0).some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.r + 0.4)) { this.ang0 = ang; break; }
     }
     this.dir = Math.sin(base * 7) > 0 ? 1 : -1;
+    U.clear.value.set(c.x, c.y, c.z, R + 0.6);
     document.body.classList.add('cinema');
-    $('ctitle').innerHTML = `<div class="cn">${a.sp.name}</div><div class="cl">${a.sp.latin}</div><div class="cc">Species ${Object.values(Notebook.data).filter((x) => x.count > 0).length} of ${Object.keys(SPECIES).length} · ${'★'.repeat(a.sp.rarity)}</div>`;
+    $('ctitle').innerHTML = title || `<div class="cn">${a.sp.name}</div><div class="cl">${a.sp.latin}</div><div class="cc">Species ${Object.values(Notebook.data).filter((x) => x.count > 0).length} of ${Object.keys(SPECIES).length} · ${'★'.repeat(a.sp.rarity)}</div>`;
+    if (a.shells) for (const sh of a.shells) sh.visible = true;
     Audio_.chord();
   },
   orbitPos(ang, k) {
@@ -2377,14 +2463,104 @@ const Cutscene = {
     if (t >= this.dur) this.end();
   },
   end() {
-    this.active = false; document.body.classList.remove('cinema'); $('ctitle').classList.remove('show');
+    this.active = false; U.clear.value.w = 0; document.body.classList.remove('cinema'); $('ctitle').classList.remove('show');
     camera.fov = 68; camera.updateProjectionMatrix();
     const a = this.a; a.frozen = false; a.state = 'idle'; a.timer = 4;
+    if (a.key === 'cookie') { toast('<b>Cookie</b> will follow you everywhere now.<br>She has her own secret page in your notebook <span class="k">N</span>', 6500); return; }
     const n = Object.values(Notebook.data).filter((x) => x.count > 0).length;
     toast(n >= Object.keys(SPECIES).length
       ? '<b>Every species recorded.</b><br>Your field journal of Whisperwood is complete.'
       : `<b>${a.sp.name}</b> added to your field notebook <span class="k">N</span><br>${n} of ${Object.keys(SPECIES).length} — ${Object.keys(SPECIES).length - n} still out there`, 6000);
   },
+};
+
+// ============================================================================
+//  Easter egg: a mossy stone with a carved paw print hides near the start of
+//  the trail (a tennis ball is the only hint). Press E beside it and Cookie the
+//  cockapoo bounds out, gets her own cinematic and secret notebook page, and
+//  follows you for the rest of the walk.
+// ============================================================================
+const SecretStone = {
+  pos: null, pressed: false, mesh: null, cap: null,
+  init() {
+    const x = player.pos.x + 26, z = pathZ(player.pos.x + 26) + 21;
+    this.pos = new V3(x, heightFast(x, z), z);
+    const g = new THREE.Group(); g.position.copy(this.pos);
+    const stone = new THREE.Mesh(makeRock(808, 0.38, 0.75), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }));
+    stone.castShadow = stone.receiveShadow = true; g.add(stone);
+    // carved paw-print "button" on top
+    const btn = new THREE.Group(); btn.position.y = 0.24;
+    const mat = new THREE.MeshStandardMaterial({ color: 0x8a8576, roughness: 0.6, emissive: 0x2a2410, emissiveIntensity: 0.0 });
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.02, 20), mat); pad.scale.z = 0.8; btn.add(pad);
+    for (const [px, pz] of [[-0.05, -0.05], [-0.018, -0.075], [0.018, -0.075], [0.05, -0.05]]) { const t = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.02, 12), mat); t.position.set(px, 0, pz); btn.add(t); }
+    g.add(btn); this.cap = btn; this.capMat = mat;
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.033, 16, 12), new THREE.MeshStandardMaterial({ color: 0xc8e04a, roughness: 0.95 }));
+    ball.position.set(0.55, 0.033 + heightFast(x + 0.55, z + 0.2) - this.pos.y, 0.2); ball.castShadow = true; g.add(ball);
+    scene.add(g); this.mesh = g;
+    addObstacle(x, z, 0.4, 0.3, 'rock');
+  },
+  update(dt) {
+    if (this.pressed) { $('prompt').style.opacity = 0; return; }
+    const d = Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z);
+    const fwd = new V3(0, 0, -1).applyQuaternion(camera.quaternion);
+    const to = this.pos.clone().add(new V3(0, 0.25, 0)).sub(camera.position).normalize();
+    const near = d < 2.6 && fwd.dot(to) > 0.8 && !player.notebook && !Cutscene.active;
+    $('prompt').style.opacity = near ? 1 : 0;
+    this.capMat.emissiveIntensity = near ? 0.4 + 0.3 * Math.sin(performance.now() * 0.006) : 0;
+    this.near = near;
+  },
+  press() {
+    if (!this.near || this.pressed) return;
+    this.pressed = true; this.cap.position.y -= 0.012; this.capMat.emissiveIntensity = 0;
+    Audio_.boop();
+    setTimeout(() => Cookie.spawn(), 500);
+  },
+};
+
+const Cookie = {
+  a: null, barkT: 20,
+  spawn() {
+    const { root, parts, shells } = buildAnimal('cookie');
+    const s = SecretStone.pos, f = new V3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+    const p = new V3(player.pos.x + f.x * 3.2 - f.z * 0.8, 0, player.pos.z + f.z * 3.2 + f.x * 0.8);
+    p.y = heightFast(p.x, p.z);
+    this.a = { key: 'cookie', sp: COOKIE, root, parts, shells, pos: p, heading: Math.atan2(player.pos.x - p.x, player.pos.z - p.z), speed: 0, state: 'idle', phase: 0, headPitch: 0, frozen: false, sit: 0, climb: 0, tree: null };
+    root.position.copy(p); scene.add(root);
+    Notebook.cookie.found = true; Notebook.cookie.first = new Date();
+    Audio_.bark(p); setTimeout(() => Audio_.bark(p), 350);
+    Cutscene.start(this.a, `<div class="cn">Cookie</div><div class="cl">a cockapoo — and a very good girl</div><div class="cc">secret companion found · ♥</div>`);
+  },
+  update(dt) {
+    const a = this.a; if (!a) return;
+    if (a.frozen) { animateQuadruped(a, dt, heightFast(a.pos.x, a.pos.z)); this.wag(1); return; }
+    const pp = player.pos, f = new V3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+    // heel slightly behind and to the side of the player
+    const tx = pp.x - f.x * 1.8 + f.z * 1.1, tz = pp.z - f.z * 1.8 - f.x * 1.1;
+    let dx = tx - a.pos.x, dz = tz - a.pos.z, d = Math.hypot(dx, dz);
+    if (d > 45) { a.pos.set(pp.x - f.x * 6, 0, pp.z - f.z * 6); d = 0; }
+    const want = d > 6 ? COOKIE.run : d > 1.2 ? Math.min(COOKIE.walk * 1.6, d * 1.4) : 0;
+    a.speed = lerp(a.speed, want, clamp(dt * 4, 0, 1));
+    if (a.speed > 0.05) {
+      a.heading = turnTo(a.heading, Math.atan2(dx, dz), dt * 6);
+      a.pos.x += Math.sin(a.heading) * a.speed * dt; a.pos.z += Math.cos(a.heading) * a.speed * dt;
+      for (const o of obstaclesNear(a.pos.x, a.pos.z, 0)) { const ox = a.pos.x - o.x, oz = a.pos.z - o.z, od = Math.hypot(ox, oz); if (od < o.r + 0.25 && od > 1e-3) { a.pos.x = o.x + ox / od * (o.r + 0.25); a.pos.z = o.z + oz / od * (o.r + 0.25); } }
+    } else a.heading = turnTo(a.heading, Math.atan2(pp.x - a.pos.x, pp.z - a.pos.z), dt * 2);
+    a.state = a.speed > 0.1 ? 'walk' : 'idle';
+    animateQuadruped(a, dt, heightFast(a.pos.x, a.pos.z));
+    // sit when you stand still
+    a.sit = lerp(a.sit, a.speed < 0.1 && !player.moving ? 1 : 0, clamp(dt * 3, 0, 1));
+    if (a.sit > 0.01) {
+      a.root.rotation.x -= 0.42 * a.sit; a.root.position.y -= 0.05 * a.sit;
+      for (const L of a.parts.legs) L.rotation.x = L.userData.front ? 0.42 * a.sit : -1.25 * a.sit;
+      a.parts.head.rotation.x = -0.25 * a.sit;
+    }
+    this.wag(a.speed > 0.1 ? 0.6 : 1);
+    const showFur = a.pos.distanceTo(camera.position) < 38;
+    if (a.shells[0] && a.shells[0].visible !== showFur) for (const sh of a.shells) sh.visible = showFur;
+    this.barkT -= dt;
+    if (this.barkT < 0) { this.barkT = 25 + Math.random() * 40; Audio_.bark(a.pos); }
+  },
+  wag(k) { const t = this.a.parts.tail; if (t) { t.rotation.z = Math.sin(performance.now() * 0.022) * 0.7 * k; t.rotation.y = 0; } },
 };
 
 // ============================================================================
@@ -2407,6 +2583,7 @@ function setupInput() {
     if (player.notebook && (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'KeyQ')) Notebook.flip(-1);
     if (e.code === 'KeyF') player.binocHeld = !player.binocHeld;
     if (e.code === 'KeyC') player.crouch = !player.crouch;
+    if (e.code === 'KeyE') SecretStone.press();
     if (e.code === 'KeyM') Audio_.toggleMute();
     if (e.code === 'Space') { e.preventDefault(); Cutscene.skip(); }
   });
@@ -2572,7 +2749,7 @@ function toast(html, ms = 4200) {
 const HAND = '"Caveat", "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive';
 const PW = 900, PH = 1260;
 const Notebook = {
-  data: {}, spread: 0, group: null, pages: {}, flipping: null, openT: 0, isOpen: false, studies: {},
+  data: {}, cookie: { found: false, sketch: null, first: null }, spread: 0, group: null, pages: {}, flipping: null, openT: 0, isOpen: false, studies: {},
   init() {
     for (const k of Object.keys(SPECIES)) this.data[k] = { count: 0, first: null, closest: Infinity, sketch: null };
     this.build();
@@ -2670,7 +2847,7 @@ const Notebook = {
     const dl = new THREE.DirectionalLight(0xffffff, 2.5); dl.position.set(2, 3, 4); sc.add(dl);
     const cam = new THREE.PerspectiveCamera(30, 512 / 320, 0.01, 100);
     const buf = new Uint8Array(512 * 320 * 4);
-    for (const key of Object.keys(SPECIES)) {
+    for (const key of [...Object.keys(SPECIES), 'cookie']) {
       const { root } = buildAnimal(key);
       root.rotation.y = -Math.PI / 2 - 0.35;
       sc.add(root);
@@ -2695,7 +2872,7 @@ const Notebook = {
   },
   open() { this.isOpen = true; this.group.visible = true; this.refresh(); },
   close() { this.isOpen = false; },
-  spreads() { return 1 + Object.keys(SPECIES).length; },
+  spreads() { return 1 + Object.keys(SPECIES).length + (this.cookie.found ? 1 : 0); },
   flip(dir) {
     if (this.flipping) return;
     const n = this.spread + dir;
@@ -2758,6 +2935,7 @@ const Notebook = {
     const keysArr = Object.keys(SPECIES);
     if (spread === 0) side === 'L' ? this.drawIntro(ctx) : this.drawChecklist(ctx);
     else {
+      if (spread > keysArr.length) { side === 'L' ? this.drawCookieLeft(ctx) : this.drawCookieRight(ctx); slot.t.needsUpdate = true; return; }
       const key = keysArr[spread - 1];
       side === 'L' ? this.drawSpeciesLeft(ctx, key) : this.drawSpeciesRight(ctx, key);
     }
@@ -2791,6 +2969,28 @@ const Notebook = {
         ink(ctx, 34, '#6a5a44'); ctx.fillText(`×${d.count}`, 690, y);
       } else { ink(ctx, 46, 'rgba(60,50,40,0.4)'); ctx.fillText('? ? ?', 180, y); ink(ctx, 28, 'rgba(80,60,40,0.6)'); ctx.fillText(CLUES[k].split(/[.—]/)[0].slice(0, 46) + '…', 290, y - 4); }
     });
+    if (this.cookie.found) { ink(ctx, 46, '#8a2a2a'); ctx.fillText('♥  Cookie  (secret)', 180, 1150); }
+  },
+  drawCookieLeft(ctx) {
+    const c = this.cookie, st = this.studies.cookie;
+    if (c.sketch) {
+      ctx.save(); ctx.translate(PW / 2, 400); ctx.rotate(0.03);
+      ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(-352, -232, 712, 472);
+      ctx.drawImage(c.sketch, -360, -240, 720, 470); tape(ctx, -330, -250, -0.4); tape(ctx, 330, -250, 0.4); ctx.restore();
+    }
+    ctx.drawImage(st.sketch, 150, 740, 600, 375);
+    ink(ctx, 60, '#8a2a2a'); ctx.fillText('♥', 120, 1150);
+  },
+  drawCookieRight(ctx) {
+    ink(ctx, 84, '#2d2418'); ctx.fillText('Cookie', 100, 190);
+    ink(ctx, 40, '#6a4a2a'); ctx.fillText('Canis lupus familiaris — cockapoo', 104, 245);
+    ink(ctx, 38, '#8a6a2a'); ctx.fillText('rarity: one of a kind', 104, 300);
+    scribbleLine(ctx, 100, 325, 700);
+    let y = 410; ink(ctx, 40, '#2d2418');
+    for (const t of ['Not a wild animal at all. Found her behind the strange paw-print stone near the start of the trail.',
+      'Curly apricot coat, floppy ears, tail that never stops.', 'Diet: anything, but especially cookies.',
+      'Behaviour: follows me everywhere, sits when I stop, barks at nothing in particular.', 'Verdict: very good girl.']) y = wrap(ctx, '– ' + t, 110, y, 690, 52) + 16;
+    if (this.cookie.first) { ink(ctx, 34, '#5a3a20'); ctx.fillText(`met ${this.cookie.first.toLocaleDateString()}`, 100, 1130); }
   },
   drawSpeciesLeft(ctx, key) {
     const d = this.data[key], st = this.studies[key];
@@ -2998,6 +3198,12 @@ const Audio_ = {
   flutter(pos) { if (!this.ctx) return; const p = this.panner(pos); for (let i = 0; i < 8; i++) setTimeout(() => this.burst(p, 600, 1, 0.08, 0.5), i * 70); },
   page() { if (!this.ctx) return; this.burst(this.master, 3000, 0.5, 0.25, 0.25, 'highpass'); },
   scribble() { if (!this.ctx) return; for (let i = 0; i < 6; i++) setTimeout(() => this.burst(this.master, 4000 + Math.random() * 2000, 2, 0.09, 0.15), i * 90); },
+  bark(pos) {
+    if (!this.ctx) return;
+    const out = this.panner(pos.clone().add(new V3(0, 0.4, 0))), t = this.ctx.currentTime;
+    this.tone(out, t, 720, 420, 0.13, 0.7, 'sawtooth'); this.burst(out, 900, 1.2, 0.12, 0.6);
+  },
+  boop() { if (!this.ctx) return; const t = this.ctx.currentTime; this.tone(this.master, t, 330, 330, 0.25, 0.2, 'sine'); this.tone(this.master, t + 0.12, 495, 495, 0.4, 0.15, 'sine'); },
   chord() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
@@ -3220,6 +3426,7 @@ async function boot() {
   makeMotes();
   await progress('Waking the animals…');
   spawnAnimals();
+  SecretStone.init();
   makeBinoculars();
   await (document.fonts ? document.fonts.ready : Promise.resolve());
   Notebook.init();
@@ -3261,14 +3468,16 @@ function loop(now) {
   updateClutter(player.pos);
   updateAnimals(dt, player);
   updateCalls(dt);
+  SecretStone.update(dt);
+  Cookie.update(dt);
   motes.material.uniforms.shadowMap.value = sun.shadow.map ? sun.shadow.map.texture : null;
   motes.material.uniforms.shadowMatrix.value.copy(sun.shadow.matrix);
   water.material.normalMap.offset.set(U.time.value * 0.004, U.time.value * 0.0025);
   Audio_.update();
   Post.render();
-  if (pendingCapture) { Notebook.data[pendingCapture].sketch = captureSketch(); pendingCapture = null; Notebook.refresh(); }
+  if (pendingCapture) { (pendingCapture === 'cookie' ? Notebook.cookie : Notebook.data[pendingCapture]).sketch = captureSketch(); pendingCapture = null; Notebook.refresh(); }
 }
-window.__wd = { Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
+window.__wd = { Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
 boot().catch((e) => { $('loadmsg').textContent = 'Error: ' + e.message; console.error(e); });
 
 </script>
