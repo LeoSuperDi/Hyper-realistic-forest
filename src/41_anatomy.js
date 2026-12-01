@@ -130,6 +130,11 @@ function mammalLayout(M) {
   ];
   for (const s of [1, -1]) head.push(ell(at(hl * 0.2, -hh * 0.06, s * hw * 0.48), [hw * 0.5, hh * 0.33, hl * 0.16], hh * 0.15)); // cheeks
   for (const s of [1, -1]) head.push(ell(at(hl * 0.3, hh * 0.26, s * hw * 0.62), [hw * 0.32, hh * 0.16, hl * 0.12], hh * 0.12)); // brows
+  if (M.fluffy) { // doodle face: topknot, cheek puffs and a rounded beard around the muzzle
+    head.push(ell(at(hl * 0.08, hh * 0.42), [hw * 1.02, hh * 0.38, hl * 0.32], hh * 0.25));
+    for (const sg of [1, -1]) head.push(ell(at(hl * 0.42, -hh * 0.08, sg * hw * 0.42), [hw * 0.5, hh * 0.36, hl * 0.3], hh * 0.22));
+    head.push(ell(at(hl * 0.75, -hh * 0.24), [hw * 0.62, hh * 0.32, hl * 0.3], hh * 0.2));
+  }
   if (M.neckWithHead) head.unshift(neck); else body.push(neck);
   // legs (left side; mirrored for the right)
   const legs = [];
@@ -187,8 +192,10 @@ const MAMMALS = {
   squirrel: { H: 0.11, L: 0.15, D: 0.08, W: 0.038, arch: 0.3, neckL: 0.03, neckA: 50, neckR0: 0.028, neckR1: 0.024, headL: 0.07, headH: 0.045, headW: 0.028, muzzleR: 0.009, muzzleDrop: 0.2, legR: 0.005, foot: 'paw', hind: 'long', eyeR: 0.006,
     tail: [[0, 0, 0.018], [-0.05, 0.03, 0.035], [-0.07, 0.11, 0.042], [-0.04, 0.18, 0.038], [0, 0.21, 0.02]], ears: [0.03, 0.012, 0.2, 0.1], res: 0.0028 },
   // Cookie: a 25 lb (11 kg) cockapoo, ~38 cm at the shoulder, sturdy and curly
-  cookie: { H: 0.38, L: 0.45, D: 0.23, W: 0.115, neckL: 0.12, neckA: 52, neckR0: 0.08, neckR1: 0.065, headL: 0.17, headH: 0.125, headW: 0.078, muzzleR: 0.03, muzzleDrop: 0.2, legR: 0.018, foot: 'paw', eyeR: 0.012,
-    tail: [[0, 0, 0.032], [-0.05, 0.05, 0.036], [-0.06, 0.12, 0.032], [-0.05, 0.17, 0.016]], ears: [0.14, 0.052, 2.6, 0.15], floppy: true, curl: 0.007, res: 0.0055 },
+  // Cookie: 25 lb (11 kg) cockapoo modelled on her photo — leggy, light caramel curls, white paws & bib,
+  // round fluffy head, long wavy ears, plumed tail curled over her back, dark collar
+  cookie: { H: 0.41, L: 0.46, D: 0.2, W: 0.1, neckL: 0.13, neckA: 56, neckR0: 0.078, neckR1: 0.068, headL: 0.13, headH: 0.15, headW: 0.09, muzzleR: 0.04, muzzleDrop: 0.12, legR: 0.017, foot: 'paw', eyeR: 0.015, fluffy: true,
+    tail: [[0, 0, 0.03], [-0.035, 0.07, 0.042], [-0.02, 0.15, 0.048], [0.03, 0.19, 0.044], [0.08, 0.18, 0.022]], ears: [0.15, 0.068, 2.75, 0.15], floppy: true, curl: 0.0025, res: 0.005 },
 };
 
 // coat colouring in terms of the template's own landmarks
@@ -243,15 +250,22 @@ function mammalColor(key, M, Ly) {
         if (part === 'body' || part === 'head') c = lerp3(c, [0.96, 0.92, 0.85], part === 'body' ? belly(u) : sm(T[1] - 0.005, T[1] - 0.02, u));
         if (part === 'tail') c = lerp3(c, [0.5, 0.22, 0.08], noise3(q.x * 60, q.y * 60, q.z * 60));
         break;
-      case 'cookie': c = [0.97, 0.72, 0.48];
-        if (part === 'head') c = lerp3(c, [0.99, 0.82, 0.62], nearMuzzle(q));
-        if (part === 'ear') c = [0.86, 0.58, 0.36];
-        break;
+      case 'cookie': {
+        // light caramel with paler curl tips; white socks and chest bib
+        const curlT = noise3(q.x * 55, q.y * 55, q.z * 55);
+        c = lerp3([0.88, 0.68, 0.47], [0.98, 0.86, 0.66], curlT);
+        if (part === 'head') c = lerp3(c, [0.96, 0.82, 0.62], nearMuzzle(q) * 0.7);
+        if (part === 'ear') c = lerp3([0.8, 0.58, 0.38], [0.93, 0.74, 0.52], curlT);
+        if (part === 'body' && f > 0.3 * L && u < H - D * 0.45 && Math.abs(s) < W * 0.55) c = lerp3(c, [0.96, 0.93, 0.87], sm(H - D * 0.45, H - D * 0.75, u) * 0.85);
+        if (part === 'leg') c = lerp3(c, [0.96, 0.94, 0.89], sm(0.085, 0.05, u));
+        if (part === 'tail') c = lerp3(c, [0.95, 0.8, 0.6], sm(0.1, 0.2, u - (H - D * 0.14)) * 0.5);
+        return srgb(c);
+      }
       default: c = [0.5, 0.4, 0.3];
     }
     // darker skin round the eyes and nostrils, hooves and pads
     if (part === 'head') {
-      for (const sg of [1, -1]) { const e = Ly.at(M.headL * 0.31, M.headH * 0.2, sg * M.headW * 0.8); const d = Math.hypot(q.x - e[0], q.y - e[1], q.z - e[2]); c = lerp3(c, [0.08, 0.06, 0.05], sm(M.eyeR * (key === 'cookie' ? 1.5 : 2.4), M.eyeR * 1.1, d) * 0.85); }
+      for (const sg of [1, -1]) { const e = Ly.at(M.headL * (M.fluffy ? 0.62 : 0.31), M.headH * 0.2, sg * M.headW * (M.fluffy ? 0.62 : 0.8)); const d = Math.hypot(q.x - e[0], q.y - e[1], q.z - e[2]); c = lerp3(c, [0.08, 0.06, 0.05], sm(M.eyeR * (key === 'cookie' ? 1.5 : 2.4), M.eyeR * 1.1, d) * 0.85); }
       c = lerp3(c, [0.08, 0.06, 0.05], sm(T[2] + M.headL * 0.95, T[2] + M.headL * 1.03, q.z) * (key === 'cookie' ? 0 : key === 'fox' || key === 'wolf' ? 0.45 : 0.3));
     }
     if (part === 'leg' && u < M.legR * (M.foot === 'hoof' ? 2.5 : 1.0)) c = M.foot === 'hoof' ? [0.07, 0.06, 0.05] : lerp3(c, [0.12, 0.1, 0.09], 0.5);
@@ -288,10 +302,33 @@ function buildMammal(key) {
     const d = new V3(Math.sin(tilt) * sg, Math.cos(tilt), -Math.sin(back)).normalize();
     const pts = [0, 0.35, 0.7, 1].map((t) => base.clone().addScaledVector(d, eL * t));
     const rad = M.floppy ? [[ew * 0.6, ew * 0.35], [ew, ew * 0.35], [ew * 1.05, ew * 0.32], [ew * 0.7, ew * 0.25]] : [[ew * 0.7, ew * 0.28], [ew, ew * 0.22], [ew * 0.7, ew * 0.16], [ew * 0.1, ew * 0.06]];
-    addH(curl(blobChain(pts, rad, new V3(1, 0, 0), (q, n) => colorOf(q, n, 'ear'), 12, 3)), mat);
+    addH(curl(blobChain(pts, rad, new V3(1, 0, 0), (q, n) => colorOf(q, n, 'ear'), 12, 3)), mat).name = 'ear';
   }
-  for (const sg of [1, -1]) { const e = Ly.at(M.headL * 0.31, M.headH * 0.2, sg * M.headW * 0.8); addH(sphereGeo(new V3(...e), M.eyeR, [1, 1, 1]), EYE_MAT); }
-  addH(sphereGeo(new V3(...Ly.at(M.headL + M.muzzleR * (M.curl ? 0.9 : 0.25), -M.headH * (M.muzzleDrop || 0.3))), M.muzzleR * (M.curl ? 0.85 : 0.78), [0.02, 0.018, 0.015], [1.15, 0.8, 0.7]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25 }));
+  for (const sg of [1, -1]) { const e = Ly.at(M.headL * (M.fluffy ? 0.62 : 0.31), M.headH * 0.2, sg * M.headW * (M.fluffy ? 0.62 : 0.8)); addH(sphereGeo(new V3(...e), M.eyeR, [1, 1, 1]), EYE_MAT); }
+  addH(sphereGeo(new V3(...Ly.at(M.headL + M.muzzleR * (M.fluffy ? 0.95 : 0.25), -M.headH * (M.muzzleDrop || 0.3) + (M.fluffy ? M.muzzleR * 0.3 : 0))), M.muzzleR * (M.fluffy ? 0.5 : 0.78), [0.02, 0.018, 0.015], [1.15, 0.8, 0.7]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25 }));
+  { // mouth: dark lip line running back from under the nose to each corner
+    const md = M.muzzleDrop || 0.3, mr = M.muzzleR, f0 = M.fluffy ? 0.62 : 0.45;
+    const mid = new V3(...Ly.at(M.headL + mr * f0, -M.headH * md - mr * (M.fluffy ? 0.72 : 0.8)));
+    const lips = new Geo(), lr = Math.max(0.0018, mr * 0.11);
+    for (const sg of [1, -1]) {
+      const corner = new V3(...Ly.at(M.headL * (M.fluffy ? 0.66 : 0.62), -M.headH * (md + 0.12), sg * M.headW * (M.fluffy ? 0.42 : 0.38)));
+      const bend = mid.clone().lerp(corner, 0.5).add(new V3(sg * mr * 0.25, -mr * 0.25, mr * 0.15));
+      addTube(lips, [mid, bend, corner], [lr, lr, lr * 0.7], 5, 1, 1, null, () => [0.03, 0.022, 0.02]);
+    }
+    addH(lips.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35 }));
+    if (M.fluffy) { // Cookie's mouth is a little open: dark inside and the tip of a pink tongue
+      addH(sphereGeo(mid.clone().add(new V3(0, -mr * 0.18, 0)), mr * 0.42, srgb([0.12, 0.05, 0.05]), [1.25, 0.55, 0.8]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }));
+      addH(sphereGeo(mid.clone().add(new V3(0, -mr * 0.36, mr * 0.12)), mr * 0.3, srgb([0.86, 0.42, 0.46]), [1.1, 0.45, 1.0]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3 }));
+    }
+  }
+  if (key === 'cookie') {
+    const nb = new V3(...Ly.nb), T = new V3(...Ly.T), at = nb.clone().lerp(T, 0.55), dir = T.clone().sub(nb).normalize();
+    const r0 = lerp(M.neckR0, M.neckR1, 0.55) + 0.012;
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(r0, 0.007, 8, 32), new THREE.MeshStandardMaterial({ color: 0x1d2430, roughness: 0.45 }));
+    collar.position.copy(at); collar.quaternion.setFromUnitVectors(new V3(0, 0, 1), dir); collar.name = 'collar'; root.add(collar);
+    const tag = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.002, 16), new THREE.MeshStandardMaterial({ color: 0xd4b04a, metalness: 0.9, roughness: 0.25 }));
+    tag.rotation.x = Math.PI / 2; tag.position.copy(at).add(new V3(0, -r0 - 0.012, 0.004)); root.add(tag);
+  }
   if (key === 'deer') {
     const g = new Geo(), ac = (p) => srgb(lerp3([0.42, 0.32, 0.22], [0.92, 0.88, 0.78], sm(Ly.T[1] + 0.5, Ly.T[1] + 0.95, p.y)));
     for (const sg of [1, -1]) {

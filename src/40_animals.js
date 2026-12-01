@@ -376,7 +376,7 @@ const FUR = {
   deer: [0.011, 420, [0, -0.4, -0.7]], fox: [0.026, 480, [0, -0.25, -0.9]], wolf: [0.04, 300, [0, -0.3, -0.9]],
   rabbit: [0.014, 900, [0, -0.2, -0.9]], boar: [0.022, 230, [0, -0.1, -0.6]], bear: [0.055, 170, [0, -0.5, -0.5]],
   badger: [0.026, 360, [0, -0.3, -0.8]], squirrel: [0.012, 1100, [0, -0.2, -0.9]], owl: [0.012, 700, [0, -0.9, -0.3]],
-  cookie: [0.034, 160, [0, -0.05, 0]],
+  cookie: [0.02, 260, [0, -0.08, -0.08]],
 };
 const shellMats = {};
 function shellMat(key, i) {
@@ -390,7 +390,7 @@ function shellMat(key, i) {
       transformed += (objectNormal + vec3(${comb.map((x) => x.toFixed(2)).join(',')}) * ${L.toFixed(3)}) * ${(len * L).toFixed(5)};`);
     sh.fragmentShader = 'varying vec3 vSP;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       { vec3 q = vSP * ${dens.toFixed(1)};
-        ${key === 'cookie' ? 'q += vec3(sin(q.y * 0.9), sin(q.z * 0.9), sin(q.x * 0.9)) * 0.6;' : ''}
+        ${key === 'cookie' ? 'q += vec3(sin(q.y * 0.8), sin(q.z * 0.8), sin(q.x * 0.8)) * 0.65;' : ''}
         vec3 c = floor(q); vec3 f = fract(q) - 0.5;
         float h = fract(sin(dot(c, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
         if (h < ${(L * 0.92).toFixed(3)} || length(f) > ${(0.64 * (1 - L * 0.72)).toFixed(3)}) discard;
@@ -404,7 +404,11 @@ function addFurShells(root, key) {
   if (!FUR[key]) return [];
   const furry = [], out = [];
   root.traverse((o) => { if (o.isMesh && o.material.userData.isFur) furry.push(o); });
-  for (const o of furry) for (let i = 1; i <= SHELL_N; i++) { const s = new THREE.Mesh(o.geometry, shellMat(key, i)); s.receiveShadow = true; o.add(s); out.push(s); }
+  for (const o of furry) {
+    // faces carry short fur so eyes, nose and muzzle stay readable
+    const n = o.parent && o.parent.name === 'head' && o.name !== 'ear' ? Math.ceil(SHELL_N * 0.45) : SHELL_N;
+    for (let i = 1; i <= n; i++) { const s = new THREE.Mesh(o.geometry, shellMat(key, i)); s.receiveShadow = true; o.add(s); out.push(s); }
+  }
   return out;
 }
 
