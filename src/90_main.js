@@ -33,6 +33,7 @@ async function boot() {
   SecretStone.init();
   Adventure.init();
   makeBinoculars();
+  Lantern.init();
   await (document.fonts ? document.fonts.ready : Promise.resolve());
   Notebook.init();
   Post.init();
@@ -95,6 +96,7 @@ function loop(now) {
   SecretStone.update(dt);
   Cookie.update(dt);
   Adventure.update(dt);
+  motes.visible = !player.inCave;
   motes.material.uniforms.shadowMap.value = sun.shadow.map ? sun.shadow.map.texture : null;
   motes.material.uniforms.shadowMatrix.value.copy(sun.shadow.matrix);
   water.material.normalMap.offset.set(U.time.value * 0.004, U.time.value * 0.0025);
@@ -102,5 +104,5 @@ function loop(now) {
   Post.render();
   if (pendingCapture) { (pendingCapture === 'cookie' ? Notebook.cookie : Notebook.data[pendingCapture]).sketch = captureSketch(); pendingCapture = null; Notebook.refresh(); }
 }
-window.__wd = { DayNight, TEX, RIVER, CAVES, LAKE, MARSH, START, QUALITY, applyQuality, Intro, Adventure, Robin, Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
+window.__wd = { Lantern, DayNight, TEX, RIVER, CAVES, LAKE, MARSH, START, QUALITY, applyQuality, Intro, Adventure, Robin, Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
 boot().catch((e) => { $('loadmsg').textContent = 'Error: ' + e.message; console.error(e); });

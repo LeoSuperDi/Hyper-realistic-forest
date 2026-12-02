@@ -52,6 +52,7 @@
   #lidT { top: 0; box-shadow: 0 30px 50px 30px #000; } #lidB { bottom: 0; box-shadow: 0 -30px 50px 30px #000; }
   body.waking #cross, body.waking #tally, body.waking #help { opacity: 0 !important; }
   body.waking #skip { opacity: .4; }
+  #stamina { position: fixed; left: calc(50% + 70px); top: calc(50% - 28px); width: 44px; height: 44px; opacity: 0; transition: opacity .4s; filter: drop-shadow(0 1px 3px rgba(0,0,0,.5)); }
 </style>
 </head>
 <body>
@@ -60,7 +61,7 @@
   <h1>WHISPERWOOD</h1>
   <div class="sub">high summer · something in the woods is calling</div>
   <div class="keys">
-    <span class="k">W</span><span class="k">A</span><span class="k">S</span><span class="k">D</span> walk &nbsp; <span class="k">Shift</span> run &nbsp; <span class="k">C</span> crouch / sneak &nbsp; <span class="k">Space</span> jump<br>
+    <span class="k">W</span><span class="k">A</span><span class="k">S</span><span class="k">D</span> walk &nbsp; <span class="k">Shift</span> run &nbsp; <span class="k">C</span> crouch / sneak &nbsp; <span class="k">Space</span> jump &nbsp; push into walls to <b>climb</b> &nbsp; <span class="k">L</span> lantern<br>
     hold <span class="k">Right mouse</span> or <span class="k">F</span> binoculars &nbsp; <span class="k">Wheel</span> zoom<br>
     <span class="k">N</span> field notebook &nbsp; <span class="k">A</span>/<span class="k">D</span> turn pages &nbsp; hold <span class="k">Right mouse</span> to read close &nbsp; <span class="k">M</span> sound &nbsp; <span class="k">[</span> <span class="k">]</span> mouse speed &nbsp; <span class="k">G</span> graphics
   </div>
@@ -71,6 +72,7 @@
 <div id="hud">
   <div id="binoc"><div class="reticle"></div></div>
   <div id="cross"></div>
+  <div id="stamina"><svg viewBox="0 0 56 56"><circle cx="28" cy="28" r="24" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="6"/><circle id="staminaRing" cx="28" cy="28" r="24" fill="none" stroke="#c8e68a" stroke-width="5" stroke-dasharray="151" stroke-dashoffset="0" transform="rotate(-90 28 28)" stroke-linecap="round"/></svg></div>
   <div id="spot"><svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="36" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="2"/>
     <circle id="spotring" cx="42" cy="42" r="36" fill="none" stroke="#f3e2b5" stroke-width="3" stroke-dasharray="226" stroke-dashoffset="226" transform="rotate(-90 42 42)"/></svg>
     <div id="spotlabel"></div></div>
@@ -3828,6 +3830,7 @@ function setupInput() {
     if (player.notebook && (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'KeyQ')) Notebook.flip(-1);
     if (e.code === 'KeyF') player.binocHeld = !player.binocHeld;
     if (e.code === 'KeyC') player.crouch = !player.crouch;
+    if (e.code === 'KeyL') Lantern.toggle();
     if (e.code === 'KeyE') SecretStone.press();
     if (e.code === 'KeyM') Audio_.toggleMute();
     if (e.code === 'BracketRight' || e.code === 'BracketLeft') {
@@ -3863,52 +3866,147 @@ function toggleNotebook() {
   if (player.notebook) { player.binocHeld = false; Notebook.open(); Audio_.page(); } else Notebook.close();
 }
 
+// walkable things above the terrain: landmark floors, decks, boardwalks (boxes)
+const PLATFORMS = [];
+function addPlatform(x, z, hw, hd, rot, top, opt = {}) { PLATFORMS.push(Object.assign({ x, z, hw, hd, rot, top, cs: Math.cos(rot), sn: Math.sin(rot) }, opt)); }
+function inPlat(pl, x, z, pad = 0) { const dx = x - pl.x, dz = z - pl.z, lx = dx * pl.cs + dz * pl.sn, lz = -dx * pl.sn + dz * pl.cs; return Math.abs(lx) < pl.hw + pad && Math.abs(lz) < pl.hd + pad; }
+// what you'd stand on at (x, z) given your current height
+function groundAt(x, z, y) {
+  const cf = caveFloorAt(x, y + 0.6, z);
+  let g = cf !== null ? cf : height(x, z);
+  for (const pl of PLATFORMS) if (pl.top <= y + 0.55 && pl.top > g && inPlat(pl, x, z)) g = pl.top;
+  for (const o of obstaclesNear(x, z, 0)) if (o.kind !== 'tree' && o.kind !== 'oak' && o.kind !== 'birch' && o.kind !== 'spruce' && o.kind !== 'snag') {
+    const top = height(o.x, o.z) + o.h;
+    if (top <= y + 0.55 && top > g && Math.hypot(x - o.x, z - o.z) < o.r * 0.85) g = top;
+  }
+  return g;
+}
+Object.assign(player, { stamina: 100, exhausted: false, climbing: null, swimming: false, lastDry: player.pos.clone(), dryT: 0, staminaT: 0, inCave: false, lantern: false, hasLantern: false });
+
 function updatePlayer(dt) {
   const p = player;
   const f = new V3(-Math.sin(p.yaw), 0, -Math.cos(p.yaw)), r = new V3(-f.z, 0, f.x);
   const wish = new V3();
+  const fwd = !p.notebook && (keys.has('KeyW') || keys.has('ArrowUp')), back = !p.notebook && (keys.has('KeyS') || keys.has('ArrowDown'));
   if (!p.notebook) {
-    if (keys.has('KeyW') || keys.has('ArrowUp')) wish.add(f);
-    if (keys.has('KeyS') || keys.has('ArrowDown')) wish.sub(f);
+    if (fwd) wish.add(f);
+    if (back) wish.sub(f);
     if (keys.has('KeyD') || keys.has('ArrowRight')) wish.add(r);
     if (keys.has('KeyA') || keys.has('ArrowLeft')) wish.sub(r);
   }
   p.moving = wish.lengthSq() > 0;
-  p.running = p.moving && (keys.has('ShiftLeft') || keys.has('ShiftRight')) && !p.crouch && p.binoc < 0.3;
-  const inWater = Math.hypot(p.pos.x - POND.x, p.pos.z - POND.z) < POND.r && height(p.pos.x, p.pos.z) < POND.level;
+  const wantRun = (keys.has('ShiftLeft') || keys.has('ShiftRight')) && !p.crouch && p.binoc < 0.3 && !p.exhausted;
+  p.running = p.moving && wantRun && !p.climbing;
+  // ---- water
+  const wl = waterAt(p.pos.x, p.pos.z), gHere = groundAt(p.pos.x, p.pos.z, p.pos.y), depth = wl - gHere;
+  p.swimming = depth > 1.3 && p.pos.y < wl - 0.9 && !p.inCave;
+  const inWater = depth > 0.1 && p.pos.y < wl;
   let speed = p.running ? 5.6 : p.crouch ? 1.3 : 2.5;
   if (p.binoc > 0.5) speed *= 0.4;
-  if (inWater) speed *= 0.5;
-  if (p.moving) wish.normalize().multiplyScalar(speed);
-  const k = clamp(dt * (p.onGround ? 10 : 2), 0, 1);
-  p.vel.x = lerp(p.vel.x, wish.x, k); p.vel.z = lerp(p.vel.z, wish.z, k);
-  if (keys.has('Space') && p.onGround && !p.notebook) { p.vel.y = 4.6; p.onGround = false; }
-  p.vel.y -= 13 * dt;
-  const nx = p.pos.x + p.vel.x * dt, nz = p.pos.z + p.vel.z * dt;
-  p.pos.x = clamp(nx, -PLAY, PLAY); p.pos.z = clamp(nz, -PLAY, PLAY);
-  // keep out of deep water
-  if (Math.hypot(p.pos.x - POND.x, p.pos.z - POND.z) < POND.r && height(p.pos.x, p.pos.z) < POND.level - 1.0) { p.pos.x -= p.vel.x * dt; p.pos.z -= p.vel.z * dt; }
-  p.pos.y += p.vel.y * dt;
-  // collide with trunks, rocks, logs
-  for (const o of obstaclesNear(p.pos.x, p.pos.z, 1)) {
-    const top = height(o.x, o.z) + o.h;
-    if (p.pos.y > top - 0.3) { if (o.kind !== 'tree' && Math.hypot(p.pos.x - o.x, p.pos.z - o.z) < o.r && p.vel.y <= 0) { p.pos.y = Math.max(p.pos.y, top - 0.3); } continue; }
-    const dx = p.pos.x - o.x, dz = p.pos.z - o.z, d = Math.hypot(dx, dz), R = o.r + 0.3;
-    if (d < R && d > 1e-4) { p.pos.x = o.x + dx / d * R; p.pos.z = o.z + dz / d * R; }
+  if (inWater && !p.swimming) speed *= lerp(0.8, 0.45, clamp(depth / 1.3, 0, 1));
+  if (p.swimming) speed = p.running ? 2.8 : 1.7;
+  // ---- climbing
+  if (p.climbing) {
+    const c = p.climbing;
+    p.vel.set(0, 0, 0);
+    let up = fwd ? 1 : back ? -1 : 0;
+    if (p.stamina <= 0) { p.climbing = null; p.exhausted = true; toast('<i>…my arms give out.</i>', 1500); }
+    else if (keys.has('Space')) { p.climbing = null; p.vel.copy(f).multiplyScalar(-3); p.vel.y = 4; }
+    else {
+      const side = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+      if (c.type === 'terrain') {
+        // scale the slope: move into it, the ground lifts you
+        const dir = c.dir.clone().multiplyScalar(up * 1.3).addScaledVector(new V3(-c.dir.z, 0, c.dir.x), side * 1.0);
+        p.pos.x += dir.x * dt; p.pos.z += dir.z * dt;
+        p.pos.y = height(p.pos.x, p.pos.z);
+        const ahead = height(p.pos.x + c.dir.x * 0.7, p.pos.z + c.dir.z * 0.7);
+        if ((ahead - p.pos.y) / 0.7 < 0.8) p.climbing = null;       // reached a ledge you can stand on
+      } else {
+        p.pos.y += up * 1.5 * dt;
+        const ang = Math.atan2(p.pos.z - c.z, p.pos.x - c.x) + side * dt * 1.2 / Math.max(c.r, 0.5);
+        p.pos.x = c.x + Math.cos(ang) * (c.r + 0.32); p.pos.z = c.z + Math.sin(ang) * (c.r + 0.32);
+        if (p.pos.y >= c.top - 0.05 && c.standable) { // mantle onto the top
+          p.pos.x = c.x + Math.cos(ang) * c.r * 0.4; p.pos.z = c.z + Math.sin(ang) * c.r * 0.4; p.pos.y = c.top; p.climbing = null; Audio_.step(0.8, false);
+        }
+        if (p.pos.y >= c.top - 0.6 && !c.standable) p.pos.y = c.top - 0.6;
+        const g0 = groundAt(p.pos.x, p.pos.z, p.pos.y);
+        if (up < 0 && p.pos.y <= g0) { p.pos.y = g0; p.climbing = null; }
+      }
+      if (up !== 0 || side !== 0) p.stamina -= 11 * dt; else p.stamina -= 2.5 * dt;
+    }
+  } else {
+    if (p.moving) wish.normalize().multiplyScalar(speed);
+    const k = clamp(dt * (p.onGround || p.swimming ? 10 : 2), 0, 1);
+    p.vel.x = lerp(p.vel.x, wish.x, k); p.vel.z = lerp(p.vel.z, wish.z, k);
+    if (keys.has('Space') && p.onGround && !p.notebook && !p.swimming) { p.vel.y = 4.6; p.onGround = false; }
+    if (p.swimming) { p.vel.y = 0; p.pos.y = lerp(p.pos.y, wl - 1.25, clamp(dt * 4, 0, 1)); }
+    else p.vel.y -= 13 * dt;
+    const ox = p.pos.x, oz = p.pos.z;
+    p.pos.x = clamp(p.pos.x + p.vel.x * dt, -PLAY, PLAY); p.pos.z = clamp(p.pos.z + p.vel.z * dt, -PLAY, PLAY);
+    p.pos.y += p.vel.y * dt;
+    // cave walls: don't walk out through the rock
+    const cf = caveFloorAt(p.pos.x, p.pos.y + 0.6, p.pos.z);
+    if (p.inCave && cf === null && height(p.pos.x, p.pos.z) > p.pos.y + 1.5) { p.pos.x = ox; p.pos.z = oz; }
+    p.inCave = caveFloorAt(p.pos.x, p.pos.y + 0.6, p.pos.z) !== null;
+    // trunks, boulders, walls: bump into them, or climb if you push on
+    for (const o of obstaclesNear(p.pos.x, p.pos.z, 1)) {
+      const isTree = o.kind === 'oak' || o.kind === 'birch' || o.kind === 'spruce' || o.kind === 'snag' || o.kind === 'tree';
+      const top = height(o.x, o.z) + (isTree ? Math.min(o.h * 0.42, 9) : o.h);
+      if (p.pos.y > top - 0.45 && !isTree) continue;
+      const dx = p.pos.x - o.x, dz = p.pos.z - o.z, d = Math.hypot(dx, dz), R = o.r + 0.3;
+      if (d < R && d > 1e-4) {
+        p.pos.x = o.x + dx / d * R; p.pos.z = o.z + dz / d * R;
+        if (fwd && p.stamina > 5 && top - p.pos.y > 0.7 && f.dot(new V3(-dx, 0, -dz).normalize()) > 0.6 && !p.swimming)
+          p.climbing = { type: 'wall', x: o.x, z: o.z, r: o.r, top, standable: !isTree };
+      }
+    }
+    for (const pl of PLATFORMS) if (pl.solid && p.pos.y < pl.top - 0.45 && inPlat(pl, p.pos.x, p.pos.z, 0.3)) {
+      p.pos.x = ox; p.pos.z = oz;
+      if (fwd && p.stamina > 5 && pl.climb) p.climbing = { type: 'wall', x: pl.x, z: pl.z, r: Math.max(pl.hw, pl.hd), top: pl.top, standable: true };
+    }
+    // steep ground: climb it if you push forward, otherwise slide
+    const gy = groundAt(p.pos.x, p.pos.z, p.pos.y);
+    if (p.onGround && !p.swimming && !p.inCave) {
+      const ahead = height(p.pos.x + f.x * 0.7, p.pos.z + f.z * 0.7);
+      if (fwd && (ahead - gy) / 0.7 > 1.0 && Math.abs(gy - height(p.pos.x, p.pos.z)) < 0.2) {
+        if (p.stamina > 5) p.climbing = { type: 'terrain', dir: f.clone() };
+      } else {
+        const n = groundNormal(p.pos.x, p.pos.z);
+        if (n.y < 0.62 && Math.abs(gy - height(p.pos.x, p.pos.z)) < 0.2) { p.vel.x += n.x * 14 * dt; p.vel.z += n.z * 14 * dt; } // slide
+      }
+    }
+    if (p.pos.y <= gy) { if (!p.onGround && p.vel.y < -6) Audio_.step(1.5, inWater); p.pos.y = gy; p.vel.y = 0; p.onGround = true; }
+    else if (p.pos.y > gy + 0.05) p.onGround = p.swimming;
   }
-  const gy = height(p.pos.x, p.pos.z);
-  if (p.pos.y <= gy) { if (!p.onGround && p.vel.y < -6) Audio_.step(1.5, inWater); p.pos.y = gy; p.vel.y = 0; p.onGround = true; }
-  else if (p.pos.y > gy + 0.05) p.onGround = false;
-  // head bob & footsteps
+  // ---- stamina: sprinting, swimming and climbing cost it; rest restores it
+  const spending = p.climbing || (p.running && p.moving) || p.swimming;
+  if (p.running && p.moving) p.stamina -= (p.swimming ? 12 : 8) * dt;
+  else if (p.swimming) p.stamina -= (p.moving ? 3 : 1) * dt;
+  if (spending) p.staminaT = 0; else { p.staminaT += dt; if (p.staminaT > 0.6) p.stamina += 32 * dt; }
+  p.stamina = clamp(p.stamina, 0, 100);
+  if (p.stamina <= 0) p.exhausted = true; if (p.exhausted && p.stamina > 35) p.exhausted = false;
+  if (p.swimming && p.stamina <= 0) { // too tired to swim: wash up where you last stood on dry land
+    p.pos.copy(p.lastDry); p.vel.set(0, 0, 0); p.stamina = 40; toast('<i>…I dragged myself back to the shore.</i>', 2500);
+  }
+  if (p.onGround && !inWater && !p.climbing) { p.dryT += dt; if (p.dryT > 1) { p.dryT = 0; p.lastDry.copy(p.pos); } }
+  const sw = $('stamina');
+  if (sw) {
+    const show = p.stamina < 99.5 || p.climbing;
+    sw.style.opacity = show ? 1 : 0;
+    $('staminaRing').style.strokeDashoffset = 151 * (1 - p.stamina / 100);
+    $('staminaRing').style.stroke = p.exhausted ? '#d0603a' : '#c8e68a';
+  }
+  // ---- head bob & footsteps
   const hs = Math.hypot(p.vel.x, p.vel.z);
   p.walked += hs * dt;
-  if (p.onGround && hs > 0.3) {
+  if ((p.onGround || p.swimming) && hs > 0.3) {
     const prev = Math.sin(p.stepPhase);
-    p.stepPhase += dt * hs * 2.1;
+    p.stepPhase += dt * hs * (p.swimming ? 1.2 : 2.1);
     if (prev < 0 && Math.sin(p.stepPhase) >= 0 || prev > 0 && Math.sin(p.stepPhase) <= 0) Audio_.step(p.running ? 1 : p.crouch ? 0.35 : 0.65, inWater, pathDist(p.pos.x, p.pos.z) < 1.6);
   }
-  p.bob = lerp(p.bob, p.onGround && hs > 0.3 ? 1 : 0, dt * 5);
-  const eye = lerp(p.eye, p.crouch ? 1.0 : 1.68, dt * 8);
+  if (p.climbing) { p.stepPhase += dt * 5 * ((keys.has('KeyW') || keys.has('KeyS')) ? 1 : 0); }
+  p.bob = lerp(p.bob, (p.onGround || p.climbing) && (hs > 0.3 || p.climbing) ? 1 : 0, dt * 5);
+  const eye = lerp(p.eye, p.crouch ? 1.0 : p.swimming ? 1.65 : 1.68, dt * 8);
   p.eye = p.crouch ? Math.max(1.0, eye) : eye;
   const bobY = Math.sin(p.stepPhase * 2) * 0.035 * p.bob * (1 - p.binoc), bobX = Math.cos(p.stepPhase) * 0.025 * p.bob * (1 - p.binoc);
   camera.position.set(p.pos.x + r.x * bobX, p.pos.y + p.eye + bobY, p.pos.z + r.z * bobX);
@@ -3919,9 +4017,19 @@ function updatePlayer(dt) {
     if (f2.t > 1.6 || Math.abs(d) < 0.01) p.forceLook = null;
   }
   camera.rotation.order = 'YXZ';
-  camera.rotation.set(p.pitch, p.yaw, Math.cos(p.stepPhase) * 0.004 * p.bob);
+  camera.rotation.set(p.pitch, p.yaw, Math.cos(p.stepPhase) * 0.004 * p.bob + (p.swimming ? Math.sin(U.time.value * 1.3) * 0.02 : 0));
   U.playerPos.value.copy(p.pos);
+  // ---- lantern
+  if (Lantern.light) { Lantern.light.intensity = lerp(Lantern.light.intensity, p.lantern ? 14 * (0.92 + 0.08 * Math.sin(U.time.value * 13) * Math.sin(U.time.value * 7.1)) : 0, dt * 8); }
 }
+const Lantern = {
+  light: null,
+  init() { this.light = new THREE.PointLight(0xffb060, 0, 16, 1.6); this.light.position.set(0.25, -0.25, -0.2); camera.add(this.light); },
+  toggle() {
+    if (!player.hasLantern) return;
+    player.lantern = !player.lantern; Audio_.page();
+  },
+};
 
 // ---------------------------------------------------------------- binoculars
 let binocModel;
@@ -4691,6 +4799,7 @@ async function boot() {
   SecretStone.init();
   Adventure.init();
   makeBinoculars();
+  Lantern.init();
   await (document.fonts ? document.fonts.ready : Promise.resolve());
   Notebook.init();
   Post.init();
@@ -4753,6 +4862,7 @@ function loop(now) {
   SecretStone.update(dt);
   Cookie.update(dt);
   Adventure.update(dt);
+  motes.visible = !player.inCave;
   motes.material.uniforms.shadowMap.value = sun.shadow.map ? sun.shadow.map.texture : null;
   motes.material.uniforms.shadowMatrix.value.copy(sun.shadow.matrix);
   water.material.normalMap.offset.set(U.time.value * 0.004, U.time.value * 0.0025);
@@ -4760,7 +4870,7 @@ function loop(now) {
   Post.render();
   if (pendingCapture) { (pendingCapture === 'cookie' ? Notebook.cookie : Notebook.data[pendingCapture]).sketch = captureSketch(); pendingCapture = null; Notebook.refresh(); }
 }
-window.__wd = { DayNight, TEX, RIVER, CAVES, LAKE, MARSH, START, QUALITY, applyQuality, Intro, Adventure, Robin, Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
+window.__wd = { Lantern, DayNight, TEX, RIVER, CAVES, LAKE, MARSH, START, QUALITY, applyQuality, Intro, Adventure, Robin, Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
 boot().catch((e) => { $('loadmsg').textContent = 'Error: ' + e.message; console.error(e); });
 
 </script>

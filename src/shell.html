@@ -52,6 +52,7 @@
   #lidT { top: 0; box-shadow: 0 30px 50px 30px #000; } #lidB { bottom: 0; box-shadow: 0 -30px 50px 30px #000; }
   body.waking #cross, body.waking #tally, body.waking #help { opacity: 0 !important; }
   body.waking #skip { opacity: .4; }
+  #stamina { position: fixed; left: calc(50% + 70px); top: calc(50% - 28px); width: 44px; height: 44px; opacity: 0; transition: opacity .4s; filter: drop-shadow(0 1px 3px rgba(0,0,0,.5)); }
 </style>
 </head>
 <body>
@@ -60,7 +61,7 @@
   <h1>WHISPERWOOD</h1>
   <div class="sub">high summer · something in the woods is calling</div>
   <div class="keys">
-    <span class="k">W</span><span class="k">A</span><span class="k">S</span><span class="k">D</span> walk &nbsp; <span class="k">Shift</span> run &nbsp; <span class="k">C</span> crouch / sneak &nbsp; <span class="k">Space</span> jump<br>
+    <span class="k">W</span><span class="k">A</span><span class="k">S</span><span class="k">D</span> walk &nbsp; <span class="k">Shift</span> run &nbsp; <span class="k">C</span> crouch / sneak &nbsp; <span class="k">Space</span> jump &nbsp; push into walls to <b>climb</b> &nbsp; <span class="k">L</span> lantern<br>
     hold <span class="k">Right mouse</span> or <span class="k">F</span> binoculars &nbsp; <span class="k">Wheel</span> zoom<br>
     <span class="k">N</span> field notebook &nbsp; <span class="k">A</span>/<span class="k">D</span> turn pages &nbsp; hold <span class="k">Right mouse</span> to read close &nbsp; <span class="k">M</span> sound &nbsp; <span class="k">[</span> <span class="k">]</span> mouse speed &nbsp; <span class="k">G</span> graphics
   </div>
@@ -71,6 +72,7 @@
 <div id="hud">
   <div id="binoc"><div class="reticle"></div></div>
   <div id="cross"></div>
+  <div id="stamina"><svg viewBox="0 0 56 56"><circle cx="28" cy="28" r="24" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="6"/><circle id="staminaRing" cx="28" cy="28" r="24" fill="none" stroke="#c8e68a" stroke-width="5" stroke-dasharray="151" stroke-dashoffset="0" transform="rotate(-90 28 28)" stroke-linecap="round"/></svg></div>
   <div id="spot"><svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="36" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="2"/>
     <circle id="spotring" cx="42" cy="42" r="36" fill="none" stroke="#f3e2b5" stroke-width="3" stroke-dasharray="226" stroke-dashoffset="226" transform="rotate(-90 42 42)"/></svg>
     <div id="spotlabel"></div></div>
