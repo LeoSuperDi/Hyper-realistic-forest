@@ -42,6 +42,6 @@ const Intro = {
     $('lidT').style.height = $('lidB').style.height = '0';
     renderer.domElement.style.filter = '';
     player.yaw = camera.rotation.y; player.pitch = camera.rotation.x; player.eye = 1.68;
-    Adventure.timer = 1.5; // the forest calls a few seconds after you stand up
+    Tutorial.start();
   },
 };

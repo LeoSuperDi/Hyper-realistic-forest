@@ -20,7 +20,10 @@ function setupInput() {
     if (e.code === 'KeyF') player.binocHeld = !player.binocHeld;
     if (e.code === 'KeyC') player.crouch = !player.crouch;
     if (e.code === 'KeyL') Lantern.toggle();
-    if (e.code === 'KeyE') SecretStone.press();
+    if (e.code === 'KeyE') Interact.use();
+    if (e.code === 'KeyI') Satchel.toggle();
+    if (Sleep.open && /^Digit[1-4]$/.test(e.code)) Sleep.choose(+e.code.slice(5) - 1);
+    if (Satchel.open && /^Digit[1-9]$/.test(e.code)) Satchel.useSlot(+e.code.slice(5) - 1);
     if (e.code === 'KeyM') Audio_.toggleMute();
     if (e.code === 'BracketRight' || e.code === 'BracketLeft') {
       player.sens = clamp(player.sens * (e.code === 'BracketRight' ? 1.15 : 1 / 1.15), 0.3, 6);
@@ -51,6 +54,7 @@ function setupInput() {
   });
 }
 function toggleNotebook() {
+  if (!player.hasNotebook) return;
   player.notebook = !player.notebook;
   if (player.notebook) { player.binocHeld = false; Notebook.open(); Audio_.page(); } else Notebook.close();
 }
@@ -248,7 +252,7 @@ const spotState = { target: null, progress: 0 };
 function updateBinoculars(dt) {
   const p = player;
   if (Cutscene.active || Intro.active) { binocModel.visible = false; $('binoc').style.opacity = 0; $('spot').style.opacity = 0; return; }
-  const want = p.binocHeld && !p.notebook ? 1 : 0;
+  const want = p.binocHeld && !p.notebook && p.hasBinoc ? 1 : 0;
   p.binoc = clamp(p.binoc + (want ? dt * 2.6 : -dt * 3.5), 0, 1);
   const e = p.binoc * p.binoc * (3 - 2 * p.binoc);
   binocModel.visible = p.binoc > 0.01 && p.binoc < 0.93;

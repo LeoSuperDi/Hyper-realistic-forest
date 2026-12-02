@@ -58,7 +58,7 @@ const Adventure = {
   update(dt) {
     if (!started || Cutscene.active || Intro.active) { Robin.update(dt); Flock.update(dt); return; }
     this.timer += dt;
-    if (this.state === 'idle' && this.timer > 7) this.next();
+    if (this.state === 'idle' && this.timer > 7 && this.autoChain) this.next();
     if (this.state === 'rest' && this.timer > 9) this.next();
     if (this.state === 'calling' || this.state === 'following') {
       this.state = 'following';

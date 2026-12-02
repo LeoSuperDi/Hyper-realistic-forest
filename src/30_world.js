@@ -137,7 +137,8 @@ function makeSky() {
         }
         // clouds catch the light of the hour
         vec2 cp = d.xz / max(d.y, 0.08) * 1.6 + vec2(time * 0.004, 0.0);
-        float cl = smoothstep(0.45, 0.85, fbm2(cp)) * smoothstep(0.0, 0.25, d.y);
+        float dayK = smoothstep(0.12, 0.5, sunDir.y);
+        float cl = smoothstep(mix(0.45, 0.62, dayK), mix(0.85, 0.95, dayK), fbm2(cp)) * smoothstep(0.0, 0.25, d.y) * mix(1.0, 0.65, dayK);
         vec3 cloudC = mix(skyH * 1.1, vec3(1.0, 0.97, 0.92), smoothstep(0.0, 0.4, sunDir.y)) * (0.9 + pow(sd, 4.0) * 1.2 * up);
         col = mix(col, cloudC * (1.0 - night * 0.85), cl * 0.6);
         col = mix(col, fogC * 1.05 + sunCol * pow(sd, 5.0) * 0.2 * up, smoothstep(0.28, -0.02, d.y));
@@ -165,8 +166,8 @@ const DayNight = {
     // the hour's colours
     const sunTint = new THREE.Color().setRGB(1.0, lerp(0.42, 0.93, smoothstep(0.02, 0.45, sy)), lerp(0.22, 0.84, smoothstep(0.02, 0.5, sy)));
     SUN_COLOR.copy(sunTint);
-    SKY_ZENITH.setRGB(lerp(0.012, 0.22, day), lerp(0.018, 0.38, day), lerp(0.05, 0.62, day)).lerp(new THREE.Color(0.3, 0.28, 0.48), twi * 0.35);
-    SKY_HORIZON.setRGB(lerp(0.03, 0.86, day), lerp(0.04, 0.78, day), lerp(0.08, 0.66, day)).lerp(new THREE.Color(0.98, 0.56, 0.34), twi * 0.6);
+    SKY_ZENITH.setRGB(lerp(0.012, 0.13, day), lerp(0.018, 0.3, day), lerp(0.05, 0.66, day)).lerp(new THREE.Color(0.3, 0.28, 0.48), twi * 0.35);
+    SKY_HORIZON.setRGB(lerp(0.03, 0.66, day), lerp(0.04, 0.76, day), lerp(0.08, 0.86, day)).lerp(new THREE.Color(0.98, 0.56, 0.34), twi * 0.6);
     FOG_COLOR.setRGB(lerp(0.025, 0.5, day), lerp(0.032, 0.6, day), lerp(0.06, 0.74, day)).lerp(new THREE.Color(0.75, 0.55, 0.45), twi * 0.3);
     if (scene && scene.fog) scene.fog.color.copy(FOG_COLOR);
     if (sun) {

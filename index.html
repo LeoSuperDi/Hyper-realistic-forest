@@ -58,6 +58,22 @@
   #place .pn { font-size: clamp(30px, 4.2vw, 56px); letter-spacing: .12em; white-space: nowrap; }
   #place .ps { font-size: 16px; letter-spacing: .4em; text-transform: uppercase; opacity: .7; margin-top: 4px; }
   #place .pn::before, #place .pn::after { content: ''; display: inline-block; width: 60px; height: 1px; background: rgba(239,230,210,.5); vertical-align: middle; margin: 0 18px; }
+  #satchel, #sleep { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(8,10,8,.45); backdrop-filter: blur(3px); pointer-events: auto; z-index: 25; }
+  .satbox { background: #3b2a1c; background-image: radial-gradient(ellipse at 30% 20%, rgba(255,230,190,.08), transparent 60%); border: 2px solid #5c4430; border-radius: 10px; padding: 26px 30px 20px; box-shadow: 0 20px 60px rgba(0,0,0,.6), inset 0 0 40px rgba(0,0,0,.35); width: min(880px, 92vw); max-height: 86vh; overflow-y: auto; color: #efe2c6; }
+  .satbox h2 { margin: 0 0 4px; font-weight: 500; letter-spacing: .1em; font-size: 30px; }
+  #sattime { opacity: .6; font-style: italic; margin-bottom: 16px; }
+  #satgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr)); gap: 10px; }
+  .slot { position: relative; display: grid; grid-template-rows: auto auto auto; justify-items: center; text-align: center; gap: 4px; padding: 8px 10px; background: #e9dcbd; color: #2d2418; border: 1px solid #b59f78; border-radius: 6px; font: inherit; cursor: pointer; min-height: 44px; }
+  .slot:hover, .slot:focus-visible { outline: 2px solid #f3e2b5; }
+  .slot img { width: 46px; height: 46px; }
+  .slot b { font-weight: 600; font-size: 16px; } .slot i { font-size: 13px; opacity: .75; line-height: 1.25; }
+  .slot .cnt { position: absolute; right: 8px; top: 6px; font-weight: 700; } .slot .num { position: absolute; left: 8px; top: 6px; opacity: .45; font-size: 13px; }
+  .sathint { margin-top: 14px; opacity: .6; font-size: 15px; text-align: center; }
+  .sleeprow { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  .sleeprow button, .cancel { font: inherit; font-size: 19px; padding: 12px 18px; min-height: 44px; background: #e9dcbd; color: #2d2418; border: 1px solid #b59f78; border-radius: 6px; cursor: pointer; }
+  .cancel { margin-top: 14px; background: transparent; color: #efe2c6; border-color: transparent; opacity: .7; }
+  #fade { position: fixed; inset: 0; background: #000; opacity: 0; transition: opacity 1.2s; pointer-events: none; z-index: 24; }
+  #prompt { white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -82,6 +98,11 @@
     <circle id="spotring" cx="42" cy="42" r="36" fill="none" stroke="#f3e2b5" stroke-width="3" stroke-dasharray="226" stroke-dashoffset="226" transform="rotate(-90 42 42)"/></svg>
     <div id="spotlabel"></div></div>
   <div id="toast"></div>
+  <div id="satchel"><div class="satbox"><h2>Satchel</h2><div id="sattime"></div><div id="satgrid"></div><div class="sathint">click an item to eat or use it · <span class="k">I</span> to close</div></div></div>
+  <div id="sleep"><div class="satbox"><h2 id="sleepwhere">Rest until…</h2><div class="sleeprow">
+    <button onclick="Sleep_choose(0)"><span class="k">1</span> Morning</button><button onclick="Sleep_choose(1)"><span class="k">2</span> Noon</button><button onclick="Sleep_choose(2)"><span class="k">3</span> Evening</button><button onclick="Sleep_choose(3)"><span class="k">4</span> Night</button>
+  </div><button class="cancel" onclick="Sleep_cancel()">not yet</button></div></div>
+  <div id="fade"></div>
   <div id="place"></div>
   <div id="prompt">Press <span class="k">E</span></div>
   <div id="tally"></div>
@@ -1285,7 +1306,8 @@ function makeSky() {
         }
         // clouds catch the light of the hour
         vec2 cp = d.xz / max(d.y, 0.08) * 1.6 + vec2(time * 0.004, 0.0);
-        float cl = smoothstep(0.45, 0.85, fbm2(cp)) * smoothstep(0.0, 0.25, d.y);
+        float dayK = smoothstep(0.12, 0.5, sunDir.y);
+        float cl = smoothstep(mix(0.45, 0.62, dayK), mix(0.85, 0.95, dayK), fbm2(cp)) * smoothstep(0.0, 0.25, d.y) * mix(1.0, 0.65, dayK);
         vec3 cloudC = mix(skyH * 1.1, vec3(1.0, 0.97, 0.92), smoothstep(0.0, 0.4, sunDir.y)) * (0.9 + pow(sd, 4.0) * 1.2 * up);
         col = mix(col, cloudC * (1.0 - night * 0.85), cl * 0.6);
         col = mix(col, fogC * 1.05 + sunCol * pow(sd, 5.0) * 0.2 * up, smoothstep(0.28, -0.02, d.y));
@@ -1313,8 +1335,8 @@ const DayNight = {
     // the hour's colours
     const sunTint = new THREE.Color().setRGB(1.0, lerp(0.42, 0.93, smoothstep(0.02, 0.45, sy)), lerp(0.22, 0.84, smoothstep(0.02, 0.5, sy)));
     SUN_COLOR.copy(sunTint);
-    SKY_ZENITH.setRGB(lerp(0.012, 0.22, day), lerp(0.018, 0.38, day), lerp(0.05, 0.62, day)).lerp(new THREE.Color(0.3, 0.28, 0.48), twi * 0.35);
-    SKY_HORIZON.setRGB(lerp(0.03, 0.86, day), lerp(0.04, 0.78, day), lerp(0.08, 0.66, day)).lerp(new THREE.Color(0.98, 0.56, 0.34), twi * 0.6);
+    SKY_ZENITH.setRGB(lerp(0.012, 0.13, day), lerp(0.018, 0.3, day), lerp(0.05, 0.66, day)).lerp(new THREE.Color(0.3, 0.28, 0.48), twi * 0.35);
+    SKY_HORIZON.setRGB(lerp(0.03, 0.66, day), lerp(0.04, 0.76, day), lerp(0.08, 0.86, day)).lerp(new THREE.Color(0.98, 0.56, 0.34), twi * 0.6);
     FOG_COLOR.setRGB(lerp(0.025, 0.5, day), lerp(0.032, 0.6, day), lerp(0.06, 0.74, day)).lerp(new THREE.Color(0.75, 0.55, 0.45), twi * 0.3);
     if (scene && scene.fog) scene.fog.color.copy(FOG_COLOR);
     if (sun) {
@@ -2239,7 +2261,7 @@ const Discovery = {
     for (const k in SITES) {
       const s = SITES[k]; if (this.found[k]) continue;
       const d = Math.hypot(p.x - s.x, p.z - s.z);
-      if (d < (s.far || Math.max(16, s.r + 10))) { this.found[k] = true; if (k !== 'camp') this.title(s.name, 'discovered'); }
+      if (d < (s.far || Math.max(16, s.r + 10))) { this.found[k] = true; if (k !== 'camp') { this.title(s.name, 'discovered'); Tutorial.event('named'); } }
     }
     const rg = regionAt(p.x, p.z);
     if (rg !== this.region) { this.region = rg; if (!this.regionsSeen[rg] && started && !Intro.active) { this.regionsSeen[rg] = true; this.title(rg, ''); } }
@@ -3785,7 +3807,7 @@ const Adventure = {
   update(dt) {
     if (!started || Cutscene.active || Intro.active) { Robin.update(dt); Flock.update(dt); return; }
     this.timer += dt;
-    if (this.state === 'idle' && this.timer > 7) this.next();
+    if (this.state === 'idle' && this.timer > 7 && this.autoChain) this.next();
     if (this.state === 'rest' && this.timer > 9) this.next();
     if (this.state === 'calling' || this.state === 'following') {
       this.state = 'following';
@@ -3923,12 +3945,11 @@ const SecretStone = {
     addObstacle(x, z, 0.4, 0.3, 'rock');
   },
   update(dt) {
-    if (this.pressed) { $('prompt').style.opacity = 0; return; }
+    if (this.pressed) return;
     const d = Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z);
     const fwd = new V3(0, 0, -1).applyQuaternion(camera.quaternion);
     const to = this.pos.clone().add(new V3(0, 0.25, 0)).sub(camera.position).normalize();
     const near = d < 2.6 && fwd.dot(to) > 0.8 && !player.notebook && !Cutscene.active;
-    $('prompt').style.opacity = near ? 1 : 0;
     this.capMat.emissiveIntensity = near ? 0.4 + 0.3 * Math.sin(performance.now() * 0.006) : 0;
     this.near = near;
   },
@@ -4064,7 +4085,247 @@ const Intro = {
     $('lidT').style.height = $('lidB').style.height = '0';
     renderer.domElement.style.filter = '';
     player.yaw = camera.rotation.y; player.pitch = camera.rotation.x; player.eye = 1.68;
-    Adventure.timer = 1.5; // the forest calls a few seconds after you stand up
+    Tutorial.start();
+  },
+};
+
+// ============================================================================
+//  Things you can pick up, a satchel to keep them in, and sleep. One key (E)
+//  does everything nearby: pick up, rest at a fire or bed, press, open.
+// ============================================================================
+const ITEMS = {
+  notebook: { name: 'Field notebook', desc: 'Leather journal for sketches and notes. (N)', kind: 'gear' },
+  binoculars: { name: 'Binoculars', desc: 'Hold right mouse to look; hold steady on a creature to record it.', kind: 'gear' },
+  lantern: { name: 'Oil lantern', desc: 'Lights caves and the night. (L)', kind: 'gear' },
+  bedroll: { name: 'Bedroll', desc: 'Rest anywhere and let the hours pass.', kind: 'gear', use: () => Sleep.show('your bedroll') },
+  bilberries: { name: 'Bilberries', desc: 'Sweet and dark. Restores some stamina.', kind: 'food', stamina: 25 },
+  chanterelle: { name: 'Chanterelle', desc: 'Apricot-scented golden mushroom. Restores stamina.', kind: 'food', stamina: 35 },
+  porcini: { name: 'Porcini', desc: 'A fat brown cep from under the pines. Restores stamina.', kind: 'food', stamina: 40 },
+  crystal: { name: 'Falls crystal', desc: 'Glows faintly blue, found behind the falls.', kind: 'treasure' },
+  feather: { name: 'Feather', desc: 'A found feather.', kind: 'treasure' },
+  token: { name: 'Carved token', desc: 'A small wooden carving left at a place of challenge.', kind: 'treasure' },
+};
+const Inventory = {
+  items: {},
+  add(k, n = 1, quiet) {
+    this.items[k] = (this.items[k] || 0) + n;
+    if (k === 'lantern') player.hasLantern = true;
+    if (k === 'binoculars') player.hasBinoc = true;
+    if (k === 'notebook') player.hasNotebook = true;
+    if (!quiet) toast(`+ ${ITEMS[k].name}${n > 1 ? ' ×' + n : ''}`, 1600);
+    Audio_.page();
+    Tutorial.event('got:' + k);
+    if (Satchel.open) Satchel.render();
+  },
+  take(k) { if (!this.items[k]) return false; if (--this.items[k] <= 0) delete this.items[k]; return true; },
+};
+
+// ---------------------------------------------------------------- interactions
+const INTERACTS = []; // { pos, r, label(), act(), ok() }
+const Interact = {
+  cur: null,
+  update() {
+    const cam = camera.position, fwd = new V3(0, 0, -1).applyQuaternion(camera.quaternion);
+    let best = null, bs = -1;
+    if (!player.notebook && !Cutscene.active && !Intro.active && !Sleep.open) for (const it of INTERACTS) {
+      if (it.done || (it.ok && !it.ok())) continue;
+      const to = it.pos.clone().sub(cam), d = to.length();
+      if (d > (it.r || 2.6)) continue;
+      const fac = to.normalize().dot(fwd);
+      if (fac > 0.72 && fac > bs) { bs = fac; best = it; }
+    }
+    this.cur = best;
+    const pr = $('prompt');
+    pr.style.opacity = best ? 1 : 0;
+    if (best) pr.innerHTML = `<span class="k">E</span> ${typeof best.label === 'function' ? best.label() : best.label}`;
+  },
+  use() { if (this.cur) this.cur.act(this.cur); },
+};
+function addInteract(o) { INTERACTS.push(o); return o; }
+
+// ---------------------------------------------------------------- pickable things in the world
+const PICKS = [];
+function pickMesh(kind) {
+  const g = new Geo(), rng = mulberry32(kind.length * 13 + PICKS.length);
+  if (kind === 'bilberries') {
+    for (let i = 0; i < 9; i++) { const a = rng() * TAU, r = rng() * 0.25; addTube(g, [new V3(Math.cos(a) * r, 0, Math.sin(a) * r), new V3(Math.cos(a) * r * 1.3, 0.22 + rng() * 0.12, Math.sin(a) * r * 1.3)], [0.008, 0.005], 4, 1, 1, null, () => [0.25, 0.4, 0.15]); }
+    const m = new THREE.Mesh(g.build(), MATS.plain);
+    const bg = new THREE.Group(); bg.add(m);
+    const bm = new THREE.MeshStandardMaterial({ color: 0x1e2350, roughness: 0.3 });
+    for (let i = 0; i < 18; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 6), bm); b.position.set((rng() - 0.5) * 0.45, 0.06 + rng() * 0.25, (rng() - 0.5) * 0.45); bg.add(b); }
+    for (let i = 0; i < 20; i++) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 4).scale(1, 0.4, 0.6), new THREE.MeshStandardMaterial({ color: 0x3c6a22, roughness: 0.6 })); l.position.set((rng() - 0.5) * 0.5, 0.08 + rng() * 0.25, (rng() - 0.5) * 0.5); l.rotation.set(rng(), rng() * 3, 0); bg.add(l); }
+    return bg;
+  }
+  if (kind === 'chanterelle' || kind === 'porcini') {
+    const ch = kind === 'chanterelle', out = new THREE.Group();
+    for (let i = 0; i < (ch ? 5 : 2); i++) {
+      const x = (rng() - 0.5) * 0.25, z = (rng() - 0.5) * 0.25, h = ch ? 0.05 + rng() * 0.04 : 0.09 + rng() * 0.05, r = ch ? 0.035 : 0.07;
+      const sg = new Geo();
+      addTube(sg, [new V3(x, 0, z), new V3(x, h, z)], [ch ? 0.012 : 0.035, ch ? 0.02 : 0.03], 8, 1, 1, null, () => srgb(ch ? [0.95, 0.68, 0.22] : [0.85, 0.8, 0.66]));
+      out.add(new THREE.Mesh(sg.build(), MATS.shroom));
+      const cg = new THREE.SphereGeometry(r, 12, 8, 0, TAU, 0, ch ? 1.9 : 1.5); cg.scale(1, ch ? 0.5 : 0.7, 1); cg.translate(x, h, z);
+      const cc = [], cap = srgb(ch ? [0.98, 0.7, 0.2] : [0.45, 0.28, 0.14]); for (let k = 0; k < cg.attributes.position.count; k++) cc.push(...cap);
+      cg.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3));
+      out.add(new THREE.Mesh(cg, MATS.shroom));
+    }
+    return out;
+  }
+  if (kind === 'crystal') {
+    for (let k = 0; k < 3; k++) { const d = new V3(rng() - 0.5, 1.5, rng() - 0.5).normalize(), L = 0.25 + rng() * 0.2; addTube(g, [new V3(), d.clone().multiplyScalar(L * 0.8), d.clone().multiplyScalar(L)], [0.05, 0.04, 0.005], 6, 1, 1, null, () => [0.6, 0.9, 1.0]); }
+    return new THREE.Mesh(g.build(), new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0x3ab0e0, emissiveIntensity: 2.2, roughness: 0.1 }));
+  }
+  if (kind === 'feather') {
+    const s = new THREE.Shape(); s.moveTo(0, 0); s.quadraticCurveTo(0.035, 0.12, 0.004, 0.24); s.quadraticCurveTo(-0.03, 0.12, 0, 0);
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(s), new THREE.MeshStandardMaterial({ color: 0xb8a68c, side: THREE.DoubleSide, roughness: 0.8 }));
+    m.rotation.x = -Math.PI / 2 + 0.15; return m;
+  }
+  return new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), MATS.plain);
+}
+function addPick(kind, x, z, y, extra = {}) {
+  const m = pickMesh(kind);
+  y = y === undefined ? height(x, z) : y;
+  m.position.set(x, y, z); m.rotation.y = Math.random() * TAU;
+  m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  scene.add(m);
+  const it = addInteract({ pos: new V3(x, y + 0.15, z), r: 2.4, label: `Pick up ${(extra.name || ITEMS[kind].name).toLowerCase()}`,
+    act: (self) => { self.done = true; scene.remove(m); Inventory.add(kind, extra.n || 1); if (extra.onPick) extra.onPick(); } });
+  PICKS.push({ kind, m, it });
+  return it;
+}
+function scatterPicks() {
+  const rng = mulberry32(4242);
+  let nb = 0, nc = 0, np = 0;
+  for (let i = 0; i < 20000 && (nb < 70 || nc < 45 || np < 35); i++) {
+    const x = (rng() - 0.5) * WORLD * 0.9, z = (rng() - 0.5) * WORLD * 0.9;
+    if (wetAt(x, z, 0.3) || cleared(x, z) || pathDist(x, z) < 2 || groundNormal(x, z).y < 0.85 || height(x, z) > 88) continue;
+    const cf = conifer(x, z), og = oldgrowth(x, z), d = density(x, z);
+    const r = rng();
+    if (nb < 70 && r < 0.4 * (cf + og * 0.6) * d) { addPick('bilberries', x, z); nb++; }
+    else if (nc < 45 && r < 0.25 * (1 - cf) * d + og * 0.15) { addPick('chanterelle', x, z); nc++; }
+    else if (np < 35 && r < 0.2 * cf * d) { addPick('porcini', x, z); np++; }
+  }
+  // crystals glitter in the chamber behind the falls
+  const fc = CAVES[1];
+  for (let k = 0; k < 3; k++) { const a = k * 2.1, p = fc.room.c; addPick('crystal', p.x + Math.cos(a) * fc.room.r * 0.5, p.z + Math.sin(a) * fc.room.r * 0.5, p.y - fc.room.r * 0.62 + 0.25); }
+}
+
+// ---------------------------------------------------------------- camp gear (the tutorial starts here)
+function placeCampGear() {
+  const c = START, y = height(c.x, c.z);
+  // a canvas satchel with the notebook on top, binoculars beside it, a lantern on a rock
+  const sat = new THREE.Group();
+  const bag = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.2), new THREE.MeshStandardMaterial({ color: 0x6b5a3c, roughness: 0.9 })); bag.position.y = 0.14; sat.add(bag);
+  const flap = new THREE.Mesh(new THREE.BoxGeometry(0.43, 0.04, 0.22), new THREE.MeshStandardMaterial({ color: 0x5a4a30, roughness: 0.85 })); flap.position.y = 0.29; sat.add(flap);
+  sat.position.set(c.x + 1.8, y, c.z + 1.2); sat.rotation.y = 0.5; scene.add(sat);
+  const book = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.025, 0.21), new THREE.MeshStandardMaterial({ color: 0x4a2a16, roughness: 0.55 })); book.position.set(c.x + 1.8, y + 0.33, c.z + 1.2); book.rotation.y = 0.2; scene.add(book);
+  const bino = binocModel.clone(); bino.visible = true; bino.position.set(c.x + 2.25, y + 0.03, c.z + 1.0); bino.rotation.set(0, 1.0, 0); bino.scale.setScalar(1); bino.traverse((o) => { if (o.isMesh) o.renderOrder = 0; }); scene.add(bino);
+  const lan = new THREE.Group();
+  const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.16, 12), new THREE.MeshStandardMaterial({ color: 0xffe0a0, emissive: 0x996633, emissiveIntensity: 0.4, transparent: true, opacity: 0.7, roughness: 0.1 })); glass.position.y = 0.13; lan.add(glass);
+  for (const yy of [0.03, 0.24]) { const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.09, 0.05, 12), new THREE.MeshStandardMaterial({ color: 0x2a2a28, metalness: 0.7, roughness: 0.4 })); cap.position.y = yy; lan.add(cap); }
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.006, 6, 16, Math.PI), new THREE.MeshStandardMaterial({ color: 0x2a2a28, metalness: 0.7 })); handle.position.y = 0.27; lan.add(handle);
+  lan.position.set(c.x + 1.1, y, c.z + 1.9); scene.add(lan);
+  const gear = [['notebook', book, new V3(c.x + 1.8, y + 0.33, c.z + 1.2)], ['binoculars', bino, new V3(c.x + 2.25, y + 0.05, c.z + 1.0)], ['lantern', lan, new V3(c.x + 1.1, y + 0.15, c.z + 1.9)]];
+  for (const [k, mesh, pos] of gear) addInteract({ pos, r: 2.6, label: `Pick up ${ITEMS[k].name.toLowerCase()}`, act: (self) => { self.done = true; scene.remove(mesh); Inventory.add(k); } });
+  addInteract({ pos: new V3(c.x + 3.8, y + 0.1, c.z + 3), r: 2.8, label: 'Roll up your bedroll', ok: () => player.hasNotebook, act: (self) => { self.done = true; Inventory.add('bedroll'); } });
+}
+
+// ---------------------------------------------------------------- the satchel
+const Satchel = {
+  open: false, icons: {},
+  toggle() {
+    if (!Object.keys(Inventory.items).length && !this.open) { toast('<i>My satchel is empty.</i>', 1500); return; }
+    this.open = !this.open;
+    $('satchel').style.display = this.open ? 'flex' : 'none';
+    if (this.open) { this.render(); if (document.pointerLockElement) document.exitPointerLock(); }
+    else if (started) renderer.domElement.requestPointerLock();
+  },
+  render() {
+    const keysA = Object.keys(Inventory.items);
+    $('satgrid').innerHTML = keysA.map((k, i) => `<button class="slot" data-k="${k}"><img src="${this.icon(k)}"><span class="cnt">${Inventory.items[k] > 1 ? Inventory.items[k] : ''}</span><span class="num">${i + 1}</span><b>${ITEMS[k].name}</b><i>${ITEMS[k].desc}</i></button>`).join('');
+    for (const b of $('satgrid').querySelectorAll('.slot')) b.onclick = () => this.use(b.dataset.k);
+    $('sattime').textContent = `${DayNight.label()} · ${Discovery.region || ''}`;
+  },
+  useSlot(i) { const k = Object.keys(Inventory.items)[i]; if (k) this.use(k); },
+  use(k) {
+    const it = ITEMS[k];
+    if (it.kind === 'food') { if (Inventory.take(k)) { player.stamina = Math.min(100, player.stamina + it.stamina); player.exhausted = false; toast(`Ate ${it.name.toLowerCase()} · stamina restored`, 1500); Audio_.scribble(); } this.render(); if (!Inventory.items[k] && !Object.keys(Inventory.items).length) this.toggle(); }
+    else if (it.use) { this.toggle(); it.use(); }
+    else if (k === 'lantern') { this.toggle(); Lantern.toggle(); }
+    else if (k === 'notebook') { this.toggle(); toggleNotebook(); }
+  },
+  icon(k) {
+    if (this.icons[k]) return this.icons[k];
+    const c = document.createElement('canvas'); c.width = c.height = 96; const x = c.getContext('2d');
+    x.translate(48, 48); x.lineCap = x.lineJoin = 'round'; x.lineWidth = 3; x.strokeStyle = '#2d2418';
+    const blob = (px, py, r, col) => { x.fillStyle = col; x.beginPath(); x.arc(px, py, r, 0, TAU); x.fill(); x.stroke(); };
+    switch (k) {
+      case 'bilberries': for (const [a, b] of [[-12, 6], [6, 10], [0, -8], [14, -4], [-8, -12]]) blob(a, b, 10, '#2b3470'); break;
+      case 'chanterelle': case 'porcini': x.fillStyle = k === 'porcini' ? '#d8cfb6' : '#f0a636'; x.fillRect(-7, -2, 14, 26); x.strokeRect(-7, -2, 14, 26); x.fillStyle = k === 'porcini' ? '#7a4a24' : '#f6b440'; x.beginPath(); x.ellipse(0, -4, 26, 14, 0, Math.PI, 0); x.fill(); x.stroke(); break;
+      case 'crystal': x.fillStyle = '#8fdcff'; for (const [a, h] of [[-0.4, 34], [0, 42], [0.45, 30]]) { x.save(); x.rotate(a); x.beginPath(); x.moveTo(-7, 20); x.lineTo(0, 20 - h); x.lineTo(7, 20); x.closePath(); x.fill(); x.stroke(); x.restore(); } break;
+      case 'feather': x.fillStyle = '#c9b796'; x.rotate(0.6); x.beginPath(); x.moveTo(0, 34); x.quadraticCurveTo(18, 0, 0, -36); x.quadraticCurveTo(-16, 0, 0, 34); x.fill(); x.stroke(); x.beginPath(); x.moveTo(0, 40); x.lineTo(0, -30); x.stroke(); break;
+      case 'lantern': x.fillStyle = '#ffd58a'; x.fillRect(-12, -14, 24, 30); x.strokeRect(-12, -14, 24, 30); x.fillStyle = '#3a3a36'; x.fillRect(-16, -20, 32, 7); x.fillRect(-16, 16, 32, 7); x.beginPath(); x.arc(0, -22, 10, Math.PI, 0); x.stroke(); break;
+      case 'notebook': x.fillStyle = '#5a3218'; x.fillRect(-22, -30, 44, 60); x.strokeRect(-22, -30, 44, 60); x.strokeStyle = '#8a1414'; x.beginPath(); x.moveTo(10, -30); x.lineTo(10, 38); x.stroke(); break;
+      case 'binoculars': blob(-13, 8, 13, '#2a3328'); blob(13, 8, 13, '#2a3328'); x.fillStyle = '#2a3328'; x.fillRect(-18, -24, 12, 30); x.fillRect(6, -24, 12, 30); x.strokeRect(-18, -24, 12, 30); x.strokeRect(6, -24, 12, 30); break;
+      case 'bedroll': x.fillStyle = '#425a38'; x.beginPath(); x.ellipse(0, 0, 32, 16, 0, 0, TAU); x.fill(); x.stroke(); x.beginPath(); x.ellipse(-14, 0, 6, 15, 0, 0, TAU); x.stroke(); x.beginPath(); x.ellipse(14, 0, 6, 15, 0, 0, TAU); x.stroke(); break;
+      case 'token': x.fillStyle = '#b08850'; x.beginPath(); x.arc(0, 0, 26, 0, TAU); x.fill(); x.stroke(); x.beginPath(); x.moveTo(-12, 8); x.lineTo(0, -14); x.lineTo(12, 8); x.closePath(); x.stroke(); break;
+      default: blob(0, 0, 20, '#888');
+    }
+    return (this.icons[k] = c.toDataURL());
+  },
+};
+
+// ---------------------------------------------------------------- sleep
+const Sleep = {
+  open: false, where: '',
+  show(where) { this.open = true; this.where = where; $('sleepwhere').textContent = `Rest at ${where} until…`; $('sleep').style.display = 'flex'; if (document.pointerLockElement) document.exitPointerLock(); },
+  hide() { this.open = false; $('sleep').style.display = 'none'; },
+  choose(i) {
+    if (!this.open) return;
+    const target = [6, 12, 18, 22][i];
+    this.hide();
+    const fade = $('fade'); fade.style.opacity = 1;
+    setTimeout(() => {
+      DayNight.setHour(target); player.stamina = 100; player.exhausted = false;
+      setTimeout(() => { fade.style.opacity = 0; toast(`<i>${['Woke with the dawn chorus.', 'Woke at midday, rested.', 'Woke as the light turned gold.', 'Woke under the stars.'][i]}</i>`, 3000); }, 900);
+      if (started) renderer.domElement.requestPointerLock();
+    }, 1300);
+  },
+};
+function setupSleepSpots() {
+  for (const c of CAMPFIRES) addInteract({ pos: new V3(c.x, c.y + 0.3, c.z), r: 3.2, label: 'Rest by the fire', act: () => Sleep.show('the campfire') });
+  const b = SITES.cabin.bed; if (b) addInteract({ pos: b, r: 2.8, label: 'Sleep in the bed', act: () => Sleep.show('the cabin') });
+  addInteract({ pos: SecretStone.pos.clone().add(new V3(0, 0.25, 0)), r: 2.6, label: 'Press the paw-print', ok: () => !SecretStone.pressed, act: () => { SecretStone.near = true; SecretStone.press(); } });
+}
+
+// ---------------------------------------------------------------- the tutorial lives in your notebook
+// A short checklist on the first page, in your own hand. Diary lines nudge you along;
+// nothing is forced, and each step ticks itself when you do it.
+const Tutorial = {
+  steps: [
+    { k: 'got:binoculars', text: 'Take the binoculars from beside my satchel  (E)' },
+    { k: 'looked', text: 'Look through them  (hold right mouse, scroll to zoom)' },
+    { k: 'got:lantern', text: 'Take the lantern  (E) — light it with L' },
+    { k: 'got:bedroll', text: 'Roll up my bedroll  (E) — rest at any fire' },
+    { k: 'climbed', text: 'Climb something — push into a rock or cliff' },
+    { k: 'named', text: 'Walk to a place I can see from here' },
+    { k: 'drawn', text: 'Draw my first creature' },
+  ],
+  done: {}, started: false, finished: false,
+  start() {
+    this.started = true;
+    setTimeout(() => { if (!player.hasNotebook) toast('<i>My satchel… it should be by the fire, with my notebook.</i>', 6500); }, 1500);
+  },
+  event(k) {
+    if (k === 'got:notebook' && !this.done[k]) { this.done[k] = true; setTimeout(() => toast('<i>The first page has my list of things to do.</i>  <span class="k">N</span>', 5500), 800); }
+    const st = this.steps.find((s) => s.k === k);
+    if (!st || this.done[k]) return;
+    this.done[k] = true;
+    if (player.hasNotebook) { Notebook.refresh(); toast(`<span style="opacity:.7">✓</span> <i>${st.text.split('  ')[0]}</i>`, 2200); }
+    if (!this.finished && this.steps.every((s) => this.done[s.k])) { this.finished = true; setTimeout(() => toast('<i>That\'s everything. The valley is mine to wander now.</i>', 6000), 2500); }
+  },
+  update() {
+    if (player.binoc > 0.95) this.event('looked');
+    if (player.climbing) this.event('climbed');
   },
 };
 
@@ -4090,7 +4351,10 @@ function setupInput() {
     if (e.code === 'KeyF') player.binocHeld = !player.binocHeld;
     if (e.code === 'KeyC') player.crouch = !player.crouch;
     if (e.code === 'KeyL') Lantern.toggle();
-    if (e.code === 'KeyE') SecretStone.press();
+    if (e.code === 'KeyE') Interact.use();
+    if (e.code === 'KeyI') Satchel.toggle();
+    if (Sleep.open && /^Digit[1-4]$/.test(e.code)) Sleep.choose(+e.code.slice(5) - 1);
+    if (Satchel.open && /^Digit[1-9]$/.test(e.code)) Satchel.useSlot(+e.code.slice(5) - 1);
     if (e.code === 'KeyM') Audio_.toggleMute();
     if (e.code === 'BracketRight' || e.code === 'BracketLeft') {
       player.sens = clamp(player.sens * (e.code === 'BracketRight' ? 1.15 : 1 / 1.15), 0.3, 6);
@@ -4121,6 +4385,7 @@ function setupInput() {
   });
 }
 function toggleNotebook() {
+  if (!player.hasNotebook) return;
   player.notebook = !player.notebook;
   if (player.notebook) { player.binocHeld = false; Notebook.open(); Audio_.page(); } else Notebook.close();
 }
@@ -4318,7 +4583,7 @@ const spotState = { target: null, progress: 0 };
 function updateBinoculars(dt) {
   const p = player;
   if (Cutscene.active || Intro.active) { binocModel.visible = false; $('binoc').style.opacity = 0; $('spot').style.opacity = 0; return; }
-  const want = p.binocHeld && !p.notebook ? 1 : 0;
+  const want = p.binocHeld && !p.notebook && p.hasBinoc ? 1 : 0;
   p.binoc = clamp(p.binoc + (want ? dt * 2.6 : -dt * 3.5), 0, 1);
   const e = p.binoc * p.binoc * (3 - 2 * p.binoc);
   binocModel.visible = p.binoc > 0.01 && p.binoc < 0.93;
@@ -4549,6 +4814,7 @@ const Notebook = {
       d.first = new Date();
       this.spread = Object.keys(SPECIES).indexOf(a.key) + 1;
       Cutscene.start(a); // the cinematic grabs the sketch at its best moment
+      Tutorial.event('drawn');
     } else toast(`${SPECIES[a.key].name} · sighting #${d.count} logged`, 2200);
     if (this.isOpen) this.refresh();
   },
@@ -4567,6 +4833,21 @@ const Notebook = {
     slot.t.needsUpdate = true;
   },
   drawIntro(ctx) {
+    if (!Tutorial.finished) {
+      ink(ctx, 80, '#2d2418'); ctx.fillText('First things', 110, 185);
+      ctx.strokeStyle = 'rgba(90,60,30,0.5)'; ctx.lineWidth = 3; scribbleLine(ctx, 110, 212, 640);
+      ink(ctx, 36, '#5a3a20'); ctx.fillText('I woke by the fire on the knoll. Before I go anywhere:', 112, 290);
+      Tutorial.steps.forEach((st, i) => {
+        const y = 380 + i * 92, done = Tutorial.done[st.k];
+        ctx.strokeStyle = '#3a2c1c'; ctx.lineWidth = 3; ctx.strokeRect(112, y - 36, 36, 36);
+        if (done) { ctx.strokeStyle = '#1d4a2a'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(116, y - 18); ctx.lineTo(128, y - 4); ctx.lineTo(156, y - 46); ctx.stroke(); }
+        const [main, hint] = st.text.split('  ');
+        ink(ctx, 42, done ? 'rgba(45,36,24,0.45)' : '#2d2418'); ctx.fillText(main, 170, y - 4);
+        if (hint) { ink(ctx, 30, done ? 'rgba(90,70,50,0.4)' : '#7a5a3a'); ctx.fillText(hint, 176, y + 34); }
+        if (done) { ctx.strokeStyle = 'rgba(45,36,24,0.55)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(168, y - 16); ctx.lineTo(170 + ctx.measureText(main).width * 1.15, y - 18); ctx.stroke(); }
+      });
+      return;
+    }
     ink(ctx, 92, '#2d2418'); ctx.fillText('Field Journal', 110, 190);
     ink(ctx, 46, '#5a3a20'); ctx.fillText('Whisperwood — mixed old forest', 115, 255);
     ctx.strokeStyle = 'rgba(90,60,30,0.5)'; ctx.lineWidth = 3; scribbleLine(ctx, 110, 280, 760);
@@ -5059,8 +5340,13 @@ async function boot() {
   spawnAnimals();
   SecretStone.init();
   Adventure.init();
+
   makeBinoculars();
   Lantern.init();
+  scatterPicks();
+  placeCampGear();
+  setupSleepSpots();
+  window.Sleep_choose = (i) => Sleep.choose(i); window.Sleep_cancel = () => { Sleep.hide(); if (started) renderer.domElement.requestPointerLock(); };
   await (document.fonts ? document.fonts.ready : Promise.resolve());
   Notebook.init();
   Post.init();
@@ -5078,7 +5364,7 @@ async function boot() {
   $('start').addEventListener('click', go);
   $('pause').addEventListener('click', go);
   // allow headless screenshots / debugging: #auto starts without pointer lock
-  if (location.hash.includes('auto')) { started = true; $('start').style.display = 'none'; $('hud').style.display = 'block'; if (location.hash.includes('intro')) Intro.start(); }
+  if (location.hash.includes('auto')) { started = true; $('start').style.display = 'none'; $('hud').style.display = 'block'; if (location.hash.includes('intro')) Intro.start(); else { for (const k of ['notebook', 'binoculars', 'lantern']) Inventory.add(k, 1, true); } }
   requestAnimationFrame(loop);
 }
 
@@ -5124,6 +5410,8 @@ function loop(now) {
   Cookie.update(dt);
   Adventure.update(dt);
   Discovery.update(dt);
+  Interact.update();
+  Tutorial.update();
   updateCampfires(U.time.value);
   motes.visible = !player.inCave;
   motes.material.uniforms.shadowMap.value = sun.shadow.map ? sun.shadow.map.texture : null;
@@ -5133,7 +5421,7 @@ function loop(now) {
   Post.render();
   if (pendingCapture) { (pendingCapture === 'cookie' ? Notebook.cookie : Notebook.data[pendingCapture]).sketch = captureSketch(); pendingCapture = null; Notebook.refresh(); }
 }
-window.__wd = { SITES, Discovery, Lantern, DayNight, TEX, RIVER, CAVES, LAKE, MARSH, START, QUALITY, applyQuality, Intro, Adventure, Robin, Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
+window.__wd = { Inventory, Satchel, Sleep, Tutorial, INTERACTS, SITES, Discovery, Lantern, DayNight, TEX, RIVER, CAVES, LAKE, MARSH, START, QUALITY, applyQuality, Intro, Adventure, Robin, Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
 boot().catch((e) => { $('loadmsg').textContent = 'Error: ' + e.message; console.error(e); });
 
 </script>

@@ -34,8 +34,13 @@ async function boot() {
   spawnAnimals();
   SecretStone.init();
   Adventure.init();
+
   makeBinoculars();
   Lantern.init();
+  scatterPicks();
+  placeCampGear();
+  setupSleepSpots();
+  window.Sleep_choose = (i) => Sleep.choose(i); window.Sleep_cancel = () => { Sleep.hide(); if (started) renderer.domElement.requestPointerLock(); };
   await (document.fonts ? document.fonts.ready : Promise.resolve());
   Notebook.init();
   Post.init();
@@ -53,7 +58,7 @@ async function boot() {
   $('start').addEventListener('click', go);
   $('pause').addEventListener('click', go);
   // allow headless screenshots / debugging: #auto starts without pointer lock
-  if (location.hash.includes('auto')) { started = true; $('start').style.display = 'none'; $('hud').style.display = 'block'; if (location.hash.includes('intro')) Intro.start(); }
+  if (location.hash.includes('auto')) { started = true; $('start').style.display = 'none'; $('hud').style.display = 'block'; if (location.hash.includes('intro')) Intro.start(); else { for (const k of ['notebook', 'binoculars', 'lantern']) Inventory.add(k, 1, true); } }
   requestAnimationFrame(loop);
 }
 
@@ -99,6 +104,8 @@ function loop(now) {
   Cookie.update(dt);
   Adventure.update(dt);
   Discovery.update(dt);
+  Interact.update();
+  Tutorial.update();
   updateCampfires(U.time.value);
   motes.visible = !player.inCave;
   motes.material.uniforms.shadowMap.value = sun.shadow.map ? sun.shadow.map.texture : null;
@@ -108,5 +115,5 @@ function loop(now) {
   Post.render();
   if (pendingCapture) { (pendingCapture === 'cookie' ? Notebook.cookie : Notebook.data[pendingCapture]).sketch = captureSketch(); pendingCapture = null; Notebook.refresh(); }
 }
-window.__wd = { SITES, Discovery, Lantern, DayNight, TEX, RIVER, CAVES, LAKE, MARSH, START, QUALITY, applyQuality, Intro, Adventure, Robin, Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
+window.__wd = { Inventory, Satchel, Sleep, Tutorial, INTERACTS, SITES, Discovery, Lantern, DayNight, TEX, RIVER, CAVES, LAKE, MARSH, START, QUALITY, applyQuality, Intro, Adventure, Robin, Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
 boot().catch((e) => { $('loadmsg').textContent = 'Error: ' + e.message; console.error(e); });

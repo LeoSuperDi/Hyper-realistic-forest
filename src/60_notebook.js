@@ -182,6 +182,7 @@ const Notebook = {
       d.first = new Date();
       this.spread = Object.keys(SPECIES).indexOf(a.key) + 1;
       Cutscene.start(a); // the cinematic grabs the sketch at its best moment
+      Tutorial.event('drawn');
     } else toast(`${SPECIES[a.key].name} · sighting #${d.count} logged`, 2200);
     if (this.isOpen) this.refresh();
   },
@@ -200,6 +201,21 @@ const Notebook = {
     slot.t.needsUpdate = true;
   },
   drawIntro(ctx) {
+    if (!Tutorial.finished) {
+      ink(ctx, 80, '#2d2418'); ctx.fillText('First things', 110, 185);
+      ctx.strokeStyle = 'rgba(90,60,30,0.5)'; ctx.lineWidth = 3; scribbleLine(ctx, 110, 212, 640);
+      ink(ctx, 36, '#5a3a20'); ctx.fillText('I woke by the fire on the knoll. Before I go anywhere:', 112, 290);
+      Tutorial.steps.forEach((st, i) => {
+        const y = 380 + i * 92, done = Tutorial.done[st.k];
+        ctx.strokeStyle = '#3a2c1c'; ctx.lineWidth = 3; ctx.strokeRect(112, y - 36, 36, 36);
+        if (done) { ctx.strokeStyle = '#1d4a2a'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(116, y - 18); ctx.lineTo(128, y - 4); ctx.lineTo(156, y - 46); ctx.stroke(); }
+        const [main, hint] = st.text.split('  ');
+        ink(ctx, 42, done ? 'rgba(45,36,24,0.45)' : '#2d2418'); ctx.fillText(main, 170, y - 4);
+        if (hint) { ink(ctx, 30, done ? 'rgba(90,70,50,0.4)' : '#7a5a3a'); ctx.fillText(hint, 176, y + 34); }
+        if (done) { ctx.strokeStyle = 'rgba(45,36,24,0.55)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(168, y - 16); ctx.lineTo(170 + ctx.measureText(main).width * 1.15, y - 18); ctx.stroke(); }
+      });
+      return;
+    }
     ink(ctx, 92, '#2d2418'); ctx.fillText('Field Journal', 110, 190);
     ink(ctx, 46, '#5a3a20'); ctx.fillText('Whisperwood — mixed old forest', 115, 255);
     ctx.strokeStyle = 'rgba(90,60,30,0.5)'; ctx.lineWidth = 3; scribbleLine(ctx, 110, 280, 760);
