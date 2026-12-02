@@ -157,7 +157,7 @@ const Satchel = {
   useSlot(i) { const k = Object.keys(Inventory.items)[i]; if (k) this.use(k); },
   use(k) {
     const it = ITEMS[k];
-    if (it.kind === 'food') { if (Inventory.take(k)) { player.stamina = Math.min(100, player.stamina + it.stamina); player.exhausted = false; toast(`Ate ${it.name.toLowerCase()} · stamina restored`, 1500); Audio_.scribble(); } this.render(); if (!Inventory.items[k] && !Object.keys(Inventory.items).length) this.toggle(); }
+    if (it.kind === 'food') { if (Inventory.take(k)) { player.stamina = Math.min(player.maxStamina, player.stamina + it.stamina); player.exhausted = false; toast(`Ate ${it.name.toLowerCase()} · stamina restored`, 1500); Audio_.scribble(); } this.render(); if (!Inventory.items[k] && !Object.keys(Inventory.items).length) this.toggle(); }
     else if (it.use) { this.toggle(); it.use(); }
     else if (k === 'lantern') { this.toggle(); Lantern.toggle(); }
     else if (k === 'notebook') { this.toggle(); toggleNotebook(); }
@@ -194,7 +194,7 @@ const Sleep = {
     this.hide();
     const fade = $('fade'); fade.style.opacity = 1;
     setTimeout(() => {
-      DayNight.setHour(target); player.stamina = 100; player.exhausted = false;
+      DayNight.setHour(target); player.stamina = player.maxStamina; player.exhausted = false;
       setTimeout(() => { fade.style.opacity = 0; toast(`<i>${['Woke with the dawn chorus.', 'Woke at midday, rested.', 'Woke as the light turned gold.', 'Woke under the stars.'][i]}</i>`, 3000); }, 900);
       if (started) renderer.domElement.requestPointerLock();
     }, 1300);

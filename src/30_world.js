@@ -154,9 +154,10 @@ function makeSky() {
 // One game day lasts 24 minutes. You wake at dawn; nights are moonlit and full of fireflies.
 const DayNight = {
   hour: 5.9, speed: 1 / 60, lastEnv: -99,
-  setHour(h) { this.hour = ((h % 24) + 24) % 24; this.update(0, true); },
+  total: 0,
+  setHour(h) { const nh = ((h % 24) + 24) % 24; this.total += ((nh - this.hour) + 24) % 24; this.hour = nh; this.update(0, true); },
   update(dt, force) {
-    this.hour = (this.hour + dt * this.speed) % 24;
+    this.hour = (this.hour + dt * this.speed) % 24; this.total += dt * this.speed;
     const t = this.hour, az = ((t - 6) / 12) * Math.PI, el = Math.sin(az) * THREE.MathUtils.degToRad(64);
     SUN_DIR.set(Math.cos(az) * Math.cos(el), Math.sin(el), 0.35 + Math.sin(az) * 0.45 * Math.cos(el)).normalize();
     const sy = SUN_DIR.y;

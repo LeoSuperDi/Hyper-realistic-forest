@@ -74,6 +74,8 @@
   .cancel { margin-top: 14px; background: transparent; color: #efe2c6; border-color: transparent; opacity: .7; }
   #fade { position: fixed; inset: 0; background: #000; opacity: 0; transition: opacity 1.2s; pointer-events: none; z-index: 24; }
   #prompt { white-space: nowrap; }
+  #quests { position: fixed; left: 26px; top: 22px; font-size: 18px; line-height: 1.6; text-shadow: 0 1px 6px #000; opacity: .85; }
+  #quests .qt { opacity: .7; font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
@@ -98,6 +100,7 @@
     <circle id="spotring" cx="42" cy="42" r="36" fill="none" stroke="#f3e2b5" stroke-width="3" stroke-dasharray="226" stroke-dashoffset="226" transform="rotate(-90 42 42)"/></svg>
     <div id="spotlabel"></div></div>
   <div id="toast"></div>
+  <div id="quests"></div>
   <div id="satchel"><div class="satbox"><h2>Satchel</h2><div id="sattime"></div><div id="satgrid"></div><div class="sathint">click an item to eat or use it · <span class="k">I</span> to close</div></div></div>
   <div id="sleep"><div class="satbox"><h2 id="sleepwhere">Rest until…</h2><div class="sleeprow">
     <button onclick="Sleep_choose(0)"><span class="k">1</span> Morning</button><button onclick="Sleep_choose(1)"><span class="k">2</span> Noon</button><button onclick="Sleep_choose(2)"><span class="k">3</span> Evening</button><button onclick="Sleep_choose(3)"><span class="k">4</span> Night</button>

@@ -74,7 +74,7 @@ function groundAt(x, z, y) {
   }
   return g;
 }
-Object.assign(player, { stamina: 100, exhausted: false, climbing: null, swimming: false, lastDry: player.pos.clone(), dryT: 0, staminaT: 0, inCave: false, lantern: false, hasLantern: false });
+Object.assign(player, { maxStamina: 100, stamina: 100, exhausted: false, climbing: null, swimming: false, lastDry: player.pos.clone(), dryT: 0, staminaT: 0, inCave: false, lantern: false, hasLantern: false });
 
 function updatePlayer(dt) {
   const p = player;
@@ -176,7 +176,7 @@ function updatePlayer(dt) {
   if (p.running && p.moving) p.stamina -= (p.swimming ? 12 : 8) * dt;
   else if (p.swimming) p.stamina -= (p.moving ? 3 : 1) * dt;
   if (spending) p.staminaT = 0; else { p.staminaT += dt; if (p.staminaT > 0.6) p.stamina += 32 * dt; }
-  p.stamina = clamp(p.stamina, 0, 100);
+  p.stamina = clamp(p.stamina, 0, p.maxStamina);
   if (p.stamina <= 0) p.exhausted = true; if (p.exhausted && p.stamina > 35) p.exhausted = false;
   if (p.swimming && p.stamina <= 0) { // too tired to swim: wash up where you last stood on dry land
     p.pos.copy(p.lastDry); p.vel.set(0, 0, 0); p.stamina = 40; toast('<i>…I dragged myself back to the shore.</i>', 2500);
@@ -184,9 +184,10 @@ function updatePlayer(dt) {
   if (p.onGround && !inWater && !p.climbing) { p.dryT += dt; if (p.dryT > 1) { p.dryT = 0; p.lastDry.copy(p.pos); } }
   const sw = $('stamina');
   if (sw) {
-    const show = p.stamina < 99.5 || p.climbing;
+    const show = p.stamina < p.maxStamina - 0.5 || p.climbing;
     sw.style.opacity = show ? 1 : 0;
-    $('staminaRing').style.strokeDashoffset = 151 * (1 - p.stamina / 100);
+    $('staminaRing').style.strokeDashoffset = 151 * (1 - p.stamina / p.maxStamina);
+    sw.style.transform = `scale(${0.9 + p.maxStamina / 1000})`;
     $('staminaRing').style.stroke = p.exhausted ? '#d0603a' : '#c8e68a';
   }
   // ---- head bob & footsteps
@@ -284,6 +285,7 @@ function updateBinoculars(dt) {
     spotState.progress = Math.min(1, spotState.progress + dt / (known ? 0.6 : 1.4));
     ring.style.strokeDashoffset = 226 * (1 - spotState.progress);
     $('spotlabel').textContent = (spotState.progress >= 1 || known ? SPECIES[best.key].name : 'Identifying…') + ` · ${d.toFixed(0)} m`;
+    if (spotState.progress >= 1 && spotState.reported !== best) { spotState.reported = best; Challenges.onSpot(best); }
     if (spotState.progress >= 1 && !best.seenOnce) {
       best.seenOnce = true;
       Notebook.record(best, d);
