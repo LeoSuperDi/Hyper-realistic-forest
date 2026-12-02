@@ -81,7 +81,7 @@ const Post = {
     });
     this.compMat = new THREE.ShaderMaterial({
       uniforms: { tColor: { value: this.rt.texture }, tVol: { value: this.vol.texture }, tAO: { value: this.ao.texture }, time: U.time, res: { value: new THREE.Vector2(w, h) },
-        binoc: { value: 0 }, exposure: { value: location.hash.includes('vol') ? 100 : 1.3 }, notebook: { value: 0 }, volGain: { value: 4.0 } },
+        binoc: { value: 0 }, exposure: { value: location.hash.includes('vol') ? 100 : 1.12 }, notebook: { value: 0 }, volGain: { value: 4.0 } },
       vertexShader: vs,
       fragmentShader: `
         uniform sampler2D tColor, tVol, tAO; uniform float time, binoc, exposure, notebook, volGain; uniform vec2 res; varying vec2 vUv;
@@ -116,11 +116,14 @@ const Post = {
             vec3 nb = texture2D(tColor, uv + vec2(p1.x, 0.0)).rgb + texture2D(tColor, uv - vec2(p1.x, 0.0)).rgb + texture2D(tColor, uv + vec2(0.0, p1.y)).rgb + texture2D(tColor, uv - vec2(0.0, p1.y)).rgb;
             col = max(c0 + (c0 * 4.0 - nb) * 0.22, 0.0);
           }
-          col *= mix(1.0, aoAt(uv), 0.92);
+          col *= mix(1.0, aoAt(uv), 0.72);
           col += ${cstr(SUN_COLOR)} * volAt(uv) * volGain;
           if (exposure > 50.0) { gl_FragColor = vec4(vec3(volAt(uv) * 8.0), 1.0); return; }
           col *= exposure;
+          // gentle shoulder & toe: compress the brightest sun patches, lift the deep shade
+          col = col / (1.0 + max(dot(col, vec3(0.333)) - 1.6, 0.0) * 0.35);
           col = aces(col);
+          col = col + vec3(0.018, 0.022, 0.024) * (1.0 - col);
           float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
           col = mix(col, col * vec3(0.9, 1.0, 1.06), smoothstep(0.45, 0.0, l) * 0.7);   // cool shadows
           col = mix(col, col * vec3(1.06, 1.0, 0.9), smoothstep(0.35, 0.95, l) * 0.6);  // warm highlights

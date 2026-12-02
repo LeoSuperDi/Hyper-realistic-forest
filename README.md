@@ -9,6 +9,8 @@ GitHub Pages works too: *Settings → Pages → deploy from branch*, then open t
 
 ## What's in the forest
 
+- **You wake up in the forest:** the screen is black, then heavy blinks open onto sunlight through the canopy. You sit up, look around and stand.
+
 - **Light & atmosphere:** volumetric sun shafts ray-marched through the canopy's shadow map, height fog that takes on the sun's colour, drifting pollen that glows only in sunbeams, light passing through backlit leaves, filmic tone-mapping and a colour grade.
 - **Trees:** recursively grown oaks, birches, spruces and dead snags. Bark textures are painted from tileable noise and come with normal maps. Leaves sway and flutter in the wind, and roots spread from every trunk.
 - **Forest floor:** a 3D layer that streams in around you:
@@ -19,6 +21,7 @@ GitHub Pages works too: *Settings → Pages → deploy from branch*, then open t
 
   Wind-blown grass bends as you walk through it. A trail winds through the woods, and there's a pond with cattails and lily pads.
 - **An adventure you aren't told about.** Nothing tells you what to do. After a moment the forest calls: an animal's cry rings out, a flock bursts from the canopy and your head turns toward it. A little robin starts leading you there, waiting for you to catch up. If you wander off, the mist thickens and the robin comes back for you. Record the creature with the binoculars and a cinematic plays. After a pause, the forest calls again. There are ten creatures, with the rarest saved for last.
+- **Terrain:** broad valleys and ridges, rolling hills, shallow gullies, banks and mossy hummocks underfoot; the trail is worn smooth.
 - **Biomes:** broadleaf woodland, birch glades and meadows, the pond and its wetland, dark spruce forest, rocky heather highlands with boulder fields (wolf country), and an ancient mossy old-growth grove (where the owl lives).
 - **Anatomy:** each animal is sculpted from real proportions (ribcage, belly, pelvis, shoulder blades, haunches, jointed legs with hooves, paws or bear feet, skull, muzzle, jaw), blended into one smooth surface and meshed with Surface Nets.
 - **Fur:** animals are drawn with shell fur (layers of tapering strands, combed along the body), with per-species length and density.
@@ -62,6 +65,7 @@ node build.mjs
 | `40_animals.js` | species data, fur shells, behaviour |
 | `41_anatomy.js` | SDF anatomy sculpting + Surface Nets meshing |
 | `47_cookie.js` | 🤫 |
+| `48_intro.js` | waking up in the forest |
 | `45_journey.js` | haunts, tracks & signs, animal calls, discovery cinematics |
 | `46_adventure.js` | chapters, the robin guide, flocks, mist funnel |
 | `50_player.js` | movement, collisions, binoculars, spotting |

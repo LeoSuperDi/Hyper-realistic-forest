@@ -7,7 +7,7 @@
 // ============================================================================
 
 // ---- fast height/normal lookups from a pre-baked grid (matches the terrain mesh)
-const HG = { n: 351, cell: WORLD / 350, data: null };
+const HG = { n: 501, cell: WORLD / 500, data: null };
 function bakeHeightGrid() {
   HG.data = new Float32Array(HG.n * HG.n);
   for (let i = 0; i < HG.n; i++) for (let j = 0; j < HG.n; j++) HG.data[i * HG.n + j] = height(-HALF + j * HG.cell, -HALF + i * HG.cell);

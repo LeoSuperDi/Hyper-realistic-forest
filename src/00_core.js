@@ -60,8 +60,17 @@ const WORLD = 700, HALF = WORLD / 2, PLAY = HALF - 45;
 const POND = { x: 70, z: -60, r: 30, level: 0 };
 const pathZ = (x) => 22 * Math.sin(x * 0.011) + 9 * Math.sin(x * 0.029 + 1.3) + 3 * Math.sin(x * 0.07 + 0.4);
 const pathDist = (x, z) => Math.abs(z - pathZ(x)) / Math.sqrt(1 + Math.pow(0.24 * Math.cos(x * 0.011) + 0.26 * Math.cos(x * 0.029 + 1.3), 2));
+// broad valleys, ridges, rolling hills and knolls (the smooth base the trail follows)
+const baseHeight = (x, z) => (fbm(x * 0.0035 + 10, z * 0.0035 - 3, 5) - 0.5) * 46 + (fbm(x * 0.011 + 3, z * 0.011 + 8, 4) - 0.5) * 14;
 function rawHeight(x, z) {
-  return (fbm(x * 0.0035 + 10, z * 0.0035 - 3, 5) - 0.5) * 46 + (fbm(x * 0.018, z * 0.018, 3) - 0.5) * 5 + (vnoise(x * 0.09, z * 0.09) - 0.5) * 0.5;
+  let h = baseHeight(x, z);
+  // shallow gullies where water would run after rain
+  h -= Math.pow(1 - Math.abs(2 * fbm(x * 0.007 - 20, z * 0.007 + 40, 3) - 1), 6) * 4.5;
+  // banks, dips and mounds
+  h += (fbm(x * 0.04, z * 0.04, 3) - 0.5) * 3.2;
+  // mossy hummocks and root mounds underfoot
+  h += Math.pow(vnoise(x * 0.22 + 7, z * 0.22 - 3), 3) * 0.9 + (vnoise(x * 0.5, z * 0.5) - 0.5) * 0.18;
+  return h;
 }
 POND.level = rawHeight(POND.x, POND.z) - 0.8;
 // distinct regions: rocky heather highlands, and an ancient mossy old-growth grove
@@ -73,7 +82,7 @@ function height(x, z) {
   const rk = rocky(x, z);
   if (rk > 0) h += rk * (5 + 7 * (1 - Math.abs(2 * fbm(x * 0.028 + 5, z * 0.028 - 9, 4) - 1)));
   const pd = pathDist(x, z);
-  h -= smoothstep(4, 1.0, pd) * 0.22;
+  h = lerp(h, baseHeight(x, z) - 0.2, smoothstep(5, 1.5, pd) * 0.85); // the trail is worn smooth
   const dp = Math.hypot(x - POND.x, z - POND.z);
   const t = clamp(dp / POND.r, 0, 1);
   const bowl = POND.level - 2.6 * (1 - t * t) + Math.max(0, dp - POND.r) * 0.12 + 0.12;

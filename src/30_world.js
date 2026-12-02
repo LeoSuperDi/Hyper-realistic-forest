@@ -57,14 +57,15 @@ function setupRenderer() {
   camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.05, 1200);
   scene.add(camera);
 
-  sun = new THREE.DirectionalLight(SUN_COLOR, 4.6);
+  sun = new THREE.DirectionalLight(SUN_COLOR, 3.7);
   sun.castShadow = true;
+  sun.shadow.intensity = 0.82; // shade keeps some light: sky and bounce
   sun.shadow.mapSize.set(4096, 4096);
   const S = 75;
   Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 400 });
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
   scene.add(sun, sun.target);
-  hemi = new THREE.HemisphereLight(new THREE.Color(0.55, 0.66, 0.72), new THREE.Color(0.16, 0.13, 0.08), 0.42);
+  hemi = new THREE.HemisphereLight(new THREE.Color(0.55, 0.66, 0.72), new THREE.Color(0.22, 0.19, 0.13), 0.8);
   scene.add(hemi);
 }
 function updateSun(p) {
@@ -170,7 +171,7 @@ function makeMaterials(tex) {
 // ---------------------------------------------------------------- terrain
 let terrain;
 function makeTerrain(tex) {
-  const SEG = 350;
+  const SEG = 500;
   const geo = new THREE.PlaneGeometry(WORLD, WORLD, SEG, SEG);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position, uv = geo.attributes.uv;
@@ -585,5 +586,5 @@ function makeEnvironment() {
   const sc = new THREE.Scene(); sc.add(makeSky());
   envTex = pm.fromScene(sc, 0, 0.1, 2000).texture;
   scene.environment = envTex;
-  scene.environmentIntensity = 0.18;
+  scene.environmentIntensity = 0.38;
 }

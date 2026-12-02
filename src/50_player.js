@@ -20,12 +20,12 @@ function setupInput() {
     if (e.code === 'KeyC') player.crouch = !player.crouch;
     if (e.code === 'KeyE') SecretStone.press();
     if (e.code === 'KeyM') Audio_.toggleMute();
-    if (e.code === 'Space') { e.preventDefault(); Cutscene.skip(); }
+    if (e.code === 'Space') { e.preventDefault(); Cutscene.skip(); Intro.skip(); }
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
   addEventListener('mousedown', (e) => {
     if (!locked) return;
-    if (Cutscene.active) { Cutscene.skip(); return; }
+    if (Cutscene.active || Intro.active) { Cutscene.skip(); Intro.skip(); return; }
     if (e.button === 2) player.binocHeld = true;
     if (e.button === 0 && player.notebook) Notebook.flip(e.clientX > innerWidth / 2 ? 1 : -1);
   });
@@ -33,7 +33,7 @@ function setupInput() {
   addEventListener('contextmenu', (e) => e.preventDefault());
   addEventListener('wheel', (e) => { if (player.binoc > 0.5) player.zoom = clamp(player.zoom * (e.deltaY > 0 ? 0.9 : 1.1), 3, 14); }, { passive: true });
   addEventListener('mousemove', (e) => {
-    if (!locked || player.notebook || Cutscene.active) return;
+    if (!locked || player.notebook || Cutscene.active || Intro.active) return;
     const k = 0.0022 * (camera.fov / 68);
     player.yaw -= e.movementX * k; player.pitch = clamp(player.pitch - e.movementY * k, -1.45, 1.45);
   });
@@ -134,7 +134,7 @@ function makeBinoculars() {
 const spotState = { target: null, progress: 0 };
 function updateBinoculars(dt) {
   const p = player;
-  if (Cutscene.active) { binocModel.visible = false; $('binoc').style.opacity = 0; $('spot').style.opacity = 0; return; }
+  if (Cutscene.active || Intro.active) { binocModel.visible = false; $('binoc').style.opacity = 0; $('spot').style.opacity = 0; return; }
   const want = p.binocHeld && !p.notebook ? 1 : 0;
   p.binoc = clamp(p.binoc + (want ? dt * 2.6 : -dt * 3.5), 0, 1);
   const e = p.binoc * p.binoc * (3 - 2 * p.binoc);

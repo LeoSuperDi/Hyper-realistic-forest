@@ -47,6 +47,11 @@
   #skip { position: fixed; right: 3vw; bottom: 3.5vh; z-index: 16; font-size: 15px; letter-spacing: .2em; opacity: 0; transition: opacity 1s; pointer-events: none; }
   body.cinema #skip { opacity: .55; }
   #prompt { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); font-size: 20px; letter-spacing: .1em; opacity: 0; transition: opacity .3s; text-shadow: 0 1px 6px #000; }
+  .lid { position: fixed; left: 0; right: 0; height: 0; z-index: 14; pointer-events: none; background: #000; display: none; }
+  body.waking .lid { display: block; }
+  #lidT { top: 0; box-shadow: 0 30px 50px 30px #000; } #lidB { bottom: 0; box-shadow: 0 -30px 50px 30px #000; }
+  body.waking #cross, body.waking #tally, body.waking #help { opacity: 0 !important; }
+  body.waking #skip { opacity: .4; }
 </style>
 </head>
 <body>
@@ -62,7 +67,7 @@
   <div class="enter">CLICK TO ENTER</div>
 </div>
 <div id="pause">PAUSED — CLICK TO RETURN</div>
-<div id="bars"></div><div id="ctitle"></div><div id="skip">SPACE TO SKIP</div>
+<div id="lidT" class="lid"></div><div id="lidB" class="lid"></div><div id="bars"></div><div id="ctitle"></div><div id="skip">SPACE TO SKIP</div>
 <div id="hud">
   <div id="binoc"><div class="reticle"></div></div>
   <div id="cross"></div>
