@@ -72,12 +72,12 @@ function loop(now) {
   // keep it smooth: adapt resolution, and pick a quality level once we know the machine
   if (started && rawMs < 250) {
     QUALITY.ema = lerp(QUALITY.ema, rawMs, 0.05);
-    if (frame % 150 === 0) {
+    if (frame % 60 === 0) {
       const sc = QUALITY.scale;
       if (QUALITY.ema > 24 && sc > 0.55) setRenderScale(Math.max(0.55, sc * 0.85));
       else if (QUALITY.ema < 14 && sc < 1) setRenderScale(Math.min(1, sc * 1.12));
       if (QUALITY.auto && performance.now() - player.startTime > 8000) {
-        if (QUALITY.ema > 30 && QUALITY.scale <= 0.6 && QUALITY.level > 0) applyQuality(QUALITY.level - 1, true);
+        if (QUALITY.ema > 26 && QUALITY.scale <= 0.75 && QUALITY.level > 0) applyQuality(QUALITY.level - 1, true);
         else if (QUALITY.ema < 12 && QUALITY.scale >= 1 && QUALITY.level < 2 && performance.now() - player.startTime < 40000) applyQuality(QUALITY.level + 1, true);
       }
     }
@@ -110,7 +110,7 @@ function loop(now) {
   Guide.update();
   Tutorial.update();
   updateCampfires(U.time.value);
-  motes.visible = !player.inCave;
+  motes.visible = !player.inCave && U.night.value > 0.05;
   motes.material.uniforms.shadowMap.value = sun.shadow.map ? sun.shadow.map.texture : null;
   motes.material.uniforms.shadowMatrix.value.copy(sun.shadow.matrix);
   water.material.normalMap.offset.set(U.time.value * 0.004, U.time.value * 0.0025);

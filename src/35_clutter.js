@@ -289,7 +289,8 @@ function updateClutter(p) {
       col.setRGB(k, k, k); col.toArray(carr, c * 3);
       c++;
     }
-    T.im.count = c; T.im.instanceMatrix.needsUpdate = true; T.im.instanceColor.needsUpdate = true;
+    T.im.count = c;
+    for (const a of [T.im.instanceMatrix, T.im.instanceColor]) { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(16, c * (a === T.im.instanceMatrix ? 16 : 3))); a.needsUpdate = true; }
     for (const sh of T.shells) sh.count = c;
   }
 }

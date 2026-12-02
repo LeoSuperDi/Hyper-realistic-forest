@@ -1256,7 +1256,7 @@ function setupRenderer() {
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   document.body.prepend(renderer.domElement);
   scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(FOG_COLOR.clone(), 0.0012);
+  scene.fog = new THREE.FogExp2(FOG_COLOR.clone(), 0.0017);
   camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.05, 1200);
   scene.add(camera);
 
@@ -1354,7 +1354,7 @@ const DayNight = {
       if (Post.compMat) { Post.compMat.uniforms.exposure.value = lerp(2.4, 1.12, day); Post.compMat.uniforms.volGain.value = (2.4 + twi * 2.5) * Math.min(1, sun.intensity / 3.7) + nightF * 1.5; }
     }
     // refresh reflections now and then as the sky changes
-    if (force || Math.abs(this.hour - this.lastEnv) > 0.4) { this.lastEnv = this.hour; if (envPM) refreshEnv(); }
+    if (force || Math.abs(this.hour - this.lastEnv) > 1.5) { this.lastEnv = this.hour; if (envPM) refreshEnv(); }
   },
   label() { const h = Math.floor(this.hour), m = Math.floor((this.hour - h) * 60); return `${h}:${String(m).padStart(2, '0')}`; },
 };
@@ -1454,14 +1454,14 @@ function makeTerrain(tex) {
     sh.uniforms.levels = { value: new THREE.Vector4(LAKE.level, MARSH.level, POND.level, 0) };
     sh.vertexShader = 'varying vec3 vWP; varying vec3 vWN;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(objectNormal);');
     sh.fragmentShader = 'varying vec3 vWP; varying vec3 vWN; uniform sampler2D worldMap, worldMap2, worldMap3, rockMap, rockNrm; uniform vec4 levels;\n' + GLSL_WORLD + GLSL_CAVE + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-      if (caveD(vWP) < 0.25) discard; // cave mouths`).replace('#include <map_fragment>', `
+      if (min(length(vWP.xz - cRoom[0].xz), length(vWP.xz - cRoom[1].xz)) < 60.0 && caveD(vWP) < 0.25) discard; // cave mouths`).replace('#include <map_fragment>', `
       vec2 wp = vWP.xz;
       vec2 muv = (wp + ${HALF.toFixed(1)}) / ${WORLD.toFixed(1)};
       vec4 wm = texture2D(worldMap, muv), wm2 = texture2D(worldMap2, muv), wm3 = texture2D(worldMap3, muv);
       vec3 t1 = texture2D(map, vMapUv).rgb;
       vec3 t2 = texture2D(map, vMapUv * 0.37 + vec2(0.31, 0.17)).rgb;
       vec3 t3 = texture2D(map, mat2(0.6, -0.8, 0.8, 0.6) * vMapUv * 1.7 + vec2(0.7, 0.2)).rgb;
-      float macro = fbm2(wp * 0.035);
+      float macro = vnoise2(wp * 0.035) * 0.65 + vnoise2(wp * 0.08 + 3.0) * 0.35;
       vec3 litter = mix(t1, t2, smoothstep(0.3, 0.7, vnoise2(wp * 0.11)));
       litter = mix(litter, t3, smoothstep(0.35, 0.65, vnoise2(wp * 0.23 + 7.0)) * 0.6);
       litter *= 0.78 + 0.45 * macro;
@@ -1514,7 +1514,7 @@ function makeTerrain(tex) {
   };
   mat.customProgramCacheKey = () => 'terrain2';
   terrain = new THREE.Mesh(geo, mat);
-  terrain.receiveShadow = true; terrain.castShadow = true;
+  terrain.receiveShadow = true; terrain.castShadow = false;
   scene.add(terrain);
 }
 
@@ -1598,6 +1598,10 @@ class Field {
   }
   finalize() {
     this.mat = new Float32Array(this.m); this.m = null;
+    // bucket instances into 64 m map squares so updates only visit nearby ones
+    this.cells = new Map();
+    for (let i = 0; i < this.n; i++) { const k = `${Math.floor(this.mat[i * 16 + 12] / 64)},${Math.floor(this.mat[i * 16 + 14] / 64)}`; if (!this.cells.has(k)) this.cells.set(k, []); this.cells.get(k).push(i); }
+    for (const [k, v] of this.cells) this.cells.set(k, Int32Array.from(v));
     for (const L of this.levels) {
       L.meshes = L.parts.map(([g, mat, cast]) => {
         const im = new THREE.InstancedMesh(g, mat, Math.max(1, this.n));
@@ -1611,7 +1615,10 @@ class Field {
     const a = this.mat, n = this.n, cx = cam.x, cy = cam.y, cz = cam.z;
     const counts = this.levels.map(() => 0);
     const sph = new THREE.Sphere(new V3(), 0);
-    for (let i = 0; i < n; i++) {
+    const maxD = this.levels[this.levels.length - 1].dist, c0x = Math.floor((cx - maxD) / 64), c1x = Math.floor((cx + maxD) / 64), c0z = Math.floor((cz - maxD) / 64), c1z = Math.floor((cz + maxD) / 64);
+    for (let gx = c0x; gx <= c1x; gx++) for (let gz = c0z; gz <= c1z; gz++) {
+    const list = this.cells.get(`${gx},${gz}`); if (!list) continue;
+    for (let li2 = 0; li2 < list.length; li2++) { const i = list[li2];
       const o = i * 16, x = a[o + 12], y = a[o + 13], z = a[o + 14];
       const d2 = (x - cx) ** 2 + (z - cz) ** 2;
       let li = -1;
@@ -1625,7 +1632,12 @@ class Field {
       const L = this.levels[li], c = counts[li]++;
       for (const im of L.meshes) im.instanceMatrix.array.set(a.subarray(o, o + 16), c * 16);
     }
-    this.levels.forEach((L, li) => L.meshes.forEach((im) => { im.count = counts[li]; im.instanceMatrix.needsUpdate = true; }));
+    }
+    this.levels.forEach((L, li) => L.meshes.forEach((im) => {
+      const changed = im.count !== counts[li] || counts[li] > 0;
+      im.count = counts[li];
+      if (changed) { im.instanceMatrix.clearUpdateRanges(); im.instanceMatrix.addUpdateRange(0, Math.max(16, counts[li] * 16)); im.instanceMatrix.needsUpdate = true; }
+    }));
   }
 }
 
@@ -1665,13 +1677,13 @@ function populate(tex) {
   const rng = mulberry32(1234);
   const oaks = [11, 23, 37].map(makeOak), birches = [13, 29, 41].map(makeBirch), spruces = [17, 31, 43, 53].map(makeSpruce), snag = makeSnag(5);
   const treeField = (t, bark) => new Field([
-    { parts: [[t.wood, bark, true], [t.leaves, MATS.leaves, true]], dist: 75 },
-    { parts: [[t.woodLow, bark, false], [t.lowLeaves, MATS.leavesLow, false]], dist: 330 },
+    { parts: [[t.wood, bark, true], [t.leaves, MATS.leaves, true]], dist: 62 },
+    { parts: [[t.woodLow, bark, false], [t.lowLeaves, MATS.leavesLow, false]], dist: 240 },
   ], t.height);
   const tf = {
     oak: oaks.map((t) => treeField(t, MATS.oak)), birch: birches.map((t) => treeField(t, MATS.birch)),
     spruce: spruces.map((t) => treeField(t, MATS.pine)),
-    snag: [new Field([{ parts: [[snag.wood, MATS.deadwood, true]], dist: 75 }, { parts: [[snag.woodLow, MATS.deadwood, false]], dist: 330 }], snag.height)],
+    snag: [new Field([{ parts: [[snag.wood, MATS.deadwood, true]], dist: 62 }, { parts: [[snag.woodLow, MATS.deadwood, false]], dist: 240 }], snag.height)],
   };
   const models = { oak: oaks, birch: birches, spruce: spruces, snag: [snag] };
   const rootF = (list, mat, seed) => list.map((t, i) => new Field([{ parts: [[rootsGeo(seed + i, t.trunkR), mat, true]], dist: 90 }], 3));
@@ -1897,7 +1909,7 @@ function updateGrass(p) {
     m.compose(pos, q, s); m.toArray(arr, c * 16); c++;
     if (c >= grass.count && c >= arr.length / 16) break;
   }
-  grass.count = c; grass.instanceMatrix.needsUpdate = true;
+  grass.count = c; grass.instanceMatrix.clearUpdateRanges(); grass.instanceMatrix.addUpdateRange(0, Math.max(16, c * 16)); grass.instanceMatrix.needsUpdate = true;
 }
 
 // ---------------------------------------------------------------- drifting motes / pollen, glowing in sunbeams
@@ -1925,7 +1937,7 @@ function makeMotes() {
         if (sc.x > 0.0 && sc.x < 1.0 && sc.y > 0.0 && sc.y < 1.0) lit = step(sc.z - 0.001, unpackRGBAToDepth(texture2D(shadowMap, sc.xy)));
         vec4 mv = viewMatrix * vec4(p, 1.0);
         float d = -mv.z;
-        vB = (0.08 + lit) * smoothstep(0.5, 3.0, d) * smoothstep(40.0, 15.0, d) * (0.5 + 0.5 * sin(time * 2.0 + seed * 90.0)) * (1.0 - night);
+        vB = 0.0;
         // fireflies: low over the ground, slow pulses
         float ff = night * step(0.55, seed) * smoothstep(0.6, 1.0, sin(time * (0.7 + seed) + seed * 50.0)) * smoothstep(30.0, 8.0, d);
         if (night > 0.0) { p.y = mix(p.y, c.y - 1.5 + fract(seed * 7.31 + position.x * 0.13) * 3.2 + sin(time * 0.5 + seed * 20.0) * 0.4, night); mv = viewMatrix * vec4(p, 1.0); d = -mv.z; }
@@ -2568,7 +2580,8 @@ function updateClutter(p) {
       col.setRGB(k, k, k); col.toArray(carr, c * 3);
       c++;
     }
-    T.im.count = c; T.im.instanceMatrix.needsUpdate = true; T.im.instanceColor.needsUpdate = true;
+    T.im.count = c;
+    for (const a of [T.im.instanceMatrix, T.im.instanceColor]) { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(16, c * (a === T.im.instanceMatrix ? 16 : 3))); a.needsUpdate = true; }
     for (const sh of T.shells) sh.count = c;
   }
 }
@@ -5902,12 +5915,12 @@ function loop(now) {
   // keep it smooth: adapt resolution, and pick a quality level once we know the machine
   if (started && rawMs < 250) {
     QUALITY.ema = lerp(QUALITY.ema, rawMs, 0.05);
-    if (frame % 150 === 0) {
+    if (frame % 60 === 0) {
       const sc = QUALITY.scale;
       if (QUALITY.ema > 24 && sc > 0.55) setRenderScale(Math.max(0.55, sc * 0.85));
       else if (QUALITY.ema < 14 && sc < 1) setRenderScale(Math.min(1, sc * 1.12));
       if (QUALITY.auto && performance.now() - player.startTime > 8000) {
-        if (QUALITY.ema > 30 && QUALITY.scale <= 0.6 && QUALITY.level > 0) applyQuality(QUALITY.level - 1, true);
+        if (QUALITY.ema > 26 && QUALITY.scale <= 0.75 && QUALITY.level > 0) applyQuality(QUALITY.level - 1, true);
         else if (QUALITY.ema < 12 && QUALITY.scale >= 1 && QUALITY.level < 2 && performance.now() - player.startTime < 40000) applyQuality(QUALITY.level + 1, true);
       }
     }
@@ -5940,7 +5953,7 @@ function loop(now) {
   Guide.update();
   Tutorial.update();
   updateCampfires(U.time.value);
-  motes.visible = !player.inCave;
+  motes.visible = !player.inCave && U.night.value > 0.05;
   motes.material.uniforms.shadowMap.value = sun.shadow.map ? sun.shadow.map.texture : null;
   motes.material.uniforms.shadowMatrix.value.copy(sun.shadow.matrix);
   water.material.normalMap.offset.set(U.time.value * 0.004, U.time.value * 0.0025);
