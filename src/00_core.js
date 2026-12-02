@@ -203,6 +203,9 @@ function height(x, z) {
       let target;
       if (r.d < w) target = bed + (r.d / w) ** 2 * (q.L - bed + 0.5);
       else target = q.L + 0.5 + (r.d - w) * (inGorge ? 2.4 : 0.32) + (inGorge ? Math.max(0, r.d - w - 22) * -2.0 : 0);
+      // where the land falls away beside the river, a natural bank holds the water in its channel
+      const lv = inGorge ? 0 : smoothstep(LAKE.r - 6, LAKE.r + 14, dl);
+      if (lv > 0 && r.d > w * 0.85 && r.d < w + 14) h = Math.max(h, lerp(h, q.L + 0.4 - Math.max(0, r.d - w - 1.5) * 0.45, lv));
       h = Math.min(h, target);
     }
   }
@@ -236,11 +239,54 @@ const regionAt = (x, z) => REGIONS.find(([, f]) => f(x, z))[0];
 // surface level of any water here (or -Infinity)
 function waterAt(x, z) {
   let w = -Infinity;
-  const r = riverNear(x, z); if (r && r.d < r.q.w + 1.2) w = r.q.L;
-  if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 48) w = Math.max(w, LAKE.level);
-  if (marshW(x, z) > 0.15) w = Math.max(w, MARSH.level);
-  if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 14) w = Math.max(w, POND.level);
+  const r = riverNear(x, z); if (r && r.d < r.q.w + 1.2 && !(r.i > RIVER.endI)) w = r.q.L;
+  for (const B of STILL) if (stillAt(B, x, z)) w = Math.max(w, B.level);
   return w;
+}
+// still water only fills the basin it belongs to (not every low spot inside a circle)
+const STILL = [POND, LAKE, MARSH];
+function buildStillWater() {
+  for (const [B, R, flood] of [[POND, POND.r + 14, true], [LAKE, LAKE.r + 48, true], [MARSH, MARSH.r + 30, false]]) {
+    const st = 2, n = Math.ceil((2 * R) / st) + 1, x0 = B.x - R, z0 = B.z - R;
+    const wet = new Uint8Array(n * n), fill = new Uint8Array(n * n), m = new Uint8Array(n * n);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = x0 + i * st, z = z0 + j * st;
+      if (Math.hypot(x - B.x, z - B.z) > R) continue;
+      if (height(x, z) < B.level + 0.02 && (flood || marshW(x, z) > 0.12)) wet[j * n + i] = 1;
+    }
+    if (flood) { // connected to the middle of the basin
+      const c = Math.floor(n / 2), stack = [];
+      let best = -1, bd = 1e9;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (wet[j * n + i]) { const d = (i - c) ** 2 + (j - c) ** 2; if (d < bd) { bd = d; best = j * n + i; } }
+      if (best >= 0) { fill[best] = 1; stack.push(best); }
+      while (stack.length) {
+        const k = stack.pop(), i = k % n, j = (k - i) / n;
+        for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= n || b >= n) continue;
+          const q = b * n + a; if (wet[q] && !fill[q]) { fill[q] = 1; stack.push(q); }
+        }
+      }
+    } else fill.set(wet);
+    // grow one cell so the surface tucks under the shoreline
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      let f = 0; for (let dj = -1; dj <= 1 && !f; dj++) for (let di = -1; di <= 1; di++) { const a = i + di, b = j + dj; if (a >= 0 && b >= 0 && a < n && b < n && fill[b * n + a]) { f = 1; break; } }
+      m[j * n + i] = f;
+    }
+    B.mask = { n, st, x0, z0, m };
+  }
+  // where the river opens into the lake (its surface ends there)
+  const P = RIVER.pts; RIVER.endI = P.length - 1;
+  for (let i = 1; i < P.length - 1; i++) {
+    const q = P[i], a = P[i - 1], b = P[i + 1];
+    let dx = b.x - a.x, dz = b.z - a.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+    const w = q.w + 0.8;
+    if (stillAt(LAKE, q.x, q.z) && stillAt(LAKE, q.x - dz * w, q.z + dx * w) && stillAt(LAKE, q.x + dz * w, q.z - dx * w)) { RIVER.endI = i; break; }
+  }
+}
+function stillAt(B, x, z) {
+  const M = B.mask; if (!M) return false;
+  const i = Math.round((x - M.x0) / M.st), j = Math.round((z - M.z0) / M.st);
+  return i >= 0 && j >= 0 && i < M.n && j < M.n && M.m[j * M.n + i] === 1;
 }
 const wetAt = (x, z, m = 0.3) => height(x, z) < waterAt(x, z) + m;
 

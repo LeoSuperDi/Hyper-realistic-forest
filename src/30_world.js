@@ -205,6 +205,7 @@ function windPatch(mat, { flutter = 0, sway = 1, translucent = false, grassy = f
         transformed += objectNormal * sin(uTime * 5.0 + position.x * 3.1 + position.z * 2.7 + position.y * 1.7 + ip.x) * ${(0.04 * flutter).toFixed(4)} * gust;
       }`);
     if (translucent) {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
       sh.vertexShader = 'varying vec3 vIP;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
           vIP = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
@@ -331,8 +332,8 @@ function makeTerrain(tex) {
       float snow = smoothstep(92.0, 104.0, vWP.y + (vnoise2(wp * 0.05) - 0.5) * 22.0) * smoothstep(0.45, 0.7, normalize(vWN).y);
       col = mix(col, vec3(0.86, 0.88, 0.92) * (0.92 + 0.08 * vnoise2(wp * 3.0)), snow);
       // wet margins
-      float wetL = max(max(smoothstep(levels.x + 0.7, levels.x, vWP.y) * step(length(wp - vec2(${LAKE.x.toFixed(1)}, ${LAKE.z.toFixed(1)})), ${(LAKE.r + 45).toFixed(1)}),
-                       smoothstep(levels.y + 0.4, levels.y, vWP.y) * wm2.b), smoothstep(levels.z + 0.6, levels.z, vWP.y) * step(length(wp - vec2(${POND.x.toFixed(1)}, ${POND.z.toFixed(1)})), ${(POND.r + 16).toFixed(1)}));
+      // wet margins only where real water is (baked from the same basin masks as the water surfaces)
+      float wetL = max(wm3.b, smoothstep(levels.y + 0.4, levels.y, vWP.y) * wm2.b);
       wetL = max(wetL, wm3.g);
       col = mix(col, col * 0.5 + vec3(0.015, 0.02, 0.01), wetL);
       diffuseColor.rgb *= col;
@@ -375,13 +376,24 @@ function waterMaterial(tex, color, opacity, flow) {
   return m;
 }
 function makeWater(tex) {
-  const still = (cx, cz, r, level, color, op) => {
-    const w = new THREE.Mesh(new THREE.CircleGeometry(r, 96), waterMaterial(tex, color, op, false));
-    w.rotation.x = -Math.PI / 2; w.position.set(cx, level, cz); w.receiveShadow = true; w.renderOrder = 2; scene.add(w); return w;
+  // surface built only over the cells of each basin's own mask
+  const still = (B, color, op) => {
+    const M = B.mask, h = M.st / 2, pos = [], uv = [], nrm = [], idx = [];
+    for (let j = 0; j < M.n; j++) for (let i = 0; i < M.n; i++) {
+      if (!M.m[j * M.n + i]) continue;
+      const x = M.x0 + i * M.st, z = M.z0 + j * M.st, k = pos.length / 3;
+      for (const [dx, dz] of [[-h, -h], [h, -h], [h, h], [-h, h]]) { pos.push(x + dx, B.level, z + dz); uv.push((x + dx) * 0.05, (z + dz) * 0.05); nrm.push(0, 1, 0); }
+      idx.push(k, k + 2, k + 1, k, k + 3, k + 2);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+    g.setIndex(idx); g.computeBoundingSphere();
+    const w = new THREE.Mesh(g, waterMaterial(tex, color, op, false));
+    w.receiveShadow = true; w.renderOrder = 2; scene.add(w); return w;
   };
-  water = still(POND.x, POND.z, POND.r + 14, POND.level, new THREE.Color(0.02, 0.035, 0.03), 0.92);
-  still(LAKE.x, LAKE.z, LAKE.r + 48, LAKE.level, new THREE.Color(0.015, 0.04, 0.05), 0.9);
-  still(MARSH.x, MARSH.z, MARSH.r + 30, MARSH.level, new THREE.Color(0.03, 0.035, 0.02), 0.94);
+  water = still(POND, new THREE.Color(0.02, 0.035, 0.03), 0.92);
+  still(LAKE, new THREE.Color(0.015, 0.04, 0.05), 0.9);
+  still(MARSH, new THREE.Color(0.03, 0.035, 0.02), 0.94);
   // river ribbon following the channel; steep stretches (the falls, rapids) turn white
   const P = RIVER.pts, pos = [], uv = [], col = [], idx = [];
   for (let i = 0; i < P.length; i++) {
@@ -389,12 +401,16 @@ function makeWater(tex) {
     let dx = b.x - a.x, dz = b.z - a.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
     const steep = clamp((a.L - b.L) / Math.max(0.5, Math.hypot(b.x - a.x, b.z - a.z)) * 2.5, 0, 1);
     const w = q.w + 0.8;
+    // the river ends where it opens into the lake: tuck the last edge under the lake surface
+    const inLake = i === RIVER.endI && i < P.length - 1;
+    const y = inLake ? LAKE.level - 0.3 : RIVER.endI < P.length - 1 && i > RIVER.endI - 6 ? lerp(q.L + 0.05, LAKE.level + 0.03, (i - RIVER.endI + 6) / 6) : q.L + 0.05;
     for (const sd of [-1, 1]) {
-      pos.push(q.x - dz * w * sd, q.L + 0.05, q.z + dx * w * sd);
+      pos.push(q.x - dz * w * sd, y, q.z + dx * w * sd);
       uv.push(sd > 0 ? 1 : 0, q.s / 7);
       col.push(1, Math.max(steep, i > 0 && P[i - 1].L - q.L > 0.4 ? 1 : 0), 1);
     }
     if (i > 0) { const k = i * 2; idx.push(k - 2, k, k - 1, k - 1, k, k + 1); }
+    if (i >= RIVER.endI) break;
   }
   // foam on the plunge pool below the falls
   const g = new THREE.BufferGeometry();
@@ -505,7 +521,7 @@ function populate(tex) {
   const rng = mulberry32(1234);
   const oaks = [11, 23, 37].map(makeOak), birches = [13, 29, 41].map(makeBirch), spruces = [17, 31, 43, 53].map(makeSpruce), snag = makeSnag(5);
   const treeField = (t, bark) => new Field([
-    { parts: [[t.wood, bark, true], [t.leaves, MATS.leaves, true]], dist: 62 },
+    { parts: [[t.wood, bark, true], [t.leaves, MATS.leaves, true]], dist: 72 },
     { parts: [[t.woodLow, bark, false], [t.lowLeaves, MATS.leavesLow, false]], dist: 240 },
   ], t.height);
   const tf = {

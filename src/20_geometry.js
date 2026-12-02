@@ -157,6 +157,14 @@ function growTree(seed, P, height, radius, opts) {
       addCard(leaves, c, nrm, up, s, s, opts.tile, opts.droop, 2, nFn, colFn);
       if ((idx + k) % 3 === 0) addCard(low, c, nrm, up, s * 1.7, s * 1.7, opts.tile, opts.droop, 1, nFn, colFn);
     }
+    // inner foliage so the crown isn't a hollow shell
+    if (idx % 2 === 0) {
+      const c2 = pos.clone().lerp(ctr, 0.4 + rng() * 0.25), s2 = opts.leafSize * (0.9 + rng() * 0.4);
+      const up2 = d.clone().addScaledVector(randUnit(rng), 0.9).add(new V3(0, 0.3, 0)).normalize();
+      let n2 = randUnit(rng); if (Math.abs(n2.dot(up2)) > 0.9) n2 = new V3().crossVectors(up2, new V3(1, 0, 0)).normalize();
+      addCard(leaves, c2, n2, up2, s2, s2, opts.tile, opts.droop, 2, nFn, colFn);
+      if (idx % 6 === 0) addCard(low, c2, n2, up2, s2 * 1.6, s2 * 1.6, opts.tile, opts.droop, 1, nFn, colFn);
+    }
   });
   return { wood: wood.build(), woodLow: woodLow.build(), leaves: leaves.build(), lowLeaves: low.build(), height, trunkR: radius };
 }
