@@ -1,0 +1,21 @@
+name: Slop Simulator CI
+
+on:
+  push:
+    paths: ["slop-simulator/**"]
+  pull_request:
+    paths: ["slop-simulator/**"]
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: slop-simulator
+    steps:
+      - uses: actions/checkout@v4
+      - uses: CompeyDev/setup-rokit@v0.1.2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - run: stylua --check src
+      - run: selene src
