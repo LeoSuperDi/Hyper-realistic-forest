@@ -53,7 +53,7 @@
 <div id="loading"><h1>WHISPERWOOD</h1><div class="sub">a procedural forest, grown in your browser</div><div id="loadmsg">Planting seeds…</div></div>
 <div id="start">
   <h1>WHISPERWOOD</h1>
-  <div class="sub">high summer · mixed old forest · one of each creature, ten to find</div>
+  <div class="sub">high summer · something in the woods is calling</div>
   <div class="keys">
     <span class="k">W</span><span class="k">A</span><span class="k">S</span><span class="k">D</span> walk &nbsp; <span class="k">Shift</span> run &nbsp; <span class="k">C</span> crouch / sneak &nbsp; <span class="k">Space</span> jump<br>
     hold <span class="k">Right mouse</span> or <span class="k">F</span> binoculars &nbsp; <span class="k">Wheel</span> zoom<br>
@@ -71,8 +71,8 @@
     <div id="spotlabel"></div></div>
   <div id="toast"></div>
   <div id="prompt">Press <span class="k">E</span></div>
-  <div id="tally">0 / 10 species</div>
-  <div id="help">RMB binoculars · N notebook · C sneak</div>
+  <div id="tally"></div>
+  <div id="help"></div>
 </div>
 <script type="module">
 // ============================================================================
@@ -141,8 +141,14 @@ function rawHeight(x, z) {
   return (fbm(x * 0.0035 + 10, z * 0.0035 - 3, 5) - 0.5) * 46 + (fbm(x * 0.018, z * 0.018, 3) - 0.5) * 5 + (vnoise(x * 0.09, z * 0.09) - 0.5) * 0.5;
 }
 POND.level = rawHeight(POND.x, POND.z) - 0.8;
+// distinct regions: rocky heather highlands, and an ancient mossy old-growth grove
+const START = { x: -150, z: 0 }; START.z = pathZ(START.x);
+const rocky = (x, z) => smoothstep(0.56, 0.68, fbm(x * 0.0042 + 77, z * 0.0042 - 31, 3)) * smoothstep(70, 140, Math.hypot(x - START.x, z - START.z)) * smoothstep(4, 14, pathDist(x, z));
+const oldgrowth = (x, z) => smoothstep(0.56, 0.68, fbm(x * 0.0048 - 40, z * 0.0048 + 90, 3)) * (1 - rocky(x, z)) * smoothstep(50, 100, Math.hypot(x - START.x, z - START.z));
 function height(x, z) {
   let h = rawHeight(x, z);
+  const rk = rocky(x, z);
+  if (rk > 0) h += rk * (5 + 7 * (1 - Math.abs(2 * fbm(x * 0.028 + 5, z * 0.028 - 9, 4) - 1)));
   const pd = pathDist(x, z);
   h -= smoothstep(4, 1.0, pd) * 0.22;
   const dp = Math.hypot(x - POND.x, z - POND.z);
@@ -792,12 +798,12 @@ function makeRock(seed, sx = 1, sy = 0.65) {
   const nor = geo.attributes.normal;
   for (let i = 0; i < pos.count; i++) {
     const v = new V3().fromBufferAttribute(pos, i), n = new V3().fromBufferAttribute(nor, i);
-    const g = 0.36 + 0.22 * noise3(v.x * 3 + o, v.y * 3, v.z * 3) + 0.08 * noise3(v.x * 15, v.y * 15, v.z * 15 + o);
+    const g = 0.17 + 0.14 * noise3(v.x * 3 + o, v.y * 3, v.z * 3) + 0.06 * noise3(v.x * 15, v.y * 15, v.z * 15 + o);
     let c = [g, g * 0.98, g * 0.94];
-    const moss = clamp((n.y - 0.35) * 2.2 + (noise3(v.x * 1.5 + o, v.y * 1.5, v.z * 1.5) - 0.5) * 2, 0, 1);
-    const mc = [0.13 + 0.06 * noise3(v.x * 9, v.y * 9, v.z * 9), 0.2 + 0.07 * noise3(v.x * 9 + 3, v.y * 9, v.z * 9), 0.05];
+    const moss = clamp((n.y - 0.6) * 2.0 + (noise3(v.x * 1.5 + o, v.y * 1.5, v.z * 1.5) - 0.55) * 2.2, 0, 0.85) * (0.6 + 0.4 * noise3(v.x * 6, v.y * 6, v.z * 6 + o));
+    const mc = [0.075 + 0.04 * noise3(v.x * 9, v.y * 9, v.z * 9), 0.1 + 0.04 * noise3(v.x * 9 + 3, v.y * 9, v.z * 9), 0.035];
     const lich = smoothstep(0.62, 0.7, noise3(v.x * 4 + 9, v.y * 4, v.z * 4)) * (1 - moss);
-    c = c.map((x, k) => lerp(lerp(x, [0.62, 0.64, 0.52][k], lich * 0.7), mc[k], moss));
+    c = c.map((x, k) => lerp(lerp(x, [0.42, 0.43, 0.36][k], lich * 0.45), mc[k], moss));
     cols.push(...c);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
@@ -1054,7 +1060,7 @@ function makeMaterials(tex) {
   MATS.birch = windPatch(new THREE.MeshStandardMaterial({ map: tex.birch.map, normalMap: tex.birch.normalMap, roughness: 0.8, vertexColors: true }));
   MATS.pine = windPatch(new THREE.MeshStandardMaterial({ map: tex.pine.map, normalMap: tex.pine.normalMap, normalScale: new THREE.Vector2(1.5, 1.5), roughness: 0.95, vertexColors: true }));
   MATS.deadwood = new THREE.MeshStandardMaterial({ map: tex.oak.map, normalMap: tex.oak.normalMap, normalScale: new THREE.Vector2(1.5, 1.5), roughness: 0.95, vertexColors: true, color: new THREE.Color(0.85, 0.82, 0.78) });
-  MATS.rock = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, normalMap: tex.pine.normalMap, normalScale: new THREE.Vector2(0.6, 0.6) });
+  MATS.rock = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, normalMap: tex.pine.normalMap, normalScale: new THREE.Vector2(1.2, 1.2) });
   MATS.plain = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
   MATS.shroom = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45 });
 }
@@ -1074,9 +1080,9 @@ function makeTerrain(tex) {
   geo.computeVertexNormals();
   const mat = new THREE.MeshStandardMaterial({ map: tex.ground.map, normalMap: tex.ground.normalMap, normalScale: new THREE.Vector2(1.6, 1.6), roughness: 0.96 });
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.pondC = { value: new THREE.Vector3(POND.x, POND.level, POND.z) }; sh.uniforms.worldMap = { value: worldMap };
+    sh.uniforms.pondC = { value: new THREE.Vector3(POND.x, POND.level, POND.z) }; sh.uniforms.worldMap = { value: worldMap }; sh.uniforms.worldMap2 = { value: worldMap2 };
     sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = 'varying vec3 vWP; uniform vec3 pondC; uniform sampler2D worldMap;\n' + GLSL_WORLD + sh.fragmentShader.replace('#include <map_fragment>', `
+    sh.fragmentShader = 'varying vec3 vWP; uniform vec3 pondC; uniform sampler2D worldMap, worldMap2;\n' + GLSL_WORLD + sh.fragmentShader.replace('#include <map_fragment>', `
       vec2 wp = vWP.xz;
       vec4 wm = texture2D(worldMap, (wp + ${HALF.toFixed(1)}) / ${WORLD.toFixed(1)});
       vec3 t1 = texture2D(map, vMapUv).rgb;
@@ -1096,7 +1102,14 @@ function makeTerrain(tex) {
       // moss carpets
       float moss = wm.a * (0.55 + 0.45 * vnoise2(wp * 0.9)) * smoothstep(0.2, 0.6, vnoise2(wp * 0.3));
       vec3 mossC = mix(vec3(0.07, 0.11, 0.025), vec3(0.16, 0.22, 0.05), vnoise2(wp * 1.7));
+      vec4 wm2 = texture2D(worldMap2, (wp + ${HALF.toFixed(1)}) / ${WORLD.toFixed(1)});
+      moss = max(moss, wm2.g * (0.6 + 0.4 * vnoise2(wp * 0.7)));
       vec3 col = mix(litter, mossC * (0.8 + 0.4 * t1.g * 2.0), moss);
+      // highlands: grey gravel, bare rock, heather
+      float rk = wm2.r;
+      vec3 gravel = vec3(0.2, 0.19, 0.17) * (0.55 + 0.6 * vnoise2(wp * 4.0) + 0.3 * vnoise2(wp * 23.0));
+      vec3 heather = mix(vec3(0.13, 0.07, 0.1), vec3(0.2, 0.12, 0.15), vnoise2(wp * 2.0));
+      col = mix(col, mix(gravel, heather, smoothstep(0.4, 0.7, vnoise2(wp * 0.25))), rk * 0.85);
       // grassy meadows (matches grass density)
       float meadow = wm.b;
       col = mix(col, vec3(0.12, 0.15, 0.05) * (0.8 + 0.4 * t1.r * 2.0), meadow * 0.65);
@@ -1221,8 +1234,8 @@ function populate(tex) {
   const cell = 6.2;
   for (let gx = -HALF; gx < HALF; gx += cell) for (let gz = -HALF; gz < HALF; gz += cell) {
     const x = gx + rng() * cell, z = gz + rng() * cell;
-    const dens = density(x, z);
-    if (rng() > smoothstep(0.3, 0.55, dens) * 0.95) continue;
+    const dens = density(x, z), rk = rocky(x, z), og = oldgrowth(x, z);
+    if (rng() > smoothstep(0.3, 0.55, dens + og * 0.2) * 0.95 * (1 - rk * 0.88)) continue;
     const pdist = pathDist(x, z);
     if (pdist < 3.6) continue;
     if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 3) continue;
@@ -1234,7 +1247,7 @@ function populate(tex) {
     else if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 30 || rng() < 0.28) kind = 'birch';
     else kind = 'oak';
     const v = Math.floor(rng() * tf[kind].length);
-    const s = 0.8 + rng() * 0.45;
+    const s = (0.8 + rng() * 0.45) * (kind === 'oak' ? 1 + og * 0.6 : 1) * (1 - rk * 0.35);
     const y = height(x, z);
     const rot = rng() * TAU;
     tf[kind][v].add(x, y, z, rot, s);
@@ -1255,7 +1268,8 @@ function populate(tex) {
     if (pathDist(x, z) < 1.8 || Math.hypot(x - POND.x, z - POND.z) < POND.r + 1) continue;
     const dens = density(x, z), fernZone = fbm(x * 0.03 + 5, z * 0.03, 3);
     const y = height(x, z);
-    if (rng() < smoothstep(0.45, 0.65, fernZone) * 0.75 * smoothstep(0.3, 0.5, dens)) ff[Math.floor(rng() * ff.length)].add(x, y - 0.05, z, rng() * TAU, 0.7 + rng() * 0.7);
+    const og2 = oldgrowth(x, z), rk2 = rocky(x, z);
+    if (rng() < Math.max(smoothstep(0.45, 0.65, fernZone) * 0.75 * smoothstep(0.3, 0.5, dens), og2 * 0.8) * (1 - rk2 * 0.9)) ff[Math.floor(rng() * ff.length)].add(x, y - 0.05, z, rng() * TAU, 0.7 + rng() * 0.7);
     else if (rng() < 0.035 * smoothstep(0.3, 0.5, dens)) bf[Math.floor(rng() * bf.length)].add(x, y, z, rng() * TAU, 0.7 + rng() * 0.8, 0.6 + rng() * 0.6);
   }
   bf.concat(ff).forEach((f) => FIELDS.push(f));
@@ -1263,6 +1277,15 @@ function populate(tex) {
   // rocks
   const rocks = [[1, 1.3, 0.7], [2, 0.7, 0.8], [3, 2.6, 0.55], [4, 0.4, 0.9], [5, 1.6, 0.6]].map(([s, sx, sy]) => ({ g: makeRock(s, sx, sy), r: sx * 1.1 }));
   const rf = rocks.map((r) => new Field([{ parts: [[r.g, MATS.rock, true]], dist: 230 }], r.r * 2));
+  // boulder fields in the highlands
+  for (let i = 0; i < 9000; i++) {
+    const x = (rng() - 0.5) * WORLD * 0.92, z = (rng() - 0.5) * WORLD * 0.92;
+    const rk = rocky(x, z);
+    if (rk < 0.2 || rng() > rk * 0.35) continue;
+    const k = rng() < 0.35 ? 2 : rng() < 0.5 ? 0 : 4, s = 0.7 + rng() * 1.3, n = groundNormal(x, z);
+    rf[k].add(x, height(x, z) - 0.25 * s, z, rng() * TAU, s, s * (0.7 + rng() * 0.5), [n.z * 0.6, -n.x * 0.6]);
+    if (rocks[k].r * s > 0.7) addObstacle(x, z, rocks[k].r * s * 0.9, rocks[k].r * s * 0.9, 'rock');
+  }
   for (let i = 0; i < 520; i++) {
     const x = (rng() - 0.5) * WORLD * 0.92, z = (rng() - 0.5) * WORLD * 0.92;
     if (pathDist(x, z) < 2.5 || Math.hypot(x - POND.x, z - POND.z) < POND.r - 3) continue;
@@ -1366,26 +1389,28 @@ function makeGrass() {
   const N = Math.ceil((2 * R / SP) ** 2);
   const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.55, vertexColors: false });
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = U.time; sh.uniforms.uPlayer = U.playerPos; sh.uniforms.uClear = U.clear;
-    sh.vertexShader = 'uniform float uTime; uniform vec3 uPlayer; uniform vec4 uClear; attribute vec3 color; varying float vT; varying float vVar; varying float vFade; varying float vRib;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.uniforms.uTime = U.time; sh.uniforms.uPlayer = U.playerPos; sh.uniforms.uClear = U.clear; sh.uniforms.worldMap2 = { value: worldMap2 };
+    sh.vertexShader = 'uniform float uTime; uniform vec3 uPlayer; uniform vec4 uClear; uniform sampler2D worldMap2; varying float vRk; attribute vec3 color; varying float vT; varying float vVar; varying float vFade; varying float vRib;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vec3 ip = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
       float t = color.x; vT = t; vRib = 1.0 - color.z; vVar = fract(sin(dot(ip.xz, vec2(12.9898, 78.233))) * 43758.5453 + color.y);
       float dist = length(ip.xz - cameraPosition.xz);
       vFade = smoothstep(${R.toFixed(1)}, ${(R * 0.6).toFixed(1)}, dist);
-      transformed.y *= vFade;
+      vRk = texture2D(worldMap2, (ip.xz + ${HALF.toFixed(1)}) / ${WORLD.toFixed(1)}).r;
+      transformed.y *= vFade * (1.0 - 0.45 * vRk);
       if (uClear.w > 0.0) transformed *= smoothstep(uClear.w * 0.85, uClear.w * 1.1, length(ip.xz - uClear.xz));
       float ph = uTime * 1.6 + ip.x * 0.15 + ip.z * 0.11;
       float w = (sin(ph) * 0.6 + sin(ph * 2.3 + color.y * 6.0) * 0.25 + 0.3) * t * t * 0.16;
       transformed.x += w; transformed.z += w * 0.5;
       vec3 away = ip - uPlayer; float pd = length(away.xz);
       transformed.xz += normalize(away.xz + 1e-4) * smoothstep(1.4, 0.0, pd) * t * t * 0.45;`);
-    sh.fragmentShader = 'varying float vT; varying float vVar; varying float vFade; varying float vRib;\n' + sh.fragmentShader.replace('#include <color_fragment>', `
+    sh.fragmentShader = 'varying float vT; varying float vVar; varying float vFade; varying float vRib; varying float vRk;\n' + sh.fragmentShader.replace('#include <color_fragment>', `
       vec3 base = mix(vec3(0.02, 0.032, 0.008), vec3(0.05, 0.07, 0.015), vVar);
       vec3 tip = mix(vec3(0.1, 0.16, 0.035), vec3(0.2, 0.2, 0.07), vVar * vVar);
       diffuseColor.rgb = mix(base, tip, vT * vT);
       // a few dried, straw-tipped blades and a darker midrib
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.27, 0.14), smoothstep(0.86, 0.95, vVar) * smoothstep(0.5, 1.0, vT));
-      diffuseColor.rgb *= 0.85 + 0.15 * vRib;`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      diffuseColor.rgb *= 0.85 + 0.15 * vRib;
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.06, 0.05, 0.03), vec3(0.3, 0.12, 0.25), vT * (0.5 + 0.5 * vVar)), vRk * 0.9);`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       { float bl = pow(saturate(dot(-geometryViewDir, directionalLights[0].direction)), 3.0);
         reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * bl * vT * 0.35; }`);
   };
@@ -1407,7 +1432,7 @@ function updateGrass(p) {
     const h1 = hash2(i, j), h2 = hash2(j + 99, i), h3 = hash2(i - 7, j + 31);
     const x = (i + h1) * SP, z = (j + h2) * SP;
     if ((x - p.x) ** 2 + (z - p.z) ** 2 > R * R) continue;
-    const dens = meadow(x, z) * 0.95 + 0.12 + smoothstep(3.5, 2.0, pathDist(x, z)) * 0.5 - smoothstep(1.4, 0.6, pathDist(x, z));
+    const dens = meadow(x, z) * 0.95 + 0.12 + rocky(x, z) * 0.45 + smoothstep(3.5, 2.0, pathDist(x, z)) * 0.5 - smoothstep(1.4, 0.6, pathDist(x, z));
     const dp = Math.hypot(x - POND.x, z - POND.z);
     if (h3 > dens || dp < POND.r - 1) continue;
     const sc = 0.6 + h1 * 0.8;
@@ -1496,7 +1521,15 @@ function bakeWorldMap() {
   }
   worldMap = new THREE.DataTexture(d, N, N, THREE.RGBAFormat);
   worldMap.magFilter = worldMap.minFilter = THREE.LinearFilter; worldMap.needsUpdate = true;
+  const d2 = new Uint8Array(N * N * 4);
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const x = -HALF + (j + 0.5) / N * WORLD, z = -HALF + (i + 0.5) / N * WORLD, o = (i * N + j) * 4;
+    d2[o] = rocky(x, z) * 255; d2[o + 1] = oldgrowth(x, z) * 255; d2[o + 3] = 255;
+  }
+  worldMap2 = new THREE.DataTexture(d2, N, N, THREE.RGBAFormat);
+  worldMap2.magFilter = worldMap2.minFilter = THREE.LinearFilter; worldMap2.needsUpdate = true;
 }
+let worldMap2;
 const mossAt = (x, z) => smoothstep(0.5, 0.68, fbm(x * 0.05 + 13, z * 0.05 - 4, 3));
 
 // ---- distance fade so the streamed ring never shows an edge
@@ -1670,19 +1703,19 @@ function makeClutter() {
   };
   // prob(x, z, ctx) -> 0..1 ; ctx has path, pond, dens, conifer, meadow, moss
   T('leaves', leafClusterGeo(3), std(0.8, THREE.DoubleSide), { R: 24, cell: 0.85, cap: 3200, s: [0.8, 1.3], flat: true,
-    prob: (c) => 0.95 * (1 - c.meadow * 0.55) * (1 - c.conifer * 0.75) * (c.path < 1.4 ? 0.25 : 1) * (c.pond < 3 ? 0.2 : 1) });
+    prob: (c) => 0.95 * (1 - c.meadow * 0.55) * (1 - c.conifer * 0.75) * (1 - c.rocky * 0.9) * (c.path < 1.4 ? 0.25 : 1) * (c.pond < 3 ? 0.2 : 1) });
   T('leaves2', leafClusterGeo(11, 7), std(0.8, THREE.DoubleSide), { R: 24, cell: 1.1, cap: 2000, s: [0.8, 1.2], flat: true,
-    prob: (c) => 0.8 * (1 - c.meadow * 0.5) * (c.path < 1.0 ? 0.4 : 1) * (c.pond < 3 ? 0.2 : 1) });
+    prob: (c) => 0.8 * (1 - c.meadow * 0.5) * (1 - c.rocky * 0.9) * (c.path < 1.0 ? 0.4 : 1) * (c.pond < 3 ? 0.2 : 1) });
   T('pebbles', pebbleGeo(1), std(0.75), { R: 20, cell: 0.6, cap: 3000, s: [0.018, 0.06], color: [0.55, 1.0],
-    prob: (c) => 0.12 + (c.path < 1.6 ? 0.55 : 0) + (c.pond < 4 && c.pond > -1 ? 0.6 : 0) });
+    prob: (c) => 0.12 + c.rocky * 0.7 + (c.path < 1.6 ? 0.55 : 0) + (c.pond < 4 && c.pond > -1 ? 0.6 : 0) });
   T('stones', makeRock(77, 1, 0.6), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, color: 0x9a968c }), { R: 40, cell: 3.2, cap: 700, s: [0.08, 0.32], shadow: true, sink: 0.35, tilt: 0.3,
-    prob: (c) => 0.22 + (c.path < 2.5 ? 0.15 : 0) + (c.pond < 5 ? 0.3 : 0) });
+    prob: (c) => 0.22 + c.rocky * 0.75 + (c.path < 2.5 ? 0.15 : 0) + (c.pond < 5 ? 0.3 : 0) });
   T('sticks', stickGeo(5, false), std(0.9), { R: 28, cell: 1.5, cap: 1500, s: [0.35, 0.95], aniso: true, shadow: true, color: [0.8, 1.2],
-    prob: (c) => 0.25 + c.dens * 0.4 - (c.path < 1 ? 0.2 : 0) });
+    prob: (c) => (0.25 + c.dens * 0.4 + c.og * 0.2 - (c.path < 1 ? 0.2 : 0)) * (1 - c.rocky * 0.8) });
   T('forks', stickGeo(9, true), std(0.9), { R: 28, cell: 2.4, cap: 700, s: [0.5, 1.1], aniso: true, shadow: true, color: [0.8, 1.2],
     prob: (c) => 0.15 + c.dens * 0.35 });
   T('branches', branchGeo(4), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), { R: 50, cell: 7, cap: 300, s: [0.8, 1.5], shadow: true,
-    prob: (c) => (c.path < 2.5 ? 0 : 0.3 * c.dens + 0.05) });
+    prob: (c) => (c.path < 2.5 ? 0 : 0.3 * c.dens + 0.05 + c.og * 0.3) * (1 - c.rocky * 0.7) });
   T('moss', mossGeo(2), std(1.0), { R: 32, cell: 1.6, cap: 1500, s: [0.12, 0.45], shadow: true, pile: 0.06, color: [0.8, 1.2],
     prob: (c) => c.moss * 0.85 + (c.pond < 6 && c.pond > 0 ? 0.3 : 0) });
   T('cones', coneGeo(), std(0.8), { R: 18, cell: 0.9, cap: 1600, s: [0.8, 1.3], color: [0.8, 1.15],
@@ -1707,7 +1740,7 @@ function updateClutter(p) {
       if ((x - p.x) ** 2 + (z - p.z) ** 2 > R * R) continue;
       ctx.path = pathDist(x, z); ctx.pond = Math.hypot(x - POND.x, z - POND.z) - POND.r;
       if (ctx.pond < -2) continue;
-      ctx.dens = density(x, z); ctx.conifer = biome(x, z); ctx.meadow = meadow(x, z); ctx.moss = mossAt(x, z);
+      ctx.dens = density(x, z); ctx.conifer = biome(x, z); ctx.meadow = meadow(x, z); ctx.rocky = rocky(x, z); ctx.og = oldgrowth(x, z); ctx.moss = Math.max(mossAt(x, z), ctx.og * 0.7);
       if (h3 > T.prob(ctx)) continue;
       const y = heightFast(x, z);
       normalFast(x, z, n);
@@ -2187,7 +2220,7 @@ function updateAnimals(dt, player) {
     const sp = a.sp, r = a.rng;
     // how noticeable is the player?
     const noise = player.running ? 1.7 : player.crouch ? 0.45 : player.moving ? 1.0 : 0.7;
-    const detect = sp.wary * noise * 1.3;
+    const detect = sp.wary * noise * (a.calm ? 0.3 : 1.3);
     a.timer -= dt;
     if (a.frozen) { a.speed = 0; animateQuadrupedOrOwl(a, dt); continue; }
     if (a.key === 'owl') { updateOwl(a, dt, dist, detect, pp); continue; }
@@ -2737,10 +2770,10 @@ function findHaunts() {
     deer: (x, z) => meadow(x, z) > 0.55,
     rabbit: (x, z) => meadow(x, z) > 0.3 && meadow(x, z) < 0.8,
     fox: (x, z) => density(x, z) > 0.4 && density(x, z) < 0.6,
-    wolf: (x, z) => biome(x, z) > 0.7 && Math.hypot(x - start.x, z - start.z) > 230,
-    bear: (x, z) => biome(x, z) > 0.75 && Math.hypot(x - start.x, z - start.z) > 260,
+    wolf: (x, z) => rocky(x, z) > 0.45 && Math.hypot(x - start.x, z - start.z) > 150,
+    bear: (x, z) => biome(x, z) > 0.75 && rocky(x, z) < 0.2 && Math.hypot(x - start.x, z - start.z) > 240,
     boar: (x, z) => { const d = Math.hypot(x - POND.x, z - POND.z); return d > POND.r + 8 && d < POND.r + 40; },
-    badger: (x, z) => density(x, z) > 0.5 && biome(x, z) < 0.4,
+    badger: (x, z) => oldgrowth(x, z) > 0.35 || (density(x, z) > 0.55 && biome(x, z) < 0.3),
     squirrel: (x, z) => density(x, z) > 0.5 && biome(x, z) > 0.45,
     hedgehog: (x, z) => density(x, z) > 0.35 && density(x, z) < 0.55 && biome(x, z) < 0.5,
   };
@@ -2759,7 +2792,8 @@ function findHaunts() {
   }
   // owl: a dead snag far from the start and from the others
   const snags = PERCHES.filter((p) => p.y - height(p.x, p.z) > 2).sort((a, b) => b.distanceTo(start) - a.distanceTo(start));
-  H.owl = snags.find((p) => farEnough(p.x, p.z, 60) && p.distanceTo(start) > 120) || snags[0] || PERCHES[0];
+  const grove = PERCHES.filter((p) => oldgrowth(p.x, p.z) > 0.3 && farEnough(p.x, p.z, 50) && p.distanceTo(start) > 100);
+  H.owl = grove.sort((a, b) => b.y - heightFast(b.x, b.z) - (a.y - heightFast(a.x, a.z)))[0] || snags.find((p) => farEnough(p.x, p.z, 60) && p.distanceTo(start) > 120) || snags[0] || PERCHES[0];
   return H;
 }
 
@@ -2859,7 +2893,7 @@ const Cutscene = {
     this.dir = Math.sin(base * 7) > 0 ? 1 : -1;
     U.clear.value.set(c.x, c.y, c.z, R + 0.6);
     document.body.classList.add('cinema');
-    $('ctitle').innerHTML = title || `<div class="cn">${a.sp.name}</div><div class="cl">${a.sp.latin}</div><div class="cc">Species ${Object.values(Notebook.data).filter((x) => x.count > 0).length} of ${Object.keys(SPECIES).length} · ${'★'.repeat(a.sp.rarity)}</div>`;
+    $('ctitle').innerHTML = title || `<div class="cn">${a.sp.name}</div><div class="cl">${a.sp.latin}</div><div class="cc">${['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][Math.max(0, Object.values(Notebook.data).filter((x) => x.count > 0).length - 1)]}</div>`;
     if (a.shells) for (const sh of a.shells) sh.visible = true;
     Audio_.chord();
   },
@@ -2898,7 +2932,169 @@ const Cutscene = {
     const n = Object.values(Notebook.data).filter((x) => x.count > 0).length;
     toast(n >= Object.keys(SPECIES).length
       ? '<b>Every species recorded.</b><br>Your field journal of Whisperwood is complete.'
-      : `<b>${a.sp.name}</b> added to your field notebook <span class="k">N</span><br>${n} of ${Object.keys(SPECIES).length} — ${Object.keys(SPECIES).length - n} still out there`, 6000);
+      : `<b>${a.sp.name}</b> — sketched into your notebook <span class="k">N</span>`, 4500);
+    Adventure.onFound(a);
+  },
+};
+
+// ============================================================================
+//  The adventure. Nobody tells you what to do: something happens — a call
+//  rings out, a flock bursts from the canopy, your head turns toward it — and
+//  a little robin starts leading you there, waiting for you, coming back for
+//  you if you wander, while the mist thickens if you stray. Reach the animal,
+//  record it, and after a pause the forest calls again.
+// ============================================================================
+const Adventure = {
+  order: [], i: -1, state: 'idle', timer: 7, target: null, route: [], wp: 0, mist: 0,
+  init() {
+    // a winding route: always the nearest remaining creature, saving the rarest for last
+    const left = ANIMALS.filter((a) => a.key !== 'bear' && a.key !== 'wolf');
+    let p = player.pos.clone();
+    while (left.length) {
+      left.sort((a, b) => a.haunt.distanceTo(p) - b.haunt.distanceTo(p));
+      const a = left.shift(); this.order.push(a); p = a.haunt;
+    }
+    this.order.push(...ANIMALS.filter((a) => a.key === 'wolf'), ...ANIMALS.filter((a) => a.key === 'bear'));
+    Robin.init(); Flock.init();
+  },
+  next() {
+    this.target = this.order.find((a) => Notebook.data[a.key].count === 0);
+    if (!this.target) { this.state = 'done'; Robin.leave(); toast('<i>The forest is quiet now. Every page is full.</i>', 8000); return; }
+    this.state = 'calling'; this.timer = 0;
+    const a = this.target;
+    a.calm = true;
+    // the call, a flock bursting from the trees, and your head turning to look
+    const dir = a.haunt.clone().sub(player.pos).setY(0).normalize();
+    Audio_.call(a.key, player.pos.clone().addScaledVector(dir, 45).add(new V3(0, 6, 0)));
+    Flock.burst(player.pos.clone().addScaledVector(dir, 22), dir);
+    player.forceLook = { yaw: Math.atan2(-dir.x, -dir.z), t: 0 };
+    this.buildRoute();
+    Robin.appear(player.pos.clone().addScaledVector(dir, 6));
+  },
+  buildRoute() {
+    const a = this.target, from = player.pos.clone(), to = a.haunt.clone();
+    const L = from.distanceTo(to), stop = clamp(a.sp.size * 30, 22, 45); // leave you at binocular distance
+    const n = Math.max(1, Math.floor((L - stop) / 24));
+    const dir = to.clone().sub(from).setY(0).normalize(), side = new V3(-dir.z, 0, dir.x);
+    this.route = [];
+    for (let k = 1; k <= n; k++) {
+      const t = (k / n) * (L - stop);
+      const p = from.clone().addScaledVector(dir, t).addScaledVector(side, Math.sin(k * 1.7 + L) * 7 * (k < n ? 1 : 0));
+      const dp = Math.hypot(p.x - POND.x, p.z - POND.z);
+      if (dp < POND.r + 4) { p.x = POND.x + (p.x - POND.x) / dp * (POND.r + 4); p.z = POND.z + (p.z - POND.z) / dp * (POND.r + 4); }
+      p.y = heightFast(p.x, p.z);
+      this.route.push(p);
+    }
+    this.wp = 0;
+  },
+  onFound(a) {
+    if (this.target && a === this.target) { this.state = 'rest'; this.timer = 0; Robin.celebrate(); }
+    else if (this.state !== 'done') { this.buildRoute(); }
+  },
+  update(dt) {
+    if (!started || Cutscene.active) { Robin.update(dt); Flock.update(dt); return; }
+    this.timer += dt;
+    if (this.state === 'idle' && this.timer > 7) this.next();
+    if (this.state === 'rest' && this.timer > 9) this.next();
+    if (this.state === 'calling' || this.state === 'following') {
+      this.state = 'following';
+      const a = this.target;
+      if (Notebook.data[a.key].count > 0) { this.state = 'rest'; this.timer = 0; }
+      // nudge again now and then if you're dawdling
+      if (this.timer > 50) { this.timer = 0; Audio_.call(a.key, a.pos.clone().add(new V3(0, 1, 0))); Robin.chirp(); }
+      // wandered off: the mist closes in and the robin comes back for you
+      const ref = Robin.pos || player.pos, d = Math.hypot(player.pos.x - ref.x, player.pos.z - ref.z);
+      this.mist = lerp(this.mist, smoothstep(55, 120, d), dt * 0.5);
+      if (d > 75 && Robin.state === 'perch') { this.buildRoute(); Robin.flyTo(player.pos.clone().add(new V3(Math.sin(player.yaw) * -5, 0, Math.cos(player.yaw) * -5))); this.wp = 0; }
+    } else this.mist = lerp(this.mist, 0, dt * 0.5);
+    scene.fog.density = lerp(0.0042, 0.024, this.mist);
+    Robin.update(dt); Flock.update(dt);
+  },
+};
+
+// ---------------------------------------------------------------- the robin guide
+const Robin = {
+  g: null, pos: null, state: 'hidden', t: 0, from: null, to: null, wings: [], chirpT: 3,
+  init() {
+    const g = new THREE.Group();
+    const m = (c, r = 0.7) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
+    const body = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10).scale(0.042, 0.04, 0.058), m(0x6b5440)); body.position.y = 0.06; g.add(body);
+    const breast = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10).scale(0.036, 0.034, 0.03), new THREE.MeshStandardMaterial({ color: 0xd8602a, roughness: 0.6, emissive: 0xd8602a, emissiveIntensity: 0.35 })); breast.position.set(0, 0.058, 0.03); g.add(breast);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 10), m(0x6b5440)); head.position.set(0, 0.1, 0.045); g.add(head);
+    const face = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), m(0xd8602a)); face.position.set(0, 0.093, 0.063); g.add(face);
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.006, 0.02, 6), m(0x222222, 0.4)); beak.rotation.x = Math.PI / 2; beak.position.set(0, 0.1, 0.08); g.add(beak);
+    for (const s of [1, -1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.006, 8, 6), EYE_MAT); e.position.set(0.02 * s, 0.106, 0.064); g.add(e); }
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.006, 0.05), m(0x5a4636)); tail.position.set(0, 0.07, -0.07); tail.rotation.x = -0.4; g.add(tail); this.tail = tail;
+    for (const s of [1, -1]) { const w = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.004, 0.05), m(0x5e4a38)); w.geometry.translate(0.035 * s, 0, 0); w.position.set(0.03 * s, 0.075, -0.005); g.add(w); w.userData.s = s; this.wings.push(w); }
+    for (const s of [1, -1]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.03, 4), m(0x8a6a50)); l.position.set(0.012 * s, 0.015, 0.0); g.add(l); }
+    g.scale.setScalar(2.1); g.visible = false;
+    g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    scene.add(g); this.g = g;
+  },
+  appear(p) { this.pos = p.clone(); this.pos.y = heightFast(p.x, p.z); this.state = 'perch'; this.g.visible = true; this.chirp(); },
+  flyTo(p) { this.from = this.pos.clone(); this.to = p.clone(); this.to.y = heightFast(p.x, p.z); this.state = 'fly'; this.t = 0; },
+  chirp() { if (this.pos && Audio_.ctx) { const out = Audio_.panner(this.pos), t = Audio_.ctx.currentTime; let tt = t; for (let i = 0; i < 5; i++) { const f = 2600 + Math.random() * 2400, d = 0.07 + Math.random() * 0.1; Audio_.tone(out, tt, f, f * (0.75 + Math.random() * 0.5), d, 0.35); tt += d + 0.03; } } },
+  celebrate() { this.chirp(); this.hop = 1; },
+  leave() { if (!this.pos) return; this.flyTo(this.pos.clone().add(new V3(30, 0, -30))); this.leaving = true; },
+  update(dt) {
+    if (!this.pos || !this.g.visible) return;
+    const A = Adventure;
+    if (this.state === 'fly') {
+      const L = Math.max(1, this.from.distanceTo(this.to));
+      this.t = Math.min(1, this.t + dt * 9 / L);
+      const e = this.t * this.t * (3 - 2 * this.t);
+      this.pos.lerpVectors(this.from, this.to, e); this.pos.y += Math.sin(this.t * Math.PI) * Math.min(5, L * 0.15) + (this.leaving ? this.t * 25 : 0);
+      for (const w of this.wings) w.rotation.z = w.userData.s * Math.sin(performance.now() * 0.06) * 1.1;
+      this.g.rotation.set(0.15, Math.atan2(this.to.x - this.from.x, this.to.z - this.from.z), 0);
+      if (this.t >= 1) { this.state = 'perch'; if (this.leaving) { this.g.visible = false; this.leaving = false; } }
+    } else {
+      for (const w of this.wings) w.rotation.z = 0;
+      // hop about, flick the tail, look at you
+      const now = performance.now() * 0.001;
+      this.g.rotation.set(0, Math.atan2(player.pos.x - this.pos.x, player.pos.z - this.pos.z) + Math.sin(now * 1.3) * 0.5, 0);
+      this.tail.rotation.x = -0.4 + Math.max(0, Math.sin(now * 5)) * 0.4;
+      this.hop = Math.max(0, (this.hop || 0) - dt);
+      // lead on when you come near
+      if (A.state === 'following' && A.route.length) {
+        const d = Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z);
+        if (d < 11 && A.wp < A.route.length) { this.flyTo(A.route[A.wp]); A.wp++; this.chirp(); }
+        this.chirpT -= dt;
+        if (this.chirpT < 0) { this.chirpT = 4 + Math.random() * 4; if (d > 12) this.chirp(); }
+      }
+    }
+    const bounce = this.state === 'perch' ? Math.abs(Math.sin(performance.now() * 0.008)) * 0.03 * (this.hop > 0 ? 6 : Math.sin(performance.now() * 0.0007) > 0.6 ? 1 : 0) : 0;
+    this.g.position.set(this.pos.x, this.pos.y + bounce, this.pos.z);
+  },
+};
+
+// ---------------------------------------------------------------- a flock bursting from the canopy
+const Flock = {
+  birds: [], t: 99,
+  init() {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.06, -0.12, 0, -0.02, 0, 0, -0.05, 0, 0, 0.06, 0.12, 0, -0.02, 0, 0, -0.05], 3));
+    geo.computeVertexNormals();
+    const mat = new THREE.MeshStandardMaterial({ color: 0x1a1612, side: THREE.DoubleSide, roughness: 0.8 });
+    for (let i = 0; i < 18; i++) { const m = new THREE.Mesh(geo, mat); m.visible = false; scene.add(m); this.birds.push({ m, p: new V3(), v: new V3(), ph: Math.random() * 10 }); }
+  },
+  burst(at, dir) {
+    this.t = 0;
+    for (const b of this.birds) {
+      b.p.copy(at).add(new V3((Math.random() - 0.5) * 8, heightFast(at.x, at.z) - at.y + 9 + Math.random() * 6, (Math.random() - 0.5) * 8));
+      b.v.copy(dir).multiplyScalar(7 + Math.random() * 4).add(new V3((Math.random() - 0.5) * 3, 4 + Math.random() * 3, (Math.random() - 0.5) * 3));
+      b.m.visible = true;
+    }
+    if (Audio_.ctx) Audio_.flutter(at.clone().add(new V3(0, 10, 0)));
+  },
+  update(dt) {
+    this.t += dt;
+    for (const b of this.birds) {
+      if (!b.m.visible) continue;
+      b.v.y += dt * 0.6; b.p.addScaledVector(b.v, dt);
+      b.m.position.copy(b.p); b.m.lookAt(b.p.clone().add(b.v));
+      b.m.scale.set(1.3, 1.3 + Math.sin(performance.now() * 0.03 + b.ph) * 0.9, 1.3);
+      if (this.t > 9) b.m.visible = false;
+    }
   },
 };
 
@@ -3124,6 +3320,12 @@ function updatePlayer(dt) {
   p.eye = p.crouch ? Math.max(1.0, eye) : eye;
   const bobY = Math.sin(p.stepPhase * 2) * 0.035 * p.bob * (1 - p.binoc), bobX = Math.cos(p.stepPhase) * 0.025 * p.bob * (1 - p.binoc);
   camera.position.set(p.pos.x + r.x * bobX, p.pos.y + p.eye + bobY, p.pos.z + r.z * bobX);
+  if (p.forceLook) { // something caught your attention: your head turns toward it
+    const f2 = p.forceLook; f2.t += dt;
+    const d = Math.atan2(Math.sin(f2.yaw - p.yaw), Math.cos(f2.yaw - p.yaw));
+    p.yaw += d * Math.min(1, dt * 3.2); p.pitch = lerp(p.pitch, 0.08, Math.min(1, dt * 2));
+    if (f2.t > 1.6 || Math.abs(d) < 0.01) p.forceLook = null;
+  }
   camera.rotation.order = 'YXZ';
   camera.rotation.set(p.pitch, p.yaw, Math.cos(p.stepPhase) * 0.004 * p.bob);
   U.playerPos.value.copy(p.pos);
@@ -3389,7 +3591,6 @@ const Notebook = {
       this.spread = Object.keys(SPECIES).indexOf(a.key) + 1;
       Cutscene.start(a); // the cinematic grabs the sketch at its best moment
     } else toast(`${SPECIES[a.key].name} · sighting #${d.count} logged`, 2200);
-    $('tally').textContent = `${Object.values(this.data).filter((x) => x.count > 0).length} / ${Object.keys(SPECIES).length} species`;
     if (this.isOpen) this.refresh();
   },
   drawPage(slot, spread, side) {
@@ -3411,17 +3612,17 @@ const Notebook = {
     ink(ctx, 46, '#5a3a20'); ctx.fillText('Whisperwood — mixed old forest', 115, 255);
     ctx.strokeStyle = 'rgba(90,60,30,0.5)'; ctx.lineWidth = 3; scribbleLine(ctx, 110, 280, 760);
     ink(ctx, 40, '#2d2418');
-    const lines = ['One of each creature lives somewhere', 'in these woods — ten in all. Follow', 'tracks off the trail, listen for calls,', 'read the clue on each page.', '', 'Crouch (C) to sneak. Raise the', 'binoculars (right mouse / F) and hold', 'an animal in the circle to record it.', '', 'Turn pages: A / D.'];
+    const lines = ['I came to Whisperwood with a pencil', 'and a pair of binoculars.', '', 'Something in these woods keeps', 'calling me deeper in. A little robin', 'seems to know the way.', '', 'Hold still, look through the glasses,', 'and draw whatever I find.', '', '(right mouse: binoculars · C: sneak)'];
     lines.forEach((l, i) => ctx.fillText(l, 115, 370 + i * 56));
     const mins = Math.floor((performance.now() - player.startTime) / 60000);
     ink(ctx, 40, '#5a3a20');
     ctx.fillText(`Walked ${(player.walked / 1000).toFixed(2)} km  ·  ${mins} min in the woods`, 115, 1010);
     const n = Object.values(this.data).filter((x) => x.count > 0).length;
-    ctx.fillText(`Species recorded: ${n} of ${Object.keys(SPECIES).length}`, 115, 1070);
+    ctx.fillText(n ? `Creatures drawn: ${n}` : 'Nothing drawn yet.', 115, 1070);
     drawFern(ctx, 650, 1150, 0.8);
   },
   drawChecklist(ctx) {
-    ink(ctx, 64, '#2d2418'); ctx.fillText('Species list', 110, 180);
+    ink(ctx, 64, '#2d2418'); ctx.fillText('Seen so far', 110, 180);
     scribbleLine(ctx, 110, 205, 520);
     Object.keys(SPECIES).forEach((k, i) => {
       const y = 300 + i * 84, d = this.data[k], sp = SPECIES[k];
@@ -3430,7 +3631,7 @@ const Notebook = {
         ctx.strokeStyle = '#1d4a2a'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(116, y - 18); ctx.lineTo(130, y - 2); ctx.lineTo(160, y - 50); ctx.stroke();
         ink(ctx, 46, '#2d2418'); ctx.fillText(sp.name, 180, y);
         ink(ctx, 34, '#6a5a44'); ctx.fillText(`×${d.count}`, 690, y);
-      } else { ink(ctx, 46, 'rgba(60,50,40,0.4)'); ctx.fillText('? ? ?', 180, y); ink(ctx, 28, 'rgba(80,60,40,0.6)'); ctx.fillText(CLUES[k].split(/[.—]/)[0].slice(0, 46) + '…', 290, y - 4); }
+      } else { ink(ctx, 46, 'rgba(60,50,40,0.28)'); ctx.fillText('·  ·  ·', 180, y); }
     });
     if (this.cookie.found) { ink(ctx, 46, '#8a2a2a'); ctx.fillText('♥  Cookie  (secret)', 180, 1150); }
   },
@@ -3482,7 +3683,6 @@ const Notebook = {
     scribbleLine(ctx, 100, 320, 700);
     let y = 400;
     const para = (title, text) => { ink(ctx, 44, '#3a2a1a'); ctx.fillText(title, 100, y); y += 56; ink(ctx, 38, '#2d2418'); y = wrap(ctx, known ? text : '…', 120, y, 680, 50) + 26; };
-    if (!known) { ink(ctx, 44, '#3a2a1a'); ctx.fillText('Field clue', 100, y); y += 56; ink(ctx, 40, '#2d2418'); y = wrap(ctx, CLUES[key], 120, y, 680, 52) + 30; }
     para('Habitat', sp.habitat);
     para('Diet', sp.diet);
     ink(ctx, 44, '#3a2a1a'); ctx.fillText('Notes', 100, y); y += 56; ink(ctx, 38, '#2d2418');
@@ -3890,6 +4090,7 @@ async function boot() {
   await progress('Waking the animals…');
   spawnAnimals();
   SecretStone.init();
+  Adventure.init();
   makeBinoculars();
   await (document.fonts ? document.fonts.ready : Promise.resolve());
   Notebook.init();
@@ -3901,7 +4102,7 @@ async function boot() {
   $('start').classList.add('ready');
   const go = () => {
     renderer.domElement.requestPointerLock();
-    if (!started) { started = true; player.startTime = performance.now(); $('start').style.display = 'none'; $('hud').style.display = 'block'; Audio_.start(); toast('Follow the trail, or wander off it. Hold <span class="k">RMB</span> for binoculars · <span class="k">N</span> notebook', 6000); }
+    if (!started) { started = true; player.startTime = performance.now(); $('start').style.display = 'none'; $('hud').style.display = 'block'; Audio_.start();  }
   };
   $('start').addEventListener('click', go);
   $('pause').addEventListener('click', go);
@@ -3933,6 +4134,7 @@ function loop(now) {
   updateCalls(dt);
   SecretStone.update(dt);
   Cookie.update(dt);
+  Adventure.update(dt);
   motes.material.uniforms.shadowMap.value = sun.shadow.map ? sun.shadow.map.texture : null;
   motes.material.uniforms.shadowMatrix.value.copy(sun.shadow.matrix);
   water.material.normalMap.offset.set(U.time.value * 0.004, U.time.value * 0.0025);
@@ -3940,7 +4142,7 @@ function loop(now) {
   Post.render();
   if (pendingCapture) { (pendingCapture === 'cookie' ? Notebook.cookie : Notebook.data[pendingCapture]).sketch = captureSketch(); pendingCapture = null; Notebook.refresh(); }
 }
-window.__wd = { Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
+window.__wd = { Adventure, Robin, Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
 boot().catch((e) => { $('loadmsg').textContent = 'Error: ' + e.message; console.error(e); });
 
 </script>

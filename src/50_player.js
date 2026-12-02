@@ -96,6 +96,12 @@ function updatePlayer(dt) {
   p.eye = p.crouch ? Math.max(1.0, eye) : eye;
   const bobY = Math.sin(p.stepPhase * 2) * 0.035 * p.bob * (1 - p.binoc), bobX = Math.cos(p.stepPhase) * 0.025 * p.bob * (1 - p.binoc);
   camera.position.set(p.pos.x + r.x * bobX, p.pos.y + p.eye + bobY, p.pos.z + r.z * bobX);
+  if (p.forceLook) { // something caught your attention: your head turns toward it
+    const f2 = p.forceLook; f2.t += dt;
+    const d = Math.atan2(Math.sin(f2.yaw - p.yaw), Math.cos(f2.yaw - p.yaw));
+    p.yaw += d * Math.min(1, dt * 3.2); p.pitch = lerp(p.pitch, 0.08, Math.min(1, dt * 2));
+    if (f2.t > 1.6 || Math.abs(d) < 0.01) p.forceLook = null;
+  }
   camera.rotation.order = 'YXZ';
   camera.rotation.set(p.pitch, p.yaw, Math.cos(p.stepPhase) * 0.004 * p.bob);
   U.playerPos.value.copy(p.pos);

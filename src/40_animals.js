@@ -459,7 +459,7 @@ function updateAnimals(dt, player) {
     const sp = a.sp, r = a.rng;
     // how noticeable is the player?
     const noise = player.running ? 1.7 : player.crouch ? 0.45 : player.moving ? 1.0 : 0.7;
-    const detect = sp.wary * noise * 1.3;
+    const detect = sp.wary * noise * (a.calm ? 0.3 : 1.3);
     a.timer -= dt;
     if (a.frozen) { a.speed = 0; animateQuadrupedOrOwl(a, dt); continue; }
     if (a.key === 'owl') { updateOwl(a, dt, dist, detect, pp); continue; }

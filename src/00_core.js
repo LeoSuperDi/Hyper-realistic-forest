@@ -64,8 +64,14 @@ function rawHeight(x, z) {
   return (fbm(x * 0.0035 + 10, z * 0.0035 - 3, 5) - 0.5) * 46 + (fbm(x * 0.018, z * 0.018, 3) - 0.5) * 5 + (vnoise(x * 0.09, z * 0.09) - 0.5) * 0.5;
 }
 POND.level = rawHeight(POND.x, POND.z) - 0.8;
+// distinct regions: rocky heather highlands, and an ancient mossy old-growth grove
+const START = { x: -150, z: 0 }; START.z = pathZ(START.x);
+const rocky = (x, z) => smoothstep(0.56, 0.68, fbm(x * 0.0042 + 77, z * 0.0042 - 31, 3)) * smoothstep(70, 140, Math.hypot(x - START.x, z - START.z)) * smoothstep(4, 14, pathDist(x, z));
+const oldgrowth = (x, z) => smoothstep(0.56, 0.68, fbm(x * 0.0048 - 40, z * 0.0048 + 90, 3)) * (1 - rocky(x, z)) * smoothstep(50, 100, Math.hypot(x - START.x, z - START.z));
 function height(x, z) {
   let h = rawHeight(x, z);
+  const rk = rocky(x, z);
+  if (rk > 0) h += rk * (5 + 7 * (1 - Math.abs(2 * fbm(x * 0.028 + 5, z * 0.028 - 9, 4) - 1)));
   const pd = pathDist(x, z);
   h -= smoothstep(4, 1.0, pd) * 0.22;
   const dp = Math.hypot(x - POND.x, z - POND.z);

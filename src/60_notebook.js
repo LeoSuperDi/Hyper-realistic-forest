@@ -183,7 +183,6 @@ const Notebook = {
       this.spread = Object.keys(SPECIES).indexOf(a.key) + 1;
       Cutscene.start(a); // the cinematic grabs the sketch at its best moment
     } else toast(`${SPECIES[a.key].name} · sighting #${d.count} logged`, 2200);
-    $('tally').textContent = `${Object.values(this.data).filter((x) => x.count > 0).length} / ${Object.keys(SPECIES).length} species`;
     if (this.isOpen) this.refresh();
   },
   drawPage(slot, spread, side) {
@@ -205,17 +204,17 @@ const Notebook = {
     ink(ctx, 46, '#5a3a20'); ctx.fillText('Whisperwood — mixed old forest', 115, 255);
     ctx.strokeStyle = 'rgba(90,60,30,0.5)'; ctx.lineWidth = 3; scribbleLine(ctx, 110, 280, 760);
     ink(ctx, 40, '#2d2418');
-    const lines = ['One of each creature lives somewhere', 'in these woods — ten in all. Follow', 'tracks off the trail, listen for calls,', 'read the clue on each page.', '', 'Crouch (C) to sneak. Raise the', 'binoculars (right mouse / F) and hold', 'an animal in the circle to record it.', '', 'Turn pages: A / D.'];
+    const lines = ['I came to Whisperwood with a pencil', 'and a pair of binoculars.', '', 'Something in these woods keeps', 'calling me deeper in. A little robin', 'seems to know the way.', '', 'Hold still, look through the glasses,', 'and draw whatever I find.', '', '(right mouse: binoculars · C: sneak)'];
     lines.forEach((l, i) => ctx.fillText(l, 115, 370 + i * 56));
     const mins = Math.floor((performance.now() - player.startTime) / 60000);
     ink(ctx, 40, '#5a3a20');
     ctx.fillText(`Walked ${(player.walked / 1000).toFixed(2)} km  ·  ${mins} min in the woods`, 115, 1010);
     const n = Object.values(this.data).filter((x) => x.count > 0).length;
-    ctx.fillText(`Species recorded: ${n} of ${Object.keys(SPECIES).length}`, 115, 1070);
+    ctx.fillText(n ? `Creatures drawn: ${n}` : 'Nothing drawn yet.', 115, 1070);
     drawFern(ctx, 650, 1150, 0.8);
   },
   drawChecklist(ctx) {
-    ink(ctx, 64, '#2d2418'); ctx.fillText('Species list', 110, 180);
+    ink(ctx, 64, '#2d2418'); ctx.fillText('Seen so far', 110, 180);
     scribbleLine(ctx, 110, 205, 520);
     Object.keys(SPECIES).forEach((k, i) => {
       const y = 300 + i * 84, d = this.data[k], sp = SPECIES[k];
@@ -224,7 +223,7 @@ const Notebook = {
         ctx.strokeStyle = '#1d4a2a'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(116, y - 18); ctx.lineTo(130, y - 2); ctx.lineTo(160, y - 50); ctx.stroke();
         ink(ctx, 46, '#2d2418'); ctx.fillText(sp.name, 180, y);
         ink(ctx, 34, '#6a5a44'); ctx.fillText(`×${d.count}`, 690, y);
-      } else { ink(ctx, 46, 'rgba(60,50,40,0.4)'); ctx.fillText('? ? ?', 180, y); ink(ctx, 28, 'rgba(80,60,40,0.6)'); ctx.fillText(CLUES[k].split(/[.—]/)[0].slice(0, 46) + '…', 290, y - 4); }
+      } else { ink(ctx, 46, 'rgba(60,50,40,0.28)'); ctx.fillText('·  ·  ·', 180, y); }
     });
     if (this.cookie.found) { ink(ctx, 46, '#8a2a2a'); ctx.fillText('♥  Cookie  (secret)', 180, 1150); }
   },
@@ -276,7 +275,6 @@ const Notebook = {
     scribbleLine(ctx, 100, 320, 700);
     let y = 400;
     const para = (title, text) => { ink(ctx, 44, '#3a2a1a'); ctx.fillText(title, 100, y); y += 56; ink(ctx, 38, '#2d2418'); y = wrap(ctx, known ? text : '…', 120, y, 680, 50) + 26; };
-    if (!known) { ink(ctx, 44, '#3a2a1a'); ctx.fillText('Field clue', 100, y); y += 56; ink(ctx, 40, '#2d2418'); y = wrap(ctx, CLUES[key], 120, y, 680, 52) + 30; }
     para('Habitat', sp.habitat);
     para('Diet', sp.diet);
     ink(ctx, 44, '#3a2a1a'); ctx.fillText('Notes', 100, y); y += 56; ink(ctx, 38, '#2d2418');

@@ -162,7 +162,7 @@ function makeMaterials(tex) {
   MATS.birch = windPatch(new THREE.MeshStandardMaterial({ map: tex.birch.map, normalMap: tex.birch.normalMap, roughness: 0.8, vertexColors: true }));
   MATS.pine = windPatch(new THREE.MeshStandardMaterial({ map: tex.pine.map, normalMap: tex.pine.normalMap, normalScale: new THREE.Vector2(1.5, 1.5), roughness: 0.95, vertexColors: true }));
   MATS.deadwood = new THREE.MeshStandardMaterial({ map: tex.oak.map, normalMap: tex.oak.normalMap, normalScale: new THREE.Vector2(1.5, 1.5), roughness: 0.95, vertexColors: true, color: new THREE.Color(0.85, 0.82, 0.78) });
-  MATS.rock = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, normalMap: tex.pine.normalMap, normalScale: new THREE.Vector2(0.6, 0.6) });
+  MATS.rock = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, normalMap: tex.pine.normalMap, normalScale: new THREE.Vector2(1.2, 1.2) });
   MATS.plain = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
   MATS.shroom = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45 });
 }
@@ -182,9 +182,9 @@ function makeTerrain(tex) {
   geo.computeVertexNormals();
   const mat = new THREE.MeshStandardMaterial({ map: tex.ground.map, normalMap: tex.ground.normalMap, normalScale: new THREE.Vector2(1.6, 1.6), roughness: 0.96 });
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.pondC = { value: new THREE.Vector3(POND.x, POND.level, POND.z) }; sh.uniforms.worldMap = { value: worldMap };
+    sh.uniforms.pondC = { value: new THREE.Vector3(POND.x, POND.level, POND.z) }; sh.uniforms.worldMap = { value: worldMap }; sh.uniforms.worldMap2 = { value: worldMap2 };
     sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = 'varying vec3 vWP; uniform vec3 pondC; uniform sampler2D worldMap;\n' + GLSL_WORLD + sh.fragmentShader.replace('#include <map_fragment>', `
+    sh.fragmentShader = 'varying vec3 vWP; uniform vec3 pondC; uniform sampler2D worldMap, worldMap2;\n' + GLSL_WORLD + sh.fragmentShader.replace('#include <map_fragment>', `
       vec2 wp = vWP.xz;
       vec4 wm = texture2D(worldMap, (wp + ${HALF.toFixed(1)}) / ${WORLD.toFixed(1)});
       vec3 t1 = texture2D(map, vMapUv).rgb;
@@ -204,7 +204,14 @@ function makeTerrain(tex) {
       // moss carpets
       float moss = wm.a * (0.55 + 0.45 * vnoise2(wp * 0.9)) * smoothstep(0.2, 0.6, vnoise2(wp * 0.3));
       vec3 mossC = mix(vec3(0.07, 0.11, 0.025), vec3(0.16, 0.22, 0.05), vnoise2(wp * 1.7));
+      vec4 wm2 = texture2D(worldMap2, (wp + ${HALF.toFixed(1)}) / ${WORLD.toFixed(1)});
+      moss = max(moss, wm2.g * (0.6 + 0.4 * vnoise2(wp * 0.7)));
       vec3 col = mix(litter, mossC * (0.8 + 0.4 * t1.g * 2.0), moss);
+      // highlands: grey gravel, bare rock, heather
+      float rk = wm2.r;
+      vec3 gravel = vec3(0.2, 0.19, 0.17) * (0.55 + 0.6 * vnoise2(wp * 4.0) + 0.3 * vnoise2(wp * 23.0));
+      vec3 heather = mix(vec3(0.13, 0.07, 0.1), vec3(0.2, 0.12, 0.15), vnoise2(wp * 2.0));
+      col = mix(col, mix(gravel, heather, smoothstep(0.4, 0.7, vnoise2(wp * 0.25))), rk * 0.85);
       // grassy meadows (matches grass density)
       float meadow = wm.b;
       col = mix(col, vec3(0.12, 0.15, 0.05) * (0.8 + 0.4 * t1.r * 2.0), meadow * 0.65);
@@ -329,8 +336,8 @@ function populate(tex) {
   const cell = 6.2;
   for (let gx = -HALF; gx < HALF; gx += cell) for (let gz = -HALF; gz < HALF; gz += cell) {
     const x = gx + rng() * cell, z = gz + rng() * cell;
-    const dens = density(x, z);
-    if (rng() > smoothstep(0.3, 0.55, dens) * 0.95) continue;
+    const dens = density(x, z), rk = rocky(x, z), og = oldgrowth(x, z);
+    if (rng() > smoothstep(0.3, 0.55, dens + og * 0.2) * 0.95 * (1 - rk * 0.88)) continue;
     const pdist = pathDist(x, z);
     if (pdist < 3.6) continue;
     if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 3) continue;
@@ -342,7 +349,7 @@ function populate(tex) {
     else if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 30 || rng() < 0.28) kind = 'birch';
     else kind = 'oak';
     const v = Math.floor(rng() * tf[kind].length);
-    const s = 0.8 + rng() * 0.45;
+    const s = (0.8 + rng() * 0.45) * (kind === 'oak' ? 1 + og * 0.6 : 1) * (1 - rk * 0.35);
     const y = height(x, z);
     const rot = rng() * TAU;
     tf[kind][v].add(x, y, z, rot, s);
@@ -363,7 +370,8 @@ function populate(tex) {
     if (pathDist(x, z) < 1.8 || Math.hypot(x - POND.x, z - POND.z) < POND.r + 1) continue;
     const dens = density(x, z), fernZone = fbm(x * 0.03 + 5, z * 0.03, 3);
     const y = height(x, z);
-    if (rng() < smoothstep(0.45, 0.65, fernZone) * 0.75 * smoothstep(0.3, 0.5, dens)) ff[Math.floor(rng() * ff.length)].add(x, y - 0.05, z, rng() * TAU, 0.7 + rng() * 0.7);
+    const og2 = oldgrowth(x, z), rk2 = rocky(x, z);
+    if (rng() < Math.max(smoothstep(0.45, 0.65, fernZone) * 0.75 * smoothstep(0.3, 0.5, dens), og2 * 0.8) * (1 - rk2 * 0.9)) ff[Math.floor(rng() * ff.length)].add(x, y - 0.05, z, rng() * TAU, 0.7 + rng() * 0.7);
     else if (rng() < 0.035 * smoothstep(0.3, 0.5, dens)) bf[Math.floor(rng() * bf.length)].add(x, y, z, rng() * TAU, 0.7 + rng() * 0.8, 0.6 + rng() * 0.6);
   }
   bf.concat(ff).forEach((f) => FIELDS.push(f));
@@ -371,6 +379,15 @@ function populate(tex) {
   // rocks
   const rocks = [[1, 1.3, 0.7], [2, 0.7, 0.8], [3, 2.6, 0.55], [4, 0.4, 0.9], [5, 1.6, 0.6]].map(([s, sx, sy]) => ({ g: makeRock(s, sx, sy), r: sx * 1.1 }));
   const rf = rocks.map((r) => new Field([{ parts: [[r.g, MATS.rock, true]], dist: 230 }], r.r * 2));
+  // boulder fields in the highlands
+  for (let i = 0; i < 9000; i++) {
+    const x = (rng() - 0.5) * WORLD * 0.92, z = (rng() - 0.5) * WORLD * 0.92;
+    const rk = rocky(x, z);
+    if (rk < 0.2 || rng() > rk * 0.35) continue;
+    const k = rng() < 0.35 ? 2 : rng() < 0.5 ? 0 : 4, s = 0.7 + rng() * 1.3, n = groundNormal(x, z);
+    rf[k].add(x, height(x, z) - 0.25 * s, z, rng() * TAU, s, s * (0.7 + rng() * 0.5), [n.z * 0.6, -n.x * 0.6]);
+    if (rocks[k].r * s > 0.7) addObstacle(x, z, rocks[k].r * s * 0.9, rocks[k].r * s * 0.9, 'rock');
+  }
   for (let i = 0; i < 520; i++) {
     const x = (rng() - 0.5) * WORLD * 0.92, z = (rng() - 0.5) * WORLD * 0.92;
     if (pathDist(x, z) < 2.5 || Math.hypot(x - POND.x, z - POND.z) < POND.r - 3) continue;
@@ -474,26 +491,28 @@ function makeGrass() {
   const N = Math.ceil((2 * R / SP) ** 2);
   const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.55, vertexColors: false });
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = U.time; sh.uniforms.uPlayer = U.playerPos; sh.uniforms.uClear = U.clear;
-    sh.vertexShader = 'uniform float uTime; uniform vec3 uPlayer; uniform vec4 uClear; attribute vec3 color; varying float vT; varying float vVar; varying float vFade; varying float vRib;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.uniforms.uTime = U.time; sh.uniforms.uPlayer = U.playerPos; sh.uniforms.uClear = U.clear; sh.uniforms.worldMap2 = { value: worldMap2 };
+    sh.vertexShader = 'uniform float uTime; uniform vec3 uPlayer; uniform vec4 uClear; uniform sampler2D worldMap2; varying float vRk; attribute vec3 color; varying float vT; varying float vVar; varying float vFade; varying float vRib;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vec3 ip = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
       float t = color.x; vT = t; vRib = 1.0 - color.z; vVar = fract(sin(dot(ip.xz, vec2(12.9898, 78.233))) * 43758.5453 + color.y);
       float dist = length(ip.xz - cameraPosition.xz);
       vFade = smoothstep(${R.toFixed(1)}, ${(R * 0.6).toFixed(1)}, dist);
-      transformed.y *= vFade;
+      vRk = texture2D(worldMap2, (ip.xz + ${HALF.toFixed(1)}) / ${WORLD.toFixed(1)}).r;
+      transformed.y *= vFade * (1.0 - 0.45 * vRk);
       if (uClear.w > 0.0) transformed *= smoothstep(uClear.w * 0.85, uClear.w * 1.1, length(ip.xz - uClear.xz));
       float ph = uTime * 1.6 + ip.x * 0.15 + ip.z * 0.11;
       float w = (sin(ph) * 0.6 + sin(ph * 2.3 + color.y * 6.0) * 0.25 + 0.3) * t * t * 0.16;
       transformed.x += w; transformed.z += w * 0.5;
       vec3 away = ip - uPlayer; float pd = length(away.xz);
       transformed.xz += normalize(away.xz + 1e-4) * smoothstep(1.4, 0.0, pd) * t * t * 0.45;`);
-    sh.fragmentShader = 'varying float vT; varying float vVar; varying float vFade; varying float vRib;\n' + sh.fragmentShader.replace('#include <color_fragment>', `
+    sh.fragmentShader = 'varying float vT; varying float vVar; varying float vFade; varying float vRib; varying float vRk;\n' + sh.fragmentShader.replace('#include <color_fragment>', `
       vec3 base = mix(vec3(0.02, 0.032, 0.008), vec3(0.05, 0.07, 0.015), vVar);
       vec3 tip = mix(vec3(0.1, 0.16, 0.035), vec3(0.2, 0.2, 0.07), vVar * vVar);
       diffuseColor.rgb = mix(base, tip, vT * vT);
       // a few dried, straw-tipped blades and a darker midrib
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.27, 0.14), smoothstep(0.86, 0.95, vVar) * smoothstep(0.5, 1.0, vT));
-      diffuseColor.rgb *= 0.85 + 0.15 * vRib;`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      diffuseColor.rgb *= 0.85 + 0.15 * vRib;
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.06, 0.05, 0.03), vec3(0.3, 0.12, 0.25), vT * (0.5 + 0.5 * vVar)), vRk * 0.9);`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       { float bl = pow(saturate(dot(-geometryViewDir, directionalLights[0].direction)), 3.0);
         reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * bl * vT * 0.35; }`);
   };
@@ -515,7 +534,7 @@ function updateGrass(p) {
     const h1 = hash2(i, j), h2 = hash2(j + 99, i), h3 = hash2(i - 7, j + 31);
     const x = (i + h1) * SP, z = (j + h2) * SP;
     if ((x - p.x) ** 2 + (z - p.z) ** 2 > R * R) continue;
-    const dens = meadow(x, z) * 0.95 + 0.12 + smoothstep(3.5, 2.0, pathDist(x, z)) * 0.5 - smoothstep(1.4, 0.6, pathDist(x, z));
+    const dens = meadow(x, z) * 0.95 + 0.12 + rocky(x, z) * 0.45 + smoothstep(3.5, 2.0, pathDist(x, z)) * 0.5 - smoothstep(1.4, 0.6, pathDist(x, z));
     const dp = Math.hypot(x - POND.x, z - POND.z);
     if (h3 > dens || dp < POND.r - 1) continue;
     const sc = 0.6 + h1 * 0.8;

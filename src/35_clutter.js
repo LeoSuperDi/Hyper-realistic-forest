@@ -33,7 +33,15 @@ function bakeWorldMap() {
   }
   worldMap = new THREE.DataTexture(d, N, N, THREE.RGBAFormat);
   worldMap.magFilter = worldMap.minFilter = THREE.LinearFilter; worldMap.needsUpdate = true;
+  const d2 = new Uint8Array(N * N * 4);
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const x = -HALF + (j + 0.5) / N * WORLD, z = -HALF + (i + 0.5) / N * WORLD, o = (i * N + j) * 4;
+    d2[o] = rocky(x, z) * 255; d2[o + 1] = oldgrowth(x, z) * 255; d2[o + 3] = 255;
+  }
+  worldMap2 = new THREE.DataTexture(d2, N, N, THREE.RGBAFormat);
+  worldMap2.magFilter = worldMap2.minFilter = THREE.LinearFilter; worldMap2.needsUpdate = true;
 }
+let worldMap2;
 const mossAt = (x, z) => smoothstep(0.5, 0.68, fbm(x * 0.05 + 13, z * 0.05 - 4, 3));
 
 // ---- distance fade so the streamed ring never shows an edge
@@ -207,19 +215,19 @@ function makeClutter() {
   };
   // prob(x, z, ctx) -> 0..1 ; ctx has path, pond, dens, conifer, meadow, moss
   T('leaves', leafClusterGeo(3), std(0.8, THREE.DoubleSide), { R: 24, cell: 0.85, cap: 3200, s: [0.8, 1.3], flat: true,
-    prob: (c) => 0.95 * (1 - c.meadow * 0.55) * (1 - c.conifer * 0.75) * (c.path < 1.4 ? 0.25 : 1) * (c.pond < 3 ? 0.2 : 1) });
+    prob: (c) => 0.95 * (1 - c.meadow * 0.55) * (1 - c.conifer * 0.75) * (1 - c.rocky * 0.9) * (c.path < 1.4 ? 0.25 : 1) * (c.pond < 3 ? 0.2 : 1) });
   T('leaves2', leafClusterGeo(11, 7), std(0.8, THREE.DoubleSide), { R: 24, cell: 1.1, cap: 2000, s: [0.8, 1.2], flat: true,
-    prob: (c) => 0.8 * (1 - c.meadow * 0.5) * (c.path < 1.0 ? 0.4 : 1) * (c.pond < 3 ? 0.2 : 1) });
+    prob: (c) => 0.8 * (1 - c.meadow * 0.5) * (1 - c.rocky * 0.9) * (c.path < 1.0 ? 0.4 : 1) * (c.pond < 3 ? 0.2 : 1) });
   T('pebbles', pebbleGeo(1), std(0.75), { R: 20, cell: 0.6, cap: 3000, s: [0.018, 0.06], color: [0.55, 1.0],
-    prob: (c) => 0.12 + (c.path < 1.6 ? 0.55 : 0) + (c.pond < 4 && c.pond > -1 ? 0.6 : 0) });
+    prob: (c) => 0.12 + c.rocky * 0.7 + (c.path < 1.6 ? 0.55 : 0) + (c.pond < 4 && c.pond > -1 ? 0.6 : 0) });
   T('stones', makeRock(77, 1, 0.6), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, color: 0x9a968c }), { R: 40, cell: 3.2, cap: 700, s: [0.08, 0.32], shadow: true, sink: 0.35, tilt: 0.3,
-    prob: (c) => 0.22 + (c.path < 2.5 ? 0.15 : 0) + (c.pond < 5 ? 0.3 : 0) });
+    prob: (c) => 0.22 + c.rocky * 0.75 + (c.path < 2.5 ? 0.15 : 0) + (c.pond < 5 ? 0.3 : 0) });
   T('sticks', stickGeo(5, false), std(0.9), { R: 28, cell: 1.5, cap: 1500, s: [0.35, 0.95], aniso: true, shadow: true, color: [0.8, 1.2],
-    prob: (c) => 0.25 + c.dens * 0.4 - (c.path < 1 ? 0.2 : 0) });
+    prob: (c) => (0.25 + c.dens * 0.4 + c.og * 0.2 - (c.path < 1 ? 0.2 : 0)) * (1 - c.rocky * 0.8) });
   T('forks', stickGeo(9, true), std(0.9), { R: 28, cell: 2.4, cap: 700, s: [0.5, 1.1], aniso: true, shadow: true, color: [0.8, 1.2],
     prob: (c) => 0.15 + c.dens * 0.35 });
   T('branches', branchGeo(4), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), { R: 50, cell: 7, cap: 300, s: [0.8, 1.5], shadow: true,
-    prob: (c) => (c.path < 2.5 ? 0 : 0.3 * c.dens + 0.05) });
+    prob: (c) => (c.path < 2.5 ? 0 : 0.3 * c.dens + 0.05 + c.og * 0.3) * (1 - c.rocky * 0.7) });
   T('moss', mossGeo(2), std(1.0), { R: 32, cell: 1.6, cap: 1500, s: [0.12, 0.45], shadow: true, pile: 0.06, color: [0.8, 1.2],
     prob: (c) => c.moss * 0.85 + (c.pond < 6 && c.pond > 0 ? 0.3 : 0) });
   T('cones', coneGeo(), std(0.8), { R: 18, cell: 0.9, cap: 1600, s: [0.8, 1.3], color: [0.8, 1.15],
@@ -244,7 +252,7 @@ function updateClutter(p) {
       if ((x - p.x) ** 2 + (z - p.z) ** 2 > R * R) continue;
       ctx.path = pathDist(x, z); ctx.pond = Math.hypot(x - POND.x, z - POND.z) - POND.r;
       if (ctx.pond < -2) continue;
-      ctx.dens = density(x, z); ctx.conifer = biome(x, z); ctx.meadow = meadow(x, z); ctx.moss = mossAt(x, z);
+      ctx.dens = density(x, z); ctx.conifer = biome(x, z); ctx.meadow = meadow(x, z); ctx.rocky = rocky(x, z); ctx.og = oldgrowth(x, z); ctx.moss = Math.max(mossAt(x, z), ctx.og * 0.7);
       if (h3 > T.prob(ctx)) continue;
       const y = heightFast(x, z);
       normalFast(x, z, n);

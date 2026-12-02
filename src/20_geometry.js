@@ -280,12 +280,12 @@ function makeRock(seed, sx = 1, sy = 0.65) {
   const nor = geo.attributes.normal;
   for (let i = 0; i < pos.count; i++) {
     const v = new V3().fromBufferAttribute(pos, i), n = new V3().fromBufferAttribute(nor, i);
-    const g = 0.36 + 0.22 * noise3(v.x * 3 + o, v.y * 3, v.z * 3) + 0.08 * noise3(v.x * 15, v.y * 15, v.z * 15 + o);
+    const g = 0.17 + 0.14 * noise3(v.x * 3 + o, v.y * 3, v.z * 3) + 0.06 * noise3(v.x * 15, v.y * 15, v.z * 15 + o);
     let c = [g, g * 0.98, g * 0.94];
-    const moss = clamp((n.y - 0.35) * 2.2 + (noise3(v.x * 1.5 + o, v.y * 1.5, v.z * 1.5) - 0.5) * 2, 0, 1);
-    const mc = [0.13 + 0.06 * noise3(v.x * 9, v.y * 9, v.z * 9), 0.2 + 0.07 * noise3(v.x * 9 + 3, v.y * 9, v.z * 9), 0.05];
+    const moss = clamp((n.y - 0.6) * 2.0 + (noise3(v.x * 1.5 + o, v.y * 1.5, v.z * 1.5) - 0.55) * 2.2, 0, 0.85) * (0.6 + 0.4 * noise3(v.x * 6, v.y * 6, v.z * 6 + o));
+    const mc = [0.075 + 0.04 * noise3(v.x * 9, v.y * 9, v.z * 9), 0.1 + 0.04 * noise3(v.x * 9 + 3, v.y * 9, v.z * 9), 0.035];
     const lich = smoothstep(0.62, 0.7, noise3(v.x * 4 + 9, v.y * 4, v.z * 4)) * (1 - moss);
-    c = c.map((x, k) => lerp(lerp(x, [0.62, 0.64, 0.52][k], lich * 0.7), mc[k], moss));
+    c = c.map((x, k) => lerp(lerp(x, [0.42, 0.43, 0.36][k], lich * 0.45), mc[k], moss));
     cols.push(...c);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));

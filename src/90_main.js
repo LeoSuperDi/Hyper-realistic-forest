@@ -28,6 +28,7 @@ async function boot() {
   await progress('Waking the animals…');
   spawnAnimals();
   SecretStone.init();
+  Adventure.init();
   makeBinoculars();
   await (document.fonts ? document.fonts.ready : Promise.resolve());
   Notebook.init();
@@ -39,7 +40,7 @@ async function boot() {
   $('start').classList.add('ready');
   const go = () => {
     renderer.domElement.requestPointerLock();
-    if (!started) { started = true; player.startTime = performance.now(); $('start').style.display = 'none'; $('hud').style.display = 'block'; Audio_.start(); toast('Follow the trail, or wander off it. Hold <span class="k">RMB</span> for binoculars · <span class="k">N</span> notebook', 6000); }
+    if (!started) { started = true; player.startTime = performance.now(); $('start').style.display = 'none'; $('hud').style.display = 'block'; Audio_.start();  }
   };
   $('start').addEventListener('click', go);
   $('pause').addEventListener('click', go);
@@ -71,6 +72,7 @@ function loop(now) {
   updateCalls(dt);
   SecretStone.update(dt);
   Cookie.update(dt);
+  Adventure.update(dt);
   motes.material.uniforms.shadowMap.value = sun.shadow.map ? sun.shadow.map.texture : null;
   motes.material.uniforms.shadowMatrix.value.copy(sun.shadow.matrix);
   water.material.normalMap.offset.set(U.time.value * 0.004, U.time.value * 0.0025);
@@ -78,5 +80,5 @@ function loop(now) {
   Post.render();
   if (pendingCapture) { (pendingCapture === 'cookie' ? Notebook.cookie : Notebook.data[pendingCapture]).sketch = captureSketch(); pendingCapture = null; Notebook.refresh(); }
 }
-window.__wd = { Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
+window.__wd = { Adventure, Robin, Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
 boot().catch((e) => { $('loadmsg').textContent = 'Error: ' + e.message; console.error(e); });

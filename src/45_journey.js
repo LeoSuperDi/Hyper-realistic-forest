@@ -25,10 +25,10 @@ function findHaunts() {
     deer: (x, z) => meadow(x, z) > 0.55,
     rabbit: (x, z) => meadow(x, z) > 0.3 && meadow(x, z) < 0.8,
     fox: (x, z) => density(x, z) > 0.4 && density(x, z) < 0.6,
-    wolf: (x, z) => biome(x, z) > 0.7 && Math.hypot(x - start.x, z - start.z) > 230,
-    bear: (x, z) => biome(x, z) > 0.75 && Math.hypot(x - start.x, z - start.z) > 260,
+    wolf: (x, z) => rocky(x, z) > 0.45 && Math.hypot(x - start.x, z - start.z) > 150,
+    bear: (x, z) => biome(x, z) > 0.75 && rocky(x, z) < 0.2 && Math.hypot(x - start.x, z - start.z) > 240,
     boar: (x, z) => { const d = Math.hypot(x - POND.x, z - POND.z); return d > POND.r + 8 && d < POND.r + 40; },
-    badger: (x, z) => density(x, z) > 0.5 && biome(x, z) < 0.4,
+    badger: (x, z) => oldgrowth(x, z) > 0.35 || (density(x, z) > 0.55 && biome(x, z) < 0.3),
     squirrel: (x, z) => density(x, z) > 0.5 && biome(x, z) > 0.45,
     hedgehog: (x, z) => density(x, z) > 0.35 && density(x, z) < 0.55 && biome(x, z) < 0.5,
   };
@@ -47,7 +47,8 @@ function findHaunts() {
   }
   // owl: a dead snag far from the start and from the others
   const snags = PERCHES.filter((p) => p.y - height(p.x, p.z) > 2).sort((a, b) => b.distanceTo(start) - a.distanceTo(start));
-  H.owl = snags.find((p) => farEnough(p.x, p.z, 60) && p.distanceTo(start) > 120) || snags[0] || PERCHES[0];
+  const grove = PERCHES.filter((p) => oldgrowth(p.x, p.z) > 0.3 && farEnough(p.x, p.z, 50) && p.distanceTo(start) > 100);
+  H.owl = grove.sort((a, b) => b.y - heightFast(b.x, b.z) - (a.y - heightFast(a.x, a.z)))[0] || snags.find((p) => farEnough(p.x, p.z, 60) && p.distanceTo(start) > 120) || snags[0] || PERCHES[0];
   return H;
 }
 
@@ -147,7 +148,7 @@ const Cutscene = {
     this.dir = Math.sin(base * 7) > 0 ? 1 : -1;
     U.clear.value.set(c.x, c.y, c.z, R + 0.6);
     document.body.classList.add('cinema');
-    $('ctitle').innerHTML = title || `<div class="cn">${a.sp.name}</div><div class="cl">${a.sp.latin}</div><div class="cc">Species ${Object.values(Notebook.data).filter((x) => x.count > 0).length} of ${Object.keys(SPECIES).length} · ${'★'.repeat(a.sp.rarity)}</div>`;
+    $('ctitle').innerHTML = title || `<div class="cn">${a.sp.name}</div><div class="cl">${a.sp.latin}</div><div class="cc">${['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][Math.max(0, Object.values(Notebook.data).filter((x) => x.count > 0).length - 1)]}</div>`;
     if (a.shells) for (const sh of a.shells) sh.visible = true;
     Audio_.chord();
   },
@@ -186,6 +187,7 @@ const Cutscene = {
     const n = Object.values(Notebook.data).filter((x) => x.count > 0).length;
     toast(n >= Object.keys(SPECIES).length
       ? '<b>Every species recorded.</b><br>Your field journal of Whisperwood is complete.'
-      : `<b>${a.sp.name}</b> added to your field notebook <span class="k">N</span><br>${n} of ${Object.keys(SPECIES).length} — ${Object.keys(SPECIES).length - n} still out there`, 6000);
+      : `<b>${a.sp.name}</b> — sketched into your notebook <span class="k">N</span>`, 4500);
+    Adventure.onFound(a);
   },
 };
