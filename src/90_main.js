@@ -23,7 +23,9 @@ async function boot() {
   makeWater(tex);
   makeCaves(tex);
   await progress('Growing the forest…');
+  computeSites();
   populate(tex);
+  buildLandmarks();
   makeGrass();
   await progress('Littering the forest floor…');
   makeClutter();
@@ -96,6 +98,8 @@ function loop(now) {
   SecretStone.update(dt);
   Cookie.update(dt);
   Adventure.update(dt);
+  Discovery.update(dt);
+  updateCampfires(U.time.value);
   motes.visible = !player.inCave;
   motes.material.uniforms.shadowMap.value = sun.shadow.map ? sun.shadow.map.texture : null;
   motes.material.uniforms.shadowMatrix.value.copy(sun.shadow.matrix);
@@ -104,5 +108,5 @@ function loop(now) {
   Post.render();
   if (pendingCapture) { (pendingCapture === 'cookie' ? Notebook.cookie : Notebook.data[pendingCapture]).sketch = captureSketch(); pendingCapture = null; Notebook.refresh(); }
 }
-window.__wd = { Lantern, DayNight, TEX, RIVER, CAVES, LAKE, MARSH, START, QUALITY, applyQuality, Intro, Adventure, Robin, Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
+window.__wd = { SITES, Discovery, Lantern, DayNight, TEX, RIVER, CAVES, LAKE, MARSH, START, QUALITY, applyQuality, Intro, Adventure, Robin, Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
 boot().catch((e) => { $('loadmsg').textContent = 'Error: ' + e.message; console.error(e); });

@@ -106,7 +106,7 @@ function landHeight(x, z) {
   const rk = rockyRaw(x, z);
   if (rk > 0) h += rk * (6 + 9 * (1 - Math.abs(2 * fbm(x * 0.028 + 5, z * 0.028 - 9, 4) - 1)));
   // wake-up knoll with a view over the valley
-  h += 7 * smoothstep(60, 0, Math.hypot(x - START.x, z - START.z));
+  h += 15 * smoothstep(95, 0, Math.hypot(x - START.x, z - START.z));
   for (const c of CAVES) if (c.hill) h += c.hill * smoothstep(42, 6, Math.hypot(x - (c.x + Math.cos(c.ang) * 26), z - (c.z + Math.sin(c.ang) * 26)));
   const pd = pathDist(x, z);
   h = lerp(h, baseHeight(x, z) - 0.1 + (al + rk) * 8, smoothstep(3, 0.6, pd) * 0.45 * (1 - al));
@@ -186,7 +186,7 @@ function height(x, z) {
   let h = landHeight(x, z);
   // marsh: flat wet ground with pools
   const mw = marshW(x, z);
-  if (mw > 0) h = lerp(h, MARSH.level + 0.35 + (fbm(x * 0.05 + 4, z * 0.05, 3) - 0.5) * 1.8, mw);
+  if (mw > 0) h = lerp(h, MARSH.level + 0.35 + (fbm(x * 0.05 + 4, z * 0.05, 3) - 0.5) * 1.8 + 1.2 * smoothstep(16, 7, Math.hypot(x - MARSH.x, z - MARSH.z)), mw); // + a little island
   // the woodland pond
   const dp = Math.hypot(x - POND.x, z - POND.z), tp = clamp(dp / POND.r, 0, 1);
   h = lerp(h, POND.level - 2.4 * (1 - tp * tp) + Math.max(0, dp - POND.r) * 0.12 + 0.12, smoothstep(POND.r + 16, POND.r - 2, dp));

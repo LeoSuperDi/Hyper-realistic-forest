@@ -84,7 +84,7 @@ function setupRenderer() {
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   document.body.prepend(renderer.domElement);
   scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(FOG_COLOR.clone(), 0.0026);
+  scene.fog = new THREE.FogExp2(FOG_COLOR.clone(), 0.0012);
   camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.05, 1200);
   scene.add(camera);
 
@@ -167,7 +167,7 @@ const DayNight = {
     SUN_COLOR.copy(sunTint);
     SKY_ZENITH.setRGB(lerp(0.012, 0.22, day), lerp(0.018, 0.38, day), lerp(0.05, 0.62, day)).lerp(new THREE.Color(0.3, 0.28, 0.48), twi * 0.35);
     SKY_HORIZON.setRGB(lerp(0.03, 0.86, day), lerp(0.04, 0.78, day), lerp(0.08, 0.66, day)).lerp(new THREE.Color(0.98, 0.56, 0.34), twi * 0.6);
-    FOG_COLOR.setRGB(lerp(0.025, 0.56, day), lerp(0.032, 0.6, day), lerp(0.06, 0.58, day)).lerp(new THREE.Color(0.75, 0.55, 0.45), twi * 0.35);
+    FOG_COLOR.setRGB(lerp(0.025, 0.5, day), lerp(0.032, 0.6, day), lerp(0.06, 0.74, day)).lerp(new THREE.Color(0.75, 0.55, 0.45), twi * 0.3);
     if (scene && scene.fog) scene.fog.color.copy(FOG_COLOR);
     if (sun) {
       const sunI = 3.7 * smoothstep(-0.02, 0.22, sy), moonI = 0.42 * nightF;
@@ -177,7 +177,7 @@ const DayNight = {
       hemi.color.setRGB(lerp(0.12, 0.55, day), lerp(0.16, 0.66, day), lerp(0.3, 0.72, day));
       hemi.groundColor.setRGB(lerp(0.03, 0.22, day), lerp(0.03, 0.19, day), lerp(0.04, 0.13, day));
       scene.environmentIntensity = lerp(0.1, 0.38, day);
-      if (Post.compMat) { Post.compMat.uniforms.exposure.value = lerp(2.4, 1.12, day); Post.compMat.uniforms.volGain.value = 4.0 * Math.min(1, sun.intensity / 3.7) + nightF * 1.5; }
+      if (Post.compMat) { Post.compMat.uniforms.exposure.value = lerp(2.4, 1.12, day); Post.compMat.uniforms.volGain.value = (2.4 + twi * 2.5) * Math.min(1, sun.intensity / 3.7) + nightF * 1.5; }
     }
     // refresh reflections now and then as the sky changes
     if (force || Math.abs(this.hour - this.lastEnv) > 0.4) { this.lastEnv = this.hour; if (envPM) refreshEnv(); }
@@ -511,7 +511,7 @@ function populate(tex) {
     const treeline = smoothstep(92, 62, y);                       // thinning to nothing up the peaks
     if (rng() > smoothstep(0.3, 0.55, dens + og * 0.2) * 0.95 * (1 - rk * 0.88) * (1 - mw * 0.82) * treeline * (1 - startClear(x, z))) continue;
     const pdist = pathDist(x, z);
-    if (pdist < 2.0 + rng() * 1.2) continue;
+    if (pdist < 2.0 + rng() * 1.2 || cleared(x, z)) continue;
     if (wetAt(x, z, 0.35) || groundNormal(x, z).y < 0.72) continue; // not in water, not on cliffs
     const b = Math.max(biome(x, z), al);
     let kind;
@@ -538,7 +538,7 @@ function populate(tex) {
   const ff = ferns.map((g) => new Field([{ parts: [[g, MATS.fern, false]], dist: 70 }], 1));
   for (let gx = -HALF; gx < HALF; gx += 2.4) for (let gz = -HALF; gz < HALF; gz += 2.4) {
     const x = gx + rng() * 2.4, z = gz + rng() * 2.4;
-    if (pathDist(x, z) < 1.8 || alpine(x, z) > 0.6 || startClear(x, z) > 0.5 || wetAt(x, z, 0.15)) continue;
+    if (pathDist(x, z) < 1.8 || alpine(x, z) > 0.6 || cleared(x, z) || wetAt(x, z, 0.15)) continue;
     const dens = density(x, z), fernZone = fbm(x * 0.03 + 5, z * 0.03, 3);
     const y = height(x, z);
     const og2 = oldgrowth(x, z), rk2 = rocky(x, z);
@@ -554,14 +554,14 @@ function populate(tex) {
   for (let i = 0; i < 18000; i++) {
     const x = (rng() - 0.5) * WORLD * 0.92, z = (rng() - 0.5) * WORLD * 0.92;
     const rk = Math.max(rocky(x, z), alpine(x, z) * 0.8, gorge(x, z) * 0.7);
-    if (rk < 0.2 || rng() > rk * 0.35 || wetAt(x, z, 0.1)) continue;
+    if (rk < 0.2 || rng() > rk * 0.35 || wetAt(x, z, 0.1) || cleared(x, z)) continue;
     const k = rng() < 0.35 ? 2 : rng() < 0.5 ? 0 : 4, s = 0.7 + rng() * 1.3, n = groundNormal(x, z);
     rf[k].add(x, height(x, z) - 0.25 * s, z, rng() * TAU, s, s * (0.7 + rng() * 0.5), [n.z * 0.6, -n.x * 0.6]);
     if (rocks[k].r * s > 0.7) addObstacle(x, z, rocks[k].r * s * 0.9, rocks[k].r * s * 0.9, 'rock');
   }
   for (let i = 0; i < 1000; i++) {
     const x = (rng() - 0.5) * WORLD * 0.92, z = (rng() - 0.5) * WORLD * 0.92;
-    if (pathDist(x, z) < 2.5 || wetAt(x, z, -0.3) || startClear(x, z) > 0.3) continue;
+    if (pathDist(x, z) < 2.5 || wetAt(x, z, -0.3) || cleared(x, z)) continue;
     const k = rng() < 0.12 ? 2 : Math.floor(rng() * rocks.length);
     const s = 0.6 + rng() * 0.9;
     const n = groundNormal(x, z);
@@ -575,7 +575,7 @@ function populate(tex) {
   const lf = logs.map((l) => new Field([{ parts: [[l.bark, MATS.deadwood, true], [l.ends, MATS.plain, false]], dist: 200 }], l.len / 2));
   for (let i = 0; i < 180; i++) {
     const x = (rng() - 0.5) * WORLD * 0.9, z = (rng() - 0.5) * WORLD * 0.9;
-    if (pathDist(x, z) < 5 || wetAt(x, z, 0.3) || density(x, z) < 0.35 || alpine(x, z) > 0.5 || startClear(x, z) > 0.2) continue;
+    if (pathDist(x, z) < 5 || wetAt(x, z, 0.3) || density(x, z) < 0.35 || alpine(x, z) > 0.5 || cleared(x, z)) continue;
     const k = Math.floor(rng() * logs.length), rot = rng() * TAU;
     lf[k].add(x, height(x, z) - 0.12, z, rot, 1);
     const L = logs[k].len;
@@ -585,7 +585,7 @@ function populate(tex) {
   const sf = stumps.map((s) => new Field([{ parts: [[s.bark, MATS.deadwood, true], [s.top, MATS.plain, false]], dist: 180 }], 1));
   for (let i = 0; i < 140; i++) {
     const x = (rng() - 0.5) * WORLD * 0.9, z = (rng() - 0.5) * WORLD * 0.9;
-    if (pathDist(x, z) < 3 || wetAt(x, z, 0.3) || alpine(x, z) > 0.5 || startClear(x, z) > 0.2) continue;
+    if (pathDist(x, z) < 3 || wetAt(x, z, 0.3) || alpine(x, z) > 0.5 || cleared(x, z)) continue;
     const k = Math.floor(rng() * stumps.length), y = height(x, z);
     sf[k].add(x, y, z, rng() * TAU, 1);
     addObstacle(x, z, stumps[k].r + 0.2, stumps[k].h, 'stump');
@@ -759,7 +759,7 @@ function makeMotes() {
         gl_PointSize = clamp((0.6 + seed * 1.6) * 90.0 / d, 1.0, 6.0) * (1.0 + night * 1.2);
         gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: `uniform vec3 sunCol; uniform float night; varying float vB; void main(){ float r = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, r); gl_FragColor = vec4(mix(sunCol, vec3(0.55, 1.0, 0.18), night) * a * vB * 1.4, 1.0); }`,
+    fragmentShader: `uniform vec3 sunCol; uniform float night; varying float vB; void main(){ float r = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, r); gl_FragColor = vec4(mix(sunCol * 0.45, vec3(0.55, 1.0, 0.18) * 1.4, night) * a * vB, 1.0); }`,
   });
   motes = new THREE.Points(g, mat); motes.frustumCulled = false;
   scene.add(motes);

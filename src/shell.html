@@ -53,6 +53,11 @@
   body.waking #cross, body.waking #tally, body.waking #help { opacity: 0 !important; }
   body.waking #skip { opacity: .4; }
   #stamina { position: fixed; left: calc(50% + 70px); top: calc(50% - 28px); width: 44px; height: 44px; opacity: 0; transition: opacity .4s; filter: drop-shadow(0 1px 3px rgba(0,0,0,.5)); }
+  #place { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); text-align: center; opacity: 0; transition: opacity 1.4s; text-shadow: 0 2px 16px rgba(0,0,0,.7); pointer-events: none; }
+  #place.show { opacity: 1; }
+  #place .pn { font-size: clamp(30px, 4.2vw, 56px); letter-spacing: .12em; white-space: nowrap; }
+  #place .ps { font-size: 16px; letter-spacing: .4em; text-transform: uppercase; opacity: .7; margin-top: 4px; }
+  #place .pn::before, #place .pn::after { content: ''; display: inline-block; width: 60px; height: 1px; background: rgba(239,230,210,.5); vertical-align: middle; margin: 0 18px; }
 </style>
 </head>
 <body>
@@ -77,6 +82,7 @@
     <circle id="spotring" cx="42" cy="42" r="36" fill="none" stroke="#f3e2b5" stroke-width="3" stroke-dasharray="226" stroke-dashoffset="226" transform="rotate(-90 42 42)"/></svg>
     <div id="spotlabel"></div></div>
   <div id="toast"></div>
+  <div id="place"></div>
   <div id="prompt">Press <span class="k">E</span></div>
   <div id="tally"></div>
   <div id="help"></div>

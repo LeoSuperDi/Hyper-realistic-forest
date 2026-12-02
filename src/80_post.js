@@ -15,7 +15,7 @@ const Post = {
     const vs = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
     this.volMat = new THREE.ShaderMaterial({
       uniforms: { tDepth: { value: this.rt.depthTexture }, shadowMap: { value: null }, shadowMatrix: { value: new THREE.Matrix4() },
-        invProj: { value: new THREE.Matrix4() }, camWorld: { value: new THREE.Matrix4() }, time: U.time, density: { value: 0.012 }, camPos: { value: new V3() }, steps: { value: 20 }, lightDir: { value: new V3(0, 1, 0) } },
+        invProj: { value: new THREE.Matrix4() }, camWorld: { value: new THREE.Matrix4() }, time: U.time, density: { value: 0.009 }, camPos: { value: new V3() }, steps: { value: 20 }, lightDir: { value: new V3(0, 1, 0) } },
       vertexShader: vs,
       fragmentShader: `#include <packing>
         uniform sampler2D tDepth, shadowMap; uniform mat4 shadowMatrix, invProj, camWorld; uniform float time, density; uniform vec3 camPos, lightDir; uniform int steps; varying vec2 vUv;
