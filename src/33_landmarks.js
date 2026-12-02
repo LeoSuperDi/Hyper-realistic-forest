@@ -239,7 +239,7 @@ const Discovery = {
     for (const k in SITES) {
       const s = SITES[k]; if (this.found[k]) continue;
       const d = Math.hypot(p.x - s.x, p.z - s.z);
-      if (d < (s.far || Math.max(16, s.r + 10))) { this.found[k] = true; if (k !== 'camp') { this.title(s.name, 'discovered'); Tutorial.event('named'); } }
+      if (d < (s.far || Math.max(16, s.r + 10))) { this.found[k] = true; if (k !== 'camp') { this.title(s.name, 'discovered'); Tutorial.event('named'); Guide.progress(); } }
     }
     const rg = regionAt(p.x, p.z);
     if (rg !== this.region) { this.region = rg; if (!this.regionsSeen[rg] && started && !Intro.active) { this.regionsSeen[rg] = true; this.title(rg, ''); } }

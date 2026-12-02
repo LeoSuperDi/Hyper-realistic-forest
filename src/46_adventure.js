@@ -126,9 +126,10 @@ const Robin = {
       this.tail.rotation.x = -0.4 + Math.max(0, Math.sin(now * 5)) * 0.4;
       this.hop = Math.max(0, (this.hop || 0) - dt);
       // lead on when you come near
-      if (A.state === 'following' && A.route.length) {
+      const G = Guide.leading ? Guide : A;
+      if ((G === Guide || A.state === 'following') && G.route.length) {
         const d = Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z);
-        if (d < 11 && A.wp < A.route.length) { this.flyTo(A.route[A.wp]); A.wp++; this.chirp(); }
+        if (d < 11 && G.wp < G.route.length) { this.flyTo(G.route[G.wp]); G.wp++; this.chirp(); }
         this.chirpT -= dt;
         if (this.chirpT < 0) { this.chirpT = 4 + Math.random() * 4; if (d > 12) this.chirp(); }
       }
@@ -167,4 +168,34 @@ const Flock = {
       if (this.t > 9) b.m.visible = false;
     }
   },
+};
+
+// ---------------------------------------------------------------- the robin as a gentle guide
+// You explore freely. Only if nothing new has turned up for a while does the robin appear,
+// sing, and lead you toward the nearest place or creature you have not found yet.
+const Guide = {
+  leading: false, route: [], wp: 0, last: 0, target: null,
+  progress() { this.last = performance.now(); if (this.leading) this.stop(); },
+  update() {
+    if (!started || Intro.active || Cutscene.active || !player.hasNotebook) { this.last = this.last || performance.now(); return; }
+    if (!this.last) this.last = performance.now();
+    const quiet = (performance.now() - this.last) / 1000;
+    if (!this.leading && quiet > (Tutorial.finished ? 210 : 120)) this.start();
+    if (this.leading && this.target && Math.hypot(player.pos.x - this.target.x, player.pos.z - this.target.z) < 40) this.stop();
+  },
+  start() {
+    const p = player.pos; let best = null, bd = 1e9, label = '';
+    for (const k in SITES) { const st = SITES[k]; if (Discovery.found[k] || k === 'camp') continue; const d = Math.hypot(st.x - p.x, st.z - p.z); if (d < bd) { bd = d; best = st; label = st.name; } }
+    for (const a of ANIMALS) { if (Notebook.data[a.key].count > 0 || !isActive(a.sp, DayNight.hour)) continue; const d = Math.hypot(a.pos.x - p.x, a.pos.z - p.z) * 1.3; if (d < bd) { bd = d; best = a.pos; label = ''; } }
+    if (!best) return;
+    this.target = new V3(best.x, 0, best.z); this.leading = true;
+    const dir = this.target.clone().sub(p).setY(0); const L = dir.length(); dir.normalize();
+    this.route = []; for (let k = 1; k * 24 < L - 25; k++) { const q = p.clone().addScaledVector(dir, k * 24); q.y = height(q.x, q.z); this.route.push(q); }
+    this.wp = 0;
+    Robin.appear(p.clone().addScaledVector(dir, 5));
+    const lines = label ? [`<i>That robin again… heading toward ${label.replace(/^The /, 'the ')}.</i>`, `<i>I keep thinking about ${label.replace(/^The /, 'the ')}.</i>`] : ['<i>The robin seems to have found something.</i>'];
+    toast(lines[Math.floor(Math.random() * lines.length)], 5000);
+    this.last = performance.now();
+  },
+  stop() { this.leading = false; this.route = []; this.last = performance.now(); Robin.leave(); },
 };

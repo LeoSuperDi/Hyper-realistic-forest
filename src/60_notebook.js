@@ -129,7 +129,7 @@ const Notebook = {
   },
   open() { this.isOpen = true; this.group.visible = true; this.refresh(); },
   close() { this.isOpen = false; },
-  spreads() { return 1 + Object.keys(SPECIES).length + (this.cookie.found ? 1 : 0); },
+  spreads() { return 2 + Object.keys(SPECIES).length + (this.cookie.found ? 1 : 0); },
   flip(dir) {
     if (this.flipping) return;
     const n = this.spread + dir;
@@ -180,9 +180,9 @@ const Notebook = {
     d.count++; d.closest = Math.min(d.closest, dist);
     if (first) {
       d.first = new Date();
-      this.spread = Object.keys(SPECIES).indexOf(a.key) + 1;
+      this.spread = Object.keys(SPECIES).indexOf(a.key) + 2;
       Cutscene.start(a); // the cinematic grabs the sketch at its best moment
-      Tutorial.event('drawn');
+      Tutorial.event('drawn'); Guide.progress();
     } else toast(`${SPECIES[a.key].name} · sighting #${d.count} logged`, 2200);
     if (this.isOpen) this.refresh();
   },
@@ -192,9 +192,10 @@ const Notebook = {
     paper(ctx, side);
     const keysArr = Object.keys(SPECIES);
     if (spread === 0) side === 'L' ? this.drawIntro(ctx) : this.drawChecklist(ctx);
+    else if (spread === 1) side === 'L' ? this.drawMap(ctx) : this.drawPlaces(ctx);
     else {
-      if (spread > keysArr.length) { side === 'L' ? this.drawCookieLeft(ctx) : this.drawCookieRight(ctx); slot.t.needsUpdate = true; return; }
-      const key = keysArr[spread - 1];
+      if (spread - 1 > keysArr.length) { side === 'L' ? this.drawCookieLeft(ctx) : this.drawCookieRight(ctx); slot.t.needsUpdate = true; return; }
+      const key = keysArr[spread - 2];
       side === 'L' ? this.drawSpeciesLeft(ctx, key) : this.drawSpeciesRight(ctx, key);
     }
     ctx.fillStyle = 'rgba(60,50,40,0.55)'; ctx.font = `34px ${HAND}`; ctx.textAlign = 'center';
@@ -229,6 +230,57 @@ const Notebook = {
     const n = Object.values(this.data).filter((x) => x.count > 0).length;
     ctx.fillText(n ? `Creatures drawn: ${n}` : 'Nothing drawn yet.', 115, 1070);
     drawFern(ctx, 650, 1150, 0.8);
+  },
+  // a sketched map of the valley, revealed only where you have walked
+  drawMap(ctx) {
+    ink(ctx, 64, '#2d2418'); ctx.fillText('The valley', 100, 150);
+    const X0 = 70, Y0 = 200, SZ = 760, N = 190;
+    if (!this.mapBase) {
+      const img = new ImageData(N, N);
+      for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+        const x = -HALF + (j + 0.5) / N * WORLD, z = -HALF + (i + 0.5) / N * WORLD, h = heightFast(x, z), o = (i * N + j) * 4;
+        const shade = clamp(0.75 + (heightFast(x - 3, z - 3) - h) * 0.12, 0.35, 1.15);
+        let c = [222, 208, 172];
+        const wet = wm(WM.c, WM.cn, x, z, 2), forest = wm(WM.a, WM.n, x, z, 1), al = wm(WM.b, WM.n, x, z, 3);
+        if (forest > 0.42) c = [190, 192, 150];
+        if (al > 0.5) c = h > 92 ? [238, 236, 228] : [200, 194, 182];
+        if (wet > 0.6) c = [150, 176, 182];
+        img.data[o] = c[0] * shade; img.data[o + 1] = c[1] * shade; img.data[o + 2] = c[2] * shade; img.data[o + 3] = 255;
+      }
+      const cv = document.createElement('canvas'); cv.width = cv.height = N; cv.getContext('2d').putImageData(img, 0, 0); this.mapBase = cv;
+    }
+    // fog of war: reveal around everywhere you have been
+    const fog = document.createElement('canvas'); fog.width = fog.height = SZ; const fx = fog.getContext('2d');
+    const k = SZ / WORLD;
+    const mask = document.createElement('canvas'); mask.width = mask.height = SZ; const mx = mask.getContext('2d');
+    for (const key of Discovery.visited) { const [a, b] = key.split(',').map(Number), cx = (a * 25 + 12 + HALF) * k, cy = (b * 25 + 12 + HALF) * k; const g = mx.createRadialGradient(cx, cy, 0, cx, cy, 110 * k); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.6, 'rgba(0,0,0,0.9)'); g.addColorStop(1, 'rgba(0,0,0,0)'); mx.fillStyle = g; mx.fillRect(cx - 110 * k, cy - 110 * k, 220 * k, 220 * k); }
+    fx.drawImage(this.mapBase, 0, 0, SZ, SZ);
+    fx.globalCompositeOperation = 'destination-in'; fx.drawImage(mask, 0, 0);
+    ctx.globalAlpha = 0.9; ctx.drawImage(fog, X0, Y0); ctx.globalAlpha = 1;
+    ctx.strokeStyle = 'rgba(60,45,30,0.6)'; ctx.lineWidth = 3; ctx.strokeRect(X0, Y0, SZ, SZ);
+    for (const key in SITES) {
+      const st = SITES[key]; if (!Discovery.found[key]) continue;
+      const px = X0 + (st.x + HALF) * k, py = Y0 + (st.z + HALF) * k;
+      ctx.fillStyle = '#7a1e14'; ctx.beginPath(); ctx.arc(px, py, 7, 0, TAU); ctx.fill();
+      ink(ctx, 26, '#3a2414'); ctx.fillText(st.name.replace(/^The /, ''), px + 10, py - 8);
+    }
+    // you are here
+    const px = X0 + (player.pos.x + HALF) * k, py = Y0 + (player.pos.z + HALF) * k;
+    ctx.save(); ctx.translate(px, py); ctx.rotate(-player.yaw + Math.PI); ctx.fillStyle = '#1d3a6a'; ctx.beginPath(); ctx.moveTo(0, 16); ctx.lineTo(9, -10); ctx.lineTo(0, -4); ctx.lineTo(-9, -10); ctx.closePath(); ctx.fill(); ctx.restore();
+    ink(ctx, 30, '#5a3a20'); ctx.fillText(`${DayNight.label()}  ·  ${Discovery.region || ''}`, 100, 1015);
+    ctx.fillText('N ↑', 770, 190);
+  },
+  drawPlaces(ctx) {
+    ink(ctx, 64, '#2d2418'); ctx.fillText('Places', 100, 150); scribbleLine(ctx, 100, 175, 460);
+    let y = 250;
+    for (const key in SITES) {
+      const st = SITES[key]; if (key === 'camp') continue;
+      if (Discovery.found[key]) { ink(ctx, 38, '#2d2418'); ctx.fillText('· ' + st.name, 110, y); }
+      else { ink(ctx, 38, 'rgba(60,50,40,0.3)'); ctx.fillText('·  ·  ·', 110, y); }
+      y += 62;
+    }
+    y += 30; ink(ctx, 44, '#3a2a1a'); ctx.fillText('Carvings', 100, y); y += 56;
+    for (const c of Challenges.list) { ink(ctx, 32, c.state === 'done' ? '#1d4a2a' : c.state === 'active' ? '#5a3a20' : 'rgba(60,50,40,0.3)'); ctx.fillText(`${c.state === 'done' ? '✓' : c.state === 'active' ? '◇' : '·'}  ${c.state === 'idle' ? '. . .' : c.name}`, 110, y); y += 44; }
   },
   drawChecklist(ctx) {
     ink(ctx, 64, '#2d2418'); ctx.fillText('Seen so far', 110, 180);
