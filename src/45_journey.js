@@ -49,6 +49,7 @@ function findHaunts() {
   const snags = PERCHES.filter((p) => p.y - height(p.x, p.z) > 2).sort((a, b) => b.distanceTo(start) - a.distanceTo(start));
   const grove = PERCHES.filter((p) => oldgrowth(p.x, p.z) > 0.3 && farEnough(p.x, p.z, 50) && p.distanceTo(start) > 100);
   H.owl = grove.sort((a, b) => b.y - heightFast(b.x, b.z) - (a.y - heightFast(a.x, a.z)))[0] || snags.find((p) => farEnough(p.x, p.z, 60) && p.distanceTo(start) > 120) || snags[0] || PERCHES[0];
+  hauntsFor2(H, placed, farEnough);
   return H;
 }
 
@@ -56,16 +57,23 @@ function spawnAnimals() {
   const H = findHaunts();
   for (const key of Object.keys(SPECIES)) {
     const sp = SPECIES[key], r = mulberry32(key.length * 977 + 5);
-    const { root, parts, shells } = buildAnimal(key);
+    const root = new THREE.Group(), parts = null, shells = null; root.visible = false;
     const h = H[key];
     const a = { key, sp, root, parts, pos: h.clone(), heading: r() * TAU, speed: 0, state: 'idle', timer: r() * 5, home: new V3(h.x, 0, h.z), haunt: h.clone(),
       target: null, phase: r() * 10, headPitch: 0, headYaw: 0, alert: 0, climb: 0, tree: null, perch: key === 'owl' ? h : null, flyT: 0, from: null, to: null, rng: r,
-      callT: 8 + r() * 15, frozen: false, shells };
+      callT: 8 + r() * 15, frozen: false, shells, built: false, base: h.clone() };
     root.position.copy(a.pos);
     scene.add(root);
     ANIMALS.push(a);
   }
   makeTracks(H);
+}
+// assemble the real model the first time you come near
+function buildInto(a) {
+  const { root, parts, shells } = buildAnimal(a.key);
+  scene.remove(a.root); a.root = root; a.parts = parts; a.shells = shells; a.built = true;
+  root.position.copy(a.pos); scene.add(root);
+  if (a.key === 'deer') { /* stag */ }
 }
 
 // ---------------------------------------------------------------- tracks & signs

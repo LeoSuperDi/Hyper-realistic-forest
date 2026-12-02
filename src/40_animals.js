@@ -435,7 +435,7 @@ function cookieSpec() {
 }
 const SPEC_FN = { cookie: cookieSpec, deer: deerSpec, fox: () => foxSpec(1, false), wolf: () => foxSpec(1.75, true), rabbit: rabbitSpec, boar: boarSpec, bear: bearSpec, badger: badgerSpec, squirrel: squirrelSpec, hedgehog: hedgehogSpec };
 function buildAnimal(key) {
-  const r = key === 'owl' ? buildOwl() : MAMMALS[key] ? buildMammal(key) : buildQuadruped(key, SPEC_FN[key]());
+  const r = key === 'owl' ? buildOwl() : BIRDS[key] ? buildBird(key) : key === 'frog' ? buildFrog() : key === 'trout' ? buildTrout() : key === 'bat' ? buildBat() : MAMMALS[key] ? buildMammal(key) : buildQuadruped(key, SPEC_FN[key]());
   r.shells = addFurShells(r.root, key);
   return r;
 }
@@ -450,9 +450,14 @@ function nearestTree(x, z) {
 
 function updateAnimals(dt, player) {
   const pp = player.pos;
+  updateAnimals.builtThisFrame = false;
   for (const a of ANIMALS) {
     const dx = a.pos.x - pp.x, dz = a.pos.z - pp.z, dist = Math.hypot(dx, dz);
-    a.root.visible = dist < 260;
+    // built only once you come near (keeps loading quick)
+    if (!a.built) { if (dist < 240 && !updateAnimals.builtThisFrame) { updateAnimals.builtThisFrame = true; buildInto(a); } else continue; }
+    a.awake = isActive(a.sp, DayNight.hour) || a.frozen;
+    a.root.visible = dist < 260 && a.awake;
+    if (!a.awake) continue;
     const showFur = (dist < 38 || a.frozen) && QSET[QUALITY.level].fur;
     if (a.shells && a.shells[0] && a.shells[0].visible !== showFur) for (const sh of a.shells) sh.visible = showFur;
     if (dist > 300) continue;
@@ -463,6 +468,7 @@ function updateAnimals(dt, player) {
     a.timer -= dt;
     if (a.frozen) { a.speed = 0; animateQuadrupedOrOwl(a, dt); continue; }
     if (a.key === 'owl') { updateOwl(a, dt, dist, detect, pp); continue; }
+    if (a.sp.type) { updateSpecial(a, dt, dist, detect, pp); continue; }
     if (a.state !== 'flee' && a.state !== 'climb' && dist < detect * 0.55) {
       if (a.key === 'squirrel') { a.tree = nearestTree(a.pos.x, a.pos.z); a.state = a.tree ? 'toTree' : 'flee'; }
       else if (a.key === 'hedgehog') { a.state = 'curl'; a.timer = 6; }
@@ -533,7 +539,7 @@ function updateAnimals(dt, player) {
   }
 }
 function animateQuadrupedOrOwl(a, dt) {
-  if (a.key === 'owl') { a.root.position.copy(a.pos); return; }
+  if (a.key === 'owl' || a.sp.type) { a.root.position.copy(a.pos); return; }
   a.state = 'idle';
   animateQuadruped(a, dt, height(a.pos.x, a.pos.z));
 }

@@ -4,13 +4,12 @@
 //  study drawings rendered from each animal's 3D model, and page turning.
 // ============================================================================
 const HAND = '"Caveat", "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive';
-const PW = 900, PH = 1260;
+const PW = 900, PH = 1260, PSC = 1.6; // drawn in 900×1260 units, rasterised at 1.6× for sharp text
 const Notebook = {
   data: {}, cookie: { found: false, sketch: null, first: null }, spread: 0, group: null, pages: {}, flipping: null, openT: 0, isOpen: false, studies: {},
   init() {
     for (const k of Object.keys(SPECIES)) this.data[k] = { count: 0, first: null, closest: Infinity, sketch: null };
     this.build();
-    this.renderStudies();
     this.refresh();
   },
   build() {
@@ -62,11 +61,11 @@ const Notebook = {
     };
     this.canv = {};
     for (const name of ['L', 'R', 'FL', 'FR']) {
-      const c = document.createElement('canvas'); c.width = PW; c.height = PH;
+      const c = document.createElement('canvas'); c.width = PW * PSC; c.height = PH * PSC;
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
       this.canv[name] = { c, t };
     }
-    const pm = (t, side = THREE.FrontSide) => new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.32, roughness: 0.92, fog: false, side });
+    const pm = (t, side = THREE.FrontSide) => new THREE.MeshBasicMaterial({ map: t, color: 0xece6da, fog: false, side }); // unlit: always readable
     this.pages.L = new THREE.Mesh(pageGeo(-1), pm(this.canv.L.t)); g.add(this.pages.L);
     this.pages.R = new THREE.Mesh(pageGeo(1), pm(this.canv.R.t)); g.add(this.pages.R);
     // flipping leaf: front = old right page, back = new left page
@@ -97,6 +96,7 @@ const Notebook = {
     this.group = g;
   },
   // render every animal model to a small image for the "study drawing"
+  study(key) { if (this.studies[key]) return this.studies[key]; this._studyKeys = [key]; this.renderStudies(); return this.studies[key]; },
   renderStudies() {
     const rt = new THREE.WebGLRenderTarget(512, 320);
     const sc = new THREE.Scene();
@@ -104,7 +104,7 @@ const Notebook = {
     const dl = new THREE.DirectionalLight(0xffffff, 2.5); dl.position.set(2, 3, 4); sc.add(dl);
     const cam = new THREE.PerspectiveCamera(30, 512 / 320, 0.01, 100);
     const buf = new Uint8Array(512 * 320 * 4);
-    for (const key of [...Object.keys(SPECIES), 'cookie']) {
+    for (const key of (this._studyKeys || [])) {
       const { root } = buildAnimal(key);
       root.rotation.y = -Math.PI / 2 - 0.35;
       sc.add(root);
@@ -153,8 +153,8 @@ const Notebook = {
     this.group.visible = this.openT > 0.001;
     this.read = lerp(this.read || 0, this.isOpen && player.binocHeld ? 1 : 0, clamp(dt * 6, 0, 1));
     const r = this.read * this.read * (3 - 2 * this.read), tt = performance.now() * 0.001;
-    this.group.position.set(lerp(0.05, 0, r) + Math.sin(tt * 0.7) * 0.002, lerp(-0.155, -0.075, r) - 0.45 * (1 - e) + Math.sin(tt * 1.1) * 0.0015, lerp(-0.52, -0.33, r));
-    this.group.rotation.set(lerp(1.0, 0.92, r) + 0.6 * (1 - e), lerp(-0.16, 0, r), lerp(0.07, 0, r));
+    this.group.position.set(lerp(0.012, 0, r) + Math.sin(tt * 0.7) * 0.0015, lerp(-0.095, -0.07, r) - 0.45 * (1 - e) + Math.sin(tt * 1.1) * 0.001, lerp(-0.385, -0.29, r));
+    this.group.rotation.set(lerp(0.97, 0.9, r) + 0.6 * (1 - e), lerp(-0.05, 0, r), lerp(0.025, 0, r));
     if (this.flipping) {
       const f = this.flipping;
       f.t = Math.min(1, f.t + dt * 2.4);
@@ -188,6 +188,7 @@ const Notebook = {
   },
   drawPage(slot, spread, side) {
     const ctx = slot.c.getContext('2d');
+    ctx.setTransform(PSC, 0, 0, PSC, 0, 0);
     paper(ctx, side);
     const keysArr = Object.keys(SPECIES);
     if (spread === 0) side === 'L' ? this.drawIntro(ctx) : this.drawChecklist(ctx);
@@ -232,19 +233,21 @@ const Notebook = {
   drawChecklist(ctx) {
     ink(ctx, 64, '#2d2418'); ctx.fillText('Seen so far', 110, 180);
     scribbleLine(ctx, 110, 205, 520);
-    Object.keys(SPECIES).forEach((k, i) => {
-      const y = 300 + i * 84, d = this.data[k], sp = SPECIES[k];
-      ctx.strokeStyle = '#3a2c1c'; ctx.lineWidth = 3; ctx.strokeRect(112, y - 38, 40, 40);
+    const keysL = Object.keys(SPECIES), rows = Math.ceil(keysL.length / 2);
+    const n = Object.values(this.data).filter((x) => x.count > 0).length;
+    ink(ctx, 36, '#6a5a44'); ctx.fillText(`${n} drawn`, 600, 180);
+    keysL.forEach((k, i) => {
+      const col = i < rows ? 0 : 1, row = i % rows, x = 96 + col * 390, y = 290 + row * 66, d = this.data[k], sp = SPECIES[k];
+      ctx.strokeStyle = '#3a2c1c'; ctx.lineWidth = 2.5; ctx.strokeRect(x, y - 30, 30, 30);
       if (d.count > 0) {
-        ctx.strokeStyle = '#1d4a2a'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(116, y - 18); ctx.lineTo(130, y - 2); ctx.lineTo(160, y - 50); ctx.stroke();
-        ink(ctx, 46, '#2d2418'); ctx.fillText(sp.name, 180, y);
-        ink(ctx, 34, '#6a5a44'); ctx.fillText(`×${d.count}`, 690, y);
-      } else { ink(ctx, 46, 'rgba(60,50,40,0.28)'); ctx.fillText('·  ·  ·', 180, y); }
+        ctx.strokeStyle = '#1d4a2a'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x + 3, y - 14); ctx.lineTo(x + 13, y - 2); ctx.lineTo(x + 36, y - 40); ctx.stroke();
+        ink(ctx, 34, '#2d2418'); ctx.fillText(sp.name, x + 44, y - 4);
+      } else { ink(ctx, 34, 'rgba(60,50,40,0.3)'); ctx.fillText('·  ·  ·', x + 44, y - 4); }
     });
-    if (this.cookie.found) { ink(ctx, 46, '#8a2a2a'); ctx.fillText('♥  Cookie  (secret)', 180, 1150); }
+    if (this.cookie.found) { ink(ctx, 38, '#8a2a2a'); ctx.fillText('♥  Cookie  (secret)', 140, 1170); }
   },
   drawCookieLeft(ctx) {
-    const c = this.cookie, st = this.studies.cookie;
+    const c = this.cookie, st = this.study('cookie');
     if (c.sketch) {
       ctx.save(); ctx.translate(PW / 2, 400); ctx.rotate(0.03);
       ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(-352, -232, 712, 472);
@@ -265,7 +268,7 @@ const Notebook = {
     if (this.cookie.first) { ink(ctx, 34, '#5a3a20'); ctx.fillText(`met ${this.cookie.first.toLocaleDateString()}`, 100, 1130); }
   },
   drawSpeciesLeft(ctx, key) {
-    const d = this.data[key], st = this.studies[key];
+    const d = this.data[key], st = d.count > 0 ? this.study(key) : null;
     // taped field sketch
     if (d.sketch) {
       ctx.save(); ctx.translate(PW / 2, 400); ctx.rotate(-0.025);
@@ -277,7 +280,7 @@ const Notebook = {
       ctx.drawImage(st.sketch, 150, 760, 600, 375);
       ink(ctx, 30, '#6a5a44'); ctx.fillText('study', 120, 790);
     } else {
-      ctx.globalAlpha = 0.5; ctx.drawImage(st.shadow, 90, 300, 720, 450); ctx.globalAlpha = 1;
+
       ink(ctx, 150, 'rgba(60,40,20,0.35)'); ctx.textAlign = 'center'; ctx.fillText('?', PW / 2, 580); ctx.textAlign = 'left';
       ink(ctx, 40, '#6a5a44'); ctx.fillText('Not yet observed.', 120, 900);
       ctx.fillText('Find it with the binoculars.', 120, 955);
@@ -315,7 +318,7 @@ function paper(ctx, side) {
   ctx.strokeStyle = 'rgba(90,120,160,0.16)';
   for (let y = 150; y < PH - 80; y += 50) { ctx.beginPath(); ctx.moveTo(60, y + 0.5); ctx.lineTo(PW - 60, y + 0.5); ctx.stroke(); }
 }
-function ink(ctx, size, col) { ctx.font = `${size}px ${HAND}`; ctx.fillStyle = col; }
+function ink(ctx, size, col) { ctx.font = `600 ${Math.round(size * 1.06)}px ${HAND}`; ctx.fillStyle = col; }
 function wrap(ctx, text, x, y, w, lh) {
   let line = '';
   for (const word of text.split(' ')) {

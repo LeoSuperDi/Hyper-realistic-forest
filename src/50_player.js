@@ -267,7 +267,7 @@ function updateBinoculars(dt) {
   const fwd = new V3(0, 0, -1).applyQuaternion(camera.quaternion);
   let best = null, bestAng = 1e9;
   for (const a of ANIMALS) {
-    if (!a.root.visible) continue;
+    if (!a.root.visible || !a.built || !a.awake) continue;
     const c = a.root.position.clone().add(new V3(0, a.sp.size * 0.45, 0));
     const to = c.clone().sub(camera.position), d = to.length();
     if (d > 320) continue;

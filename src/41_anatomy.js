@@ -166,11 +166,13 @@ function mammalLayout(M) {
       ...foot(fe, ft, r * (long ? 1.2 : 1))] });
   }
   // tail
+  if (M.bell) head.push(ell(at(hl * 0.32, -hh * 0.95), [hw * 0.3, hh * 0.5, hl * 0.09], hh * 0.2));
   const tr = v3(-0.5 * L, Hr - D * 0.14);
   const tpts = M.tail.map(([df, du, rr]) => [[tr[0], tr[1] + du, tr[2] + df], rr]);
   const tail = [];
   for (let i = 0; i < tpts.length - 1; i++) tail.push(cone(tpts[i][0], tpts[i + 1][0], tpts[i][1], tpts[i + 1][1], tpts[i][1] * 0.6));
   if (tpts.length === 1) tail.push(ell(tpts[0][0], [tpts[0][1], tpts[0][1], tpts[0][1]], 0.01));
+  if (M.paddle) { tail.length = 0; tail.push(cone(tr, [tr[0], tr[1] - 0.03, tr[2] - 0.08], 0.05, 0.035, 0.02), ell([tr[0], tr[1] - 0.05, tr[2] - 0.2], [W * 0.5, 0.022, 0.15], 0.03)); }
   return { body, head, legs, tail, tailPivot: tr, T, nb, at };
 }
 
@@ -261,7 +263,7 @@ function mammalColor(key, M, Ly) {
         if (part === 'tail') c = lerp3(c, [0.95, 0.8, 0.6], sm(0.1, 0.2, u - (H - D * 0.14)) * 0.5);
         return srgb(c);
       }
-      default: c = [0.5, 0.4, 0.3];
+      default: c = mammalColor2(key, M, Ly, q, n, part) || [0.5, 0.4, 0.3];
     }
     // darker skin round the eyes and nostrils, hooves and pads
     if (part === 'head') {
@@ -343,6 +345,7 @@ function buildMammal(key) {
     }
     addH(g.build(), HORN_MAT);
   }
+  mammalExtras(key, M, Ly, addH, root, mat);
   if (key === 'boar') {
     const g = new Geo();
     for (const sg of [1, -1]) { const b = new V3(...Ly.at(M.headL * 0.8, -M.headH * 0.42, sg * M.muzzleR * 0.9)); addTube(g, [b, b.clone().add(new V3(0.025 * sg, 0.04, 0.02)), b.clone().add(new V3(0.045 * sg, 0.08, 0.0))], [0.012, 0.009, 0.002], 6, 1, 1); }
