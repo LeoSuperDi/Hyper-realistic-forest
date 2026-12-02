@@ -3,7 +3,7 @@
 // ============================================================================
 const keys = new Set();
 const player = {
-  pos: new V3(-150, 0, pathZ(-150)), vel: new V3(), yaw: 0.95, pitch: 0.06,
+  pos: new V3(START.x, 0, START.z), vel: new V3(), yaw: -Math.PI / 2, pitch: 0.02,
   onGround: true, crouch: false, running: false, moving: false, eye: 1.68, bob: 0, stepPhase: 0, walked: 0,
   binoc: 0, binocHeld: false, zoom: 8, notebook: false, startTime: 0, sens: 1.6,
 };

@@ -262,35 +262,73 @@ function makeFern(seed) {
 }
 
 // ---------------------------------------------------------------- rocks, deadwood, fungi
-function makeRock(seed, sx = 1, sy = 0.65) {
-  const geo = new THREE.IcosahedronGeometry(1, 5);
-  const pos = geo.attributes.position, cols = [];
+// fractured boulder: a lumpy core sliced by a few random fracture planes (sharp faces,
+// rounded elsewhere), slight strata ridges, crisp normals only across the cuts
+function makeRock(seed, sx = 1, sy = 0.65, detail = 4) {
+  const rng = mulberry32(seed * 977 + 3);
+  const geo = new THREE.IcosahedronGeometry(1, detail);
+  const pos = geo.attributes.position;
   const o = seed * 7.13;
+  const planes = [];
+  for (let k = 0; k < 7; k++) {
+    const n = k === 0 ? new V3(rng() - 0.5, 2.5, rng() - 0.5).normalize() : randUnit(rng);
+    planes.push([n, 0.55 + rng() * 0.3]);
+  }
   for (let i = 0; i < pos.count; i++) {
     const v = new V3().fromBufferAttribute(pos, i);
-    const d = 0.38 * (noise3(v.x * 0.9 + o, v.y * 0.9, v.z * 0.9) - 0.5) * 2 + 0.16 * (noise3(v.x * 2.4, v.y * 2.4 + o, v.z * 2.4) - 0.5) * 2 + 0.05 * (noise3(v.x * 7, v.y * 7, v.z * 7 + o) - 0.5) * 2;
-    // terraced facets
-    const f = Math.round(d * 6) / 6;
-    v.multiplyScalar(1 + lerp(d, f, 0.35));
+    const d = 0.3 * (noise3(v.x * 0.9 + o, v.y * 0.9, v.z * 0.9) - 0.5) * 2 + 0.1 * (noise3(v.x * 2.6, v.y * 2.6 + o, v.z * 2.6) - 0.5) * 2;
+    v.multiplyScalar(1 + d);
+    for (const [n, off] of planes) { const t = v.dot(n); if (t > off) v.addScaledVector(n, -(t - off) * 0.94); }
+    v.multiplyScalar(1 + 0.012 * Math.sin(v.y * 26 + 3 * noise3(v.x * 2, v.y * 2, v.z * 2 + o))); // strata ridges
+    v.multiplyScalar(1 + 0.02 * (noise3(v.x * 9, v.y * 9, v.z * 9 + o) - 0.5));
     v.x *= sx * 1.2; v.z *= sx; v.y *= sy * sx;
     if (v.y < -0.15 * sx) v.y = -0.15 * sx + (v.y + 0.15 * sx) * 0.25;
     pos.setXYZ(i, v.x, v.y, v.z);
   }
+  // smooth normals except across hard fracture edges
   geo.computeVertexNormals();
-  const nor = geo.attributes.normal;
+  const nor = geo.attributes.normal, acc = new Map(), key = (i) => `${pos.getX(i).toFixed(4)},${pos.getY(i).toFixed(4)},${pos.getZ(i).toFixed(4)}`;
+  for (let i = 0; i < pos.count; i++) { const k = key(i); const a = acc.get(k) || new V3(); a.add(new V3().fromBufferAttribute(nor, i)); acc.set(k, a); }
+  for (let i = 0; i < pos.count; i++) {
+    const f = new V3().fromBufferAttribute(nor, i), sm2 = acc.get(key(i)).clone().normalize();
+    const n = f.dot(sm2) > 0.8 ? sm2 : f;
+    nor.setXYZ(i, n.x, n.y, n.z);
+  }
+  const cols = [];
   for (let i = 0; i < pos.count; i++) {
     const v = new V3().fromBufferAttribute(pos, i), n = new V3().fromBufferAttribute(nor, i);
-    const g = 0.17 + 0.14 * noise3(v.x * 3 + o, v.y * 3, v.z * 3) + 0.06 * noise3(v.x * 15, v.y * 15, v.z * 15 + o);
-    let c = [g, g * 0.98, g * 0.94];
+    const g = 0.85 + 0.25 * noise3(v.x * 2 + o, v.y * 2, v.z * 2);
+    let c = [g, g * 0.98, g * 0.95];
     const moss = clamp((n.y - 0.6) * 2.0 + (noise3(v.x * 1.5 + o, v.y * 1.5, v.z * 1.5) - 0.55) * 2.2, 0, 0.85) * (0.6 + 0.4 * noise3(v.x * 6, v.y * 6, v.z * 6 + o));
-    const mc = [0.075 + 0.04 * noise3(v.x * 9, v.y * 9, v.z * 9), 0.1 + 0.04 * noise3(v.x * 9 + 3, v.y * 9, v.z * 9), 0.035];
-    const lich = smoothstep(0.62, 0.7, noise3(v.x * 4 + 9, v.y * 4, v.z * 4)) * (1 - moss);
-    c = c.map((x, k) => lerp(lerp(x, [0.42, 0.43, 0.36][k], lich * 0.45), mc[k], moss));
-    cols.push(...c);
+    const mc = [0.2 + 0.08 * noise3(v.x * 9, v.y * 9, v.z * 9), 0.28 + 0.08 * noise3(v.x * 9 + 3, v.y * 9, v.z * 9), 0.08];
+    c = c.map((x, k) => lerp(x, mc[k], moss));
+    // darker in crevices and near the ground
+    const ao = 0.6 + 0.4 * smoothstep(-0.15 * sx, 0.3 * sx, v.y);
+    cols.push(...c.map((x) => x * ao));
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
   geo.computeBoundingSphere();
   return geo;
+}
+// tri-planar stone texture + relief for any mesh (works with instancing)
+function stonePatch(mat, tex, scale = 0.55, bump = 0.06) {
+  mat.map = null;
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.rockMap = { value: tex.rock.map }; sh.uniforms.rockH = { value: tex.rock.height };
+    sh.vertexShader = 'varying vec3 vOP; varying vec3 vON;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vOP = position; vON = normal;');
+    sh.fragmentShader = 'varying vec3 vOP; varying vec3 vON; uniform sampler2D rockMap, rockH;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+      vec3 tw = pow(abs(normalize(vON)), vec3(4.0)); tw /= (tw.x + tw.y + tw.z);
+      vec3 sp = vOP * ${scale.toFixed(3)};
+      vec3 rockC = texture2D(rockMap, sp.zy).rgb * tw.x + texture2D(rockMap, sp.xz).rgb * tw.y + texture2D(rockMap, sp.xy).rgb * tw.z;
+      float rockHt = texture2D(rockH, sp.zy).r * tw.x + texture2D(rockH, sp.xz).r * tw.y + texture2D(rockH, sp.xy).r * tw.z;
+      diffuseColor.rgb *= rockC * 1.35;`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { vec2 dH = vec2(dFdx(rockHt), dFdy(rockHt)) * ${bump.toFixed(3)} * 12.0;
+        vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), vN = normal;
+        vec3 R1 = cross(sy, vN), R2 = cross(vN, sx); float det = dot(sx, R1) * faceDirection;
+        normal = normalize(abs(det) * vN - sign(det) * (dH.x * R1 + dH.y * R2)); }`);
+  };
+  mat.customProgramCacheKey = () => 'stone' + scale + bump;
+  return mat;
 }
 const mossCol = (seed, thr) => (p, n) => {
   const m = clamp((n.y - thr) * 3 + (vnoise(p.x * 1.3 + seed, p.z * 1.3 + p.y) - 0.5) * 1.6, 0, 1);

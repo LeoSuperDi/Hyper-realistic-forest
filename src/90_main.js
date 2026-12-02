@@ -2,10 +2,11 @@
 //  Boot & main loop
 // ============================================================================
 let started = false;
+const TEX = {};
 async function boot() {
   setupRenderer();
   await progress('Growing bark…');
-  const tex = { oak: barkOak(), birch: barkBirch(), pine: barkPine() };
+  const tex = TEX; Object.assign(tex, { oak: barkOak(), birch: barkBirch(), pine: barkPine(), rock: rockTexture() });
   await progress('Scattering leaf litter…');
   tex.ground = groundLitter();
   await progress('Drawing leaves, needles and fronds…');
@@ -13,12 +14,14 @@ async function boot() {
   tex.water = waterNormals();
   makeMaterials(tex);
   await progress('Shaping the land…');
+  buildRiver();
   bakeHeightGrid();
   bakeWorldMap();
   scene.add(makeSky());
   makeEnvironment();
   makeTerrain(tex);
   makeWater(tex);
+  makeCaves(tex);
   await progress('Growing the forest…');
   populate(tex);
   makeGrass();
@@ -97,5 +100,5 @@ function loop(now) {
   Post.render();
   if (pendingCapture) { (pendingCapture === 'cookie' ? Notebook.cookie : Notebook.data[pendingCapture]).sketch = captureSketch(); pendingCapture = null; Notebook.refresh(); }
 }
-window.__wd = { QUALITY, applyQuality, Intro, Adventure, Robin, Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
+window.__wd = { TEX, RIVER, CAVES, LAKE, MARSH, START, QUALITY, applyQuality, Intro, Adventure, Robin, Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
 boot().catch((e) => { $('loadmsg').textContent = 'Error: ' + e.message; console.error(e); });

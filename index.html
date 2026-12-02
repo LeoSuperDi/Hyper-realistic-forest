@@ -138,39 +138,161 @@ function pfbm(u, v, px, py, oct = 5, seed = 0) {
 function noise3(x, y, z) { return (vnoise(x + z * 1.7, y - z * 2.3) + vnoise(y * 1.3 - z, x + z * 0.7)) * 0.5; }
 
 // ---------------------------------------------------------------- the world
-const WORLD = 700, HALF = WORLD / 2, PLAY = HALF - 45;
-const POND = { x: 70, z: -60, r: 30, level: 0 };
-const pathZ = (x) => 22 * Math.sin(x * 0.011) + 9 * Math.sin(x * 0.029 + 1.3) + 3 * Math.sin(x * 0.07 + 0.4);
-const pathDist = (x, z) => Math.abs(z - pathZ(x)) / Math.sqrt(1 + Math.pow(0.24 * Math.cos(x * 0.011) + 0.26 * Math.cos(x * 0.029 + 1.3), 2));
-// broad valleys, ridges, rolling hills and knolls (the smooth base the trail follows)
-const baseHeight = (x, z) => (fbm(x * 0.0035 + 10, z * 0.0035 - 3, 5) - 0.5) * 46 + (fbm(x * 0.011 + 3, z * 0.011 + 8, 4) - 0.5) * 14;
-function rawHeight(x, z) {
-  let h = baseHeight(x, z);
-  // shallow gullies where water would run after rain
-  h -= Math.pow(1 - Math.abs(2 * fbm(x * 0.007 - 20, z * 0.007 + 40, 3) - 1), 6) * 4.5;
-  // banks, dips and mounds
-  h += (fbm(x * 0.04, z * 0.04, 3) - 0.5) * 3.2;
-  // mossy hummocks and root mounds underfoot
-  h += Math.pow(vnoise(x * 0.22 + 7, z * 0.22 - 3), 3) * 0.9 + (vnoise(x * 0.5, z * 0.5) - 0.5) * 0.18;
+// A 1 km valley: woodland and meadows in the west where you wake, spruce forest
+// rising to the Greyhorn Peaks in the north, heather highlands in the north-west,
+// a river that falls into Kingfisher Gorge and runs south into Glassmere Lake,
+// Mistfen Marsh in the south-west, and the Elder Grove at the heart.
+const WORLD = 1000, HALF = WORLD / 2, PLAY = HALF - 45;
+const START = { x: -330, z: 20 };
+const POND = { x: -150, z: 140, r: 26, level: 0 };
+const LAKE = { x: 190, z: 305, r: 118, level: 0 };
+const MARSH = { x: -240, z: 300, r: 190, level: 0 };
+const pathZ = (x) => 30 * Math.sin(x * 0.007) + 12 * Math.sin(x * 0.021 + 1.3) + 4 * Math.sin(x * 0.06 + 0.4);
+const pathDist = (x, z) => Math.abs(z - pathZ(x)) / Math.sqrt(1 + Math.pow(0.21 * Math.cos(x * 0.007) + 0.252 * Math.cos(x * 0.021 + 1.3) + 0.24 * Math.cos(x * 0.06 + 0.4), 2));
+// domain-warped region coordinates so borders wander naturally
+const warp = (x, z) => [x + (fbm(x * 0.004 + 3, z * 0.004 - 7, 3) - 0.5) * 140, z + (fbm(x * 0.004 - 11, z * 0.004 + 5, 3) - 0.5) * 140];
+const alpine = (x, z) => { const [, wz] = warp(x, z); return smoothstep(-250, -350, wz); };
+const conifer = (x, z) => { const [, wz] = warp(x, z); return smoothstep(-40, -150, wz); };
+const marshW = (x, z) => { const [wx, wz] = warp(x, z); return smoothstep(MARSH.r, MARSH.r * 0.55, Math.hypot(wx - MARSH.x, wz - MARSH.z)); };
+const elder = (x, z) => smoothstep(125, 70, Math.hypot(x - 60, z - 60));
+const startClear = (x, z) => smoothstep(16, 9, Math.hypot(x - START.x, z - START.z));
+// broad valleys, ridges, rolling hills and knolls; the land climbs toward the northern peaks
+const baseHeight = (x, z) => (fbm(x * 0.0032 + 10, z * 0.0032 - 3, 5) - 0.5) * 44 + (fbm(x * 0.011 + 3, z * 0.011 + 8, 4) - 0.5) * 13 - z * 0.035;
+function detailHeight(x, z) {
+  let h = -Math.pow(1 - Math.abs(2 * fbm(x * 0.007 - 20, z * 0.007 + 40, 3) - 1), 6) * 4.5; // gullies
+  h += (fbm(x * 0.04, z * 0.04, 3) - 0.5) * 3.2;                                          // banks, dips, mounds
+  h += Math.pow(vnoise(x * 0.22 + 7, z * 0.22 - 3), 3) * 0.9 + (vnoise(x * 0.5, z * 0.5) - 0.5) * 0.18; // hummocks
   return h;
 }
-POND.level = rawHeight(POND.x, POND.z) - 0.8;
-// distinct regions: rocky heather highlands, and an ancient mossy old-growth grove
-const START = { x: -150, z: 0 }; START.z = pathZ(START.x);
-const rocky = (x, z) => smoothstep(0.56, 0.68, fbm(x * 0.0042 + 77, z * 0.0042 - 31, 3)) * smoothstep(70, 140, Math.hypot(x - START.x, z - START.z)) * smoothstep(4, 14, pathDist(x, z));
-const oldgrowth = (x, z) => smoothstep(0.56, 0.68, fbm(x * 0.0048 - 40, z * 0.0048 + 90, 3)) * (1 - rocky(x, z)) * smoothstep(50, 100, Math.hypot(x - START.x, z - START.z));
-function height(x, z) {
+const rawHeight = (x, z) => baseHeight(x, z) + detailHeight(x, z);
+const rockyRaw = (x, z) => { const [wx, wz] = warp(x, z); return smoothstep(170, 90, Math.hypot(wx + 270, wz + 170)) * (1 - alpine(x, z)); };
+const rocky = (x, z) => rockyRaw(x, z) * smoothstep(4, 14, pathDist(x, z));
+const oldgrowth = (x, z) => elder(x, z) * (1 - rocky(x, z));
+
+// caves: a tunnel of capsules ending in a chamber; the hill above is part of the land
+const CAVES = [
+  { name: 'Hollow Hill', x: -232, z: -118, ang: -2.2, len: 42, room: 9.5, hill: 18 },
+  { name: 'Behind the Falls', fall: true, len: 30, room: 8, hill: 0 },
+];
+const SINKHOLES = [{ x: 120, z: -60, r: 9, d: 12 }, { x: -60, z: 240, r: 7, d: 9 }, { x: -380, z: -210, r: 8, d: 11 }];
+
+// the river: from snowmelt in the peaks, over the falls, through the gorge, into the lake
+const RIVER = { pts: [], grid: new Map(), fall: null };
+const RIVER_CTRL = [[330, -470], [300, -385], [278, -300], [268, -232], [252, -172], [236, -112], [242, -30], [270, 42], [262, 120], [232, 190], [206, 238]];
+
+function landHeight(x, z) {
+  // everything except water carving (used to work out where water can sit)
   let h = rawHeight(x, z);
-  const rk = rocky(x, z);
-  if (rk > 0) h += rk * (5 + 7 * (1 - Math.abs(2 * fbm(x * 0.028 + 5, z * 0.028 - 9, 4) - 1)));
+  const al = alpine(x, z);
+  if (al > 0) h += al * (38 + 120 * Math.pow(1 - Math.abs(2 * fbm(x * 0.0045 + 50, z * 0.0045 - 20, 5) - 1), 1.6) * smoothstep(-260, -470, z));
+  const rk = rockyRaw(x, z);
+  if (rk > 0) h += rk * (6 + 9 * (1 - Math.abs(2 * fbm(x * 0.028 + 5, z * 0.028 - 9, 4) - 1)));
+  // wake-up knoll with a view over the valley
+  h += 7 * smoothstep(60, 0, Math.hypot(x - START.x, z - START.z));
+  for (const c of CAVES) if (c.hill) h += c.hill * smoothstep(42, 6, Math.hypot(x - (c.x + Math.cos(c.ang) * 26), z - (c.z + Math.sin(c.ang) * 26)));
   const pd = pathDist(x, z);
-  h = lerp(h, baseHeight(x, z) - 0.1, smoothstep(3, 0.6, pd) * 0.45); // a faint deer trail: only lightly worn
-  const dp = Math.hypot(x - POND.x, z - POND.z);
-  const t = clamp(dp / POND.r, 0, 1);
-  const bowl = POND.level - 2.6 * (1 - t * t) + Math.max(0, dp - POND.r) * 0.12 + 0.12;
-  h = lerp(h, bowl, smoothstep(POND.r + 16, POND.r - 2, dp));
+  h = lerp(h, baseHeight(x, z) - 0.1 + (al + rk) * 8, smoothstep(3, 0.6, pd) * 0.45 * (1 - al));
   const e = Math.max(Math.abs(x), Math.abs(z));
-  h += smoothstep(HALF - 80, HALF, e) * 34 * (0.6 + 0.8 * vnoise(x * 0.02, z * 0.02));
+  h += smoothstep(HALF - 90, HALF, e) * 40 * (0.6 + 0.8 * vnoise(x * 0.02, z * 0.02));
+  return h;
+}
+function buildRiver() {
+  const curve = new THREE.CatmullRomCurve3(RIVER_CTRL.map(([x, z]) => new V3(x, 0, z)), false, 'centripetal');
+  const total = curve.getLength(), n = Math.ceil(total / 2);
+  let run = Infinity, fallS = null;
+  const fp = new V3(252, 0, -172);
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, p = curve.getPointAt(t), s = t * total;
+    if (fallS === null && p.distanceTo(fp) < 2.5) fallS = s;
+    run = Math.min(run, landHeight(p.x, p.z) - 1.4);
+    RIVER.pts.push({ x: p.x, z: p.z, s, L: run, w: 3.2 + 4.2 * t });
+  }
+  // the falls: a sheer 15 m drop, then a gorge below
+  for (const q of RIVER.pts) if (q.s > fallS) q.L = Math.min(q.L, RIVER.pts.find((r) => r.s >= fallS).L - 15 * smoothstep(fallS, fallS + 3, q.s) - (q.s - fallS) * 0.012);
+  // monotonic again after the drop
+  for (let i = 1; i < RIVER.pts.length; i++) RIVER.pts[i].L = Math.min(RIVER.pts[i].L, RIVER.pts[i - 1].L - 0.002);
+  RIVER.fallS = fallS; RIVER.total = total;
+  const f = RIVER.pts.find((r) => r.s >= fallS);
+  RIVER.fall = { x: f.x, z: f.z, top: f.L, bottom: f.L - 15 };
+  for (const [i, q] of RIVER.pts.entries()) { const k = `${Math.floor(q.x / 24)},${Math.floor(q.z / 24)}`; if (!RIVER.grid.has(k)) RIVER.grid.set(k, []); RIVER.grid.get(k).push(i); }
+  LAKE.level = RIVER.pts[RIVER.pts.length - 1].L - 0.15;
+  MARSH.level = landHeight(MARSH.x, MARSH.z) - 0.6;
+  POND.level = landHeight(POND.x, POND.z) - 0.8;
+  // cave behind the falls: starts at the plunge pool, runs into the cliff upstream
+  const cf = CAVES[1], up = RIVER.pts.find((r) => r.s >= fallS - 6);
+  const dx = up.x - f.x, dz = up.z - f.z, dl = Math.hypot(dx, dz);
+  cf.x = f.x + dz / dl * 7 - dx / dl * 2; cf.z = f.z - dx / dl * 7 - dz / dl * 2; cf.ang = Math.atan2(dz, dx) + 0.5;
+  for (const c of CAVES) buildCaveShape(c);
+}
+// nearest river sample: {d, q, i}
+function riverNear(x, z) {
+  let best = null, bd = 1e9;
+  const cx = Math.floor(x / 24), cz = Math.floor(z / 24);
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+    const l = RIVER.grid.get(`${cx + i},${cz + j}`); if (!l) continue;
+    for (const k of l) { const q = RIVER.pts[k], d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < bd) { bd = d; best = k; } }
+  }
+  return best === null ? null : { d: Math.sqrt(bd), q: RIVER.pts[best], i: best };
+}
+const gorge = (x, z) => { const r = riverNear(x, z); return r && r.q.s > RIVER.fallS - 4 && r.q.s < RIVER.total * 0.78 ? smoothstep(60, 20, r.d) : 0; };
+
+function buildCaveShape(c) {
+  const fy = (x, z) => landHeight(x, z);
+  const dir = new V3(Math.cos(c.ang), 0, Math.sin(c.ang));
+  const e = new V3(c.x, 0, c.z);
+  e.y = c.fall ? RIVER.fall.bottom + 0.4 : fy(c.x, c.z) - 0.4;
+  const R = 3.3;
+  c.segs = [];
+  let p = e.clone().add(new V3(0, 2.3, 0)).addScaledVector(dir, -4);
+  const steps = 4;
+  for (let k = 1; k <= steps; k++) {
+    const q = e.clone().addScaledVector(dir, (c.len * k) / steps).add(new V3(Math.sin(k * 1.9) * 4, 2.3 - k * 0.8, Math.cos(k * 1.3) * 3));
+    c.segs.push({ a: p.clone(), b: q.clone(), r: R * (1 + 0.15 * Math.sin(k)) });
+    p = q;
+  }
+  c.room = { c: p.clone().add(new V3(0, c.room * 0.35, 0)).addScaledVector(dir, c.room * 0.6), r: c.room };
+  c.entrance = e;
+}
+// signed distance to the open air inside any cave (negative = inside)
+function caveSDF(x, y, z) {
+  let d = 1e9;
+  for (const c of CAVES) {
+    if (!c.segs) continue;
+    for (const s of c.segs) d = smin(d, sdRoundCone(x, y, z, [s.a.x, s.a.y, s.a.z], [s.b.x, s.b.y, s.b.z], s.r, s.r), 2.0);
+    d = smin(d, Math.hypot(x - c.room.c.x, (y - c.room.c.y) * 1.5, z - c.room.c.z) - c.room.r, 3.0);
+  }
+  return d;
+}
+
+function height(x, z) {
+  let h = landHeight(x, z);
+  // marsh: flat wet ground with pools
+  const mw = marshW(x, z);
+  if (mw > 0) h = lerp(h, MARSH.level + 0.35 + (fbm(x * 0.05 + 4, z * 0.05, 3) - 0.5) * 1.8, mw);
+  // the woodland pond
+  const dp = Math.hypot(x - POND.x, z - POND.z), tp = clamp(dp / POND.r, 0, 1);
+  h = lerp(h, POND.level - 2.4 * (1 - tp * tp) + Math.max(0, dp - POND.r) * 0.12 + 0.12, smoothstep(POND.r + 16, POND.r - 2, dp));
+  // the lake
+  const dl = Math.hypot(x - LAKE.x, z - LAKE.z), tl = clamp(dl / LAKE.r, 0, 1);
+  const lakeBed = LAKE.level - 7 * (1 - tl * tl) + Math.max(0, dl - LAKE.r) * 0.1 + 0.1;
+  h = lerp(h, Math.min(h, lakeBed), smoothstep(LAKE.r + 40, LAKE.r - 4, dl));
+  // river channel; steep cliffs in the gorge
+  if (RIVER.pts.length) {
+    const r = riverNear(x, z);
+    if (r && r.d < 70) {
+      const q = r.q, w = q.w, inGorge = q.s > RIVER.fallS - 2 && q.s < RIVER.total * 0.78;
+      const bed = q.L - 1.1 - 0.5 * w / 7;
+      let target;
+      if (r.d < w) target = bed + (r.d / w) ** 2 * (q.L - bed + 0.5);
+      else target = q.L + 0.5 + (r.d - w) * (inGorge ? 2.4 : 0.32) + (inGorge ? Math.max(0, r.d - w - 22) * -2.0 : 0);
+      h = Math.min(h, target);
+    }
+  }
+  // sinkholes: sheer-sided pits
+  for (const s of SINKHOLES) {
+    const d = Math.hypot(x - s.x, z - s.z);
+    if (d < s.r + 6) { const floor = landHeight(s.x, s.z) - s.d; h = Math.min(h, d < s.r ? floor + (d / s.r) ** 4 * 1.5 : floor + 1.5 + (d - s.r) * 5); }
+  }
   return h;
 }
 function groundNormal(x, z) {
@@ -179,8 +301,30 @@ function groundNormal(x, z) {
 }
 // forest density and biome (0 broadleaf .. 1 conifer)
 const density = (x, z) => fbm(x * 0.012 + 40, z * 0.012 + 7, 3);
-const biome = (x, z) => smoothstep(0.42, 0.62, fbm(x * 0.004 - 20, z * 0.004 + 50, 3));
-const meadow = (x, z) => smoothstep(0.38, 0.28, density(x, z));
+const biome = (x, z) => conifer(x, z);
+const meadow = (x, z) => Math.max(smoothstep(0.38, 0.28, density(x, z)) * (1 - conifer(x, z) * 0.7), smoothstep(120, 60, Math.hypot(x - START.x, z - START.z)) * 0.8) * (1 - marshW(x, z));
+const REGIONS = [
+  ['Mistfen Marsh', (x, z) => marshW(x, z) > 0.55],
+  ['Glassmere Lake', (x, z) => Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 25],
+  ['Kingfisher Gorge', (x, z) => gorge(x, z) > 0.5],
+  ['The Greyhorn Peaks', (x, z) => alpine(x, z) > 0.55],
+  ['Heather Highlands', (x, z) => rockyRaw(x, z) > 0.5],
+  ['The Elder Grove', (x, z) => elder(x, z) > 0.55],
+  ['Pinewatch Forest', (x, z) => conifer(x, z) > 0.6],
+  ['Stitchwort Meadows', (x, z) => Math.hypot(x - START.x, z - START.z) < 130],
+  ['Whisperwood', () => true],
+];
+const regionAt = (x, z) => REGIONS.find(([, f]) => f(x, z))[0];
+// surface level of any water here (or -Infinity)
+function waterAt(x, z) {
+  let w = -Infinity;
+  const r = riverNear(x, z); if (r && r.d < r.q.w + 1.2) w = r.q.L;
+  if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 48) w = Math.max(w, LAKE.level);
+  if (marshW(x, z) > 0.15) w = Math.max(w, MARSH.level);
+  if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 14) w = Math.max(w, POND.level);
+  return w;
+}
+const wetAt = (x, z, m = 0.3) => height(x, z) < waterAt(x, z) + m;
 
 // GLSL twin of the functions the shaders need
 const GLSL_WORLD = /* glsl */`
@@ -188,8 +332,8 @@ float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx
 float vnoise2(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f*f*(3.-2.*f);
   return mix(mix(hash12(i), hash12(i+vec2(1,0)), u.x), mix(hash12(i+vec2(0,1)), hash12(i+vec2(1,1)), u.x), u.y); }
 float fbm2(vec2 p){ float s=0., a=.5; for(int i=0;i<4;i++){ s+=a*vnoise2(p); p=p*2.03+vec2(17.3,-9.1); a*=.5;} return s/.9375; }
-float pathZ(float x){ return 22.*sin(x*.011)+9.*sin(x*.029+1.3)+3.*sin(x*.07+.4); }
-float pathDist(vec2 p){ float d = .24*cos(p.x*.011)+.26*cos(p.x*.029+1.3); return abs(p.y-pathZ(p.x))/sqrt(1.+d*d); }
+float pathZ(float x){ return 30.*sin(x*.007)+12.*sin(x*.021+1.3)+4.*sin(x*.06+.4); }
+float pathDist(vec2 p){ float d = .21*cos(p.x*.007)+.252*cos(p.x*.021+1.3)+.24*cos(p.x*.06+.4); return abs(p.y-pathZ(p.x))/sqrt(1.+d*d); }
 `;
 
 // ---------------------------------------------------------------- light & mood
@@ -242,7 +386,10 @@ function paintTexture(w, h, fn, normalStrength = 2.0) {
     const i = ((h - 1 - y) * w + x) * 4;
     col[i] = clamp(c[0], 0, 255); col[i + 1] = clamp(c[1], 0, 255); col[i + 2] = clamp(c[2], 0, 255); col[i + 3] = 255;
   }
-  return { map: dataTex(col, w, h, true), normalMap: heightToNormal(hgt, w, h, normalStrength) };
+  const hb = new Uint8Array(w * h * 4);
+  let mn = 1e9, mx = -1e9; for (const v of hgt) { mn = Math.min(mn, v); mx = Math.max(mx, v); }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = ((h - 1 - y) * w + x) * 4, v = (hgt[y * w + x] - mn) / (mx - mn || 1) * 255; hb[i] = hb[i + 1] = hb[i + 2] = v; hb[i + 3] = 255; }
+  return { map: dataTex(col, w, h, true), normalMap: heightToNormal(hgt, w, h, normalStrength), height: dataTex(hb, w, h, false) };
 }
 
 // ---------------------------------------------------------------- bark
@@ -524,6 +671,49 @@ function foliageAtlas(S = 1024) {
 // atlas tile uv rects (u0,v0,u1,v1) with v up
 const TILE = [[0, 0.5, 0.5, 1], [0.5, 0.5, 1, 1], [0, 0, 0.5, 0.5], [0.5, 0, 1, 0.5]];
 
+// tileable cellular noise: distance to nearest and second-nearest feature point
+function vor2(u, v, gx, gy, seed) {
+  const x = u * gx, y = v * gy, xi = Math.floor(x), yi = Math.floor(y);
+  let f1 = 9, f2 = 9;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const cx = xi + i, cy = yi + j, wx = ((cx % gx) + gx) % gx, wy = ((cy % gy) + gy) % gy;
+    const px = cx + hash2(wx + seed * 13, wy) * 0.9 + 0.05, py = cy + hash2(wy - seed * 7, wx + 3) * 0.9 + 0.05;
+    const d = Math.hypot((px - x) / gx * 6, (py - y) / gy * 6);
+    if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) f2 = d;
+  }
+  return [f1, f2];
+}
+// real-looking stone: fine mineral grain and speckle, irregular bedding layers,
+// straight-ish joint cracks between blocks, water-stain streaks, crusty lichen
+function rockTexture() {
+  const S = 512;
+  return paintTexture(S, S, (u, v, c) => {
+    const grain = pfbm(u, v, 64, 64, 2, 61), speck = hash2(Math.floor(u * S * 1.0), Math.floor(v * S * 1.0) + 77);
+    const n = pfbm(u, v, 5, 5, 5, 52);
+    // bedding: layers of varying thickness, edges wandering a little
+    const layerCoord = v * 7 + 0.35 * pfbm(u, v, 3, 2, 3, 51);
+    const layer = Math.floor(layerCoord), lf = layerCoord - layer;
+    const layerTone = hash2(((layer % 7) + 7) % 7, 11) - 0.5;
+    const ledge = smoothstep(0.0, 0.06, lf) * smoothstep(1.0, 0.9, lf);
+    // joints between blocks (cells stretched across the bedding)
+    const [f1, f2] = vor2(u, v, 3, 5, 5);
+    const jmask = smoothstep(0.42, 0.58, pfbm(u, v, 6, 6, 3, 67));          // not every edge cracks open
+    const joint = 1 - (1 - smoothstep(0.0, 0.05, f2 - f1 + (grain - 0.5) * 0.04)) * jmask;
+    // vertical water stains
+    const stain = smoothstep(0.5, 0.8, pfbm(u, v, 12, 1, 3, 63)) * 0.35;
+    let tone = 0.72 + 0.32 * (n - 0.5) * 2 + 0.16 * layerTone + 0.1 * (grain - 0.5);
+    tone *= 1 - stain;
+    let R = 138 * tone, G = 131 * tone, B = 120 * tone;
+    if (speck > 0.985) { R += 55; G += 55; B += 50; } else if (speck < 0.012) { R *= 0.55; G *= 0.55; B *= 0.55; }
+    // small crusty lichen rosettes (pale grey-green, the odd orange)
+    const lp = pfbm(u, v, 30, 30, 2, 64), lich = smoothstep(0.72, 0.75, lp) * smoothstep(0.5, 0.65, pfbm(u, v, 4, 4, 2, 65)) * 0.7;
+    const orange = pfbm(u, v, 3, 3, 2, 66) > 0.62;
+    if (lich > 0) { const L = orange ? [168, 120, 60] : [158, 162, 136]; R = lerp(R, L[0], lich * 0.8); G = lerp(G, L[1], lich * 0.8); B = lerp(B, L[2], lich * 0.8); }
+    const dark = (0.45 + 0.55 * joint) * (0.86 + 0.14 * ledge);
+    c[0] = R * dark; c[1] = G * dark; c[2] = B * dark;
+    return n * 0.5 + grain * 0.25 + ledge * 0.25 - (1 - joint) * 0.9 + lich * 0.05;
+  }, 4.0);
+}
 function waterNormals() {
   const S = 256, hgt = new Float32Array(S * S);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) hgt[y * S + x] = pfbm(x / S, y / S, 8, 8, 4, 33);
@@ -794,35 +984,73 @@ function makeFern(seed) {
 }
 
 // ---------------------------------------------------------------- rocks, deadwood, fungi
-function makeRock(seed, sx = 1, sy = 0.65) {
-  const geo = new THREE.IcosahedronGeometry(1, 5);
-  const pos = geo.attributes.position, cols = [];
+// fractured boulder: a lumpy core sliced by a few random fracture planes (sharp faces,
+// rounded elsewhere), slight strata ridges, crisp normals only across the cuts
+function makeRock(seed, sx = 1, sy = 0.65, detail = 4) {
+  const rng = mulberry32(seed * 977 + 3);
+  const geo = new THREE.IcosahedronGeometry(1, detail);
+  const pos = geo.attributes.position;
   const o = seed * 7.13;
+  const planes = [];
+  for (let k = 0; k < 7; k++) {
+    const n = k === 0 ? new V3(rng() - 0.5, 2.5, rng() - 0.5).normalize() : randUnit(rng);
+    planes.push([n, 0.55 + rng() * 0.3]);
+  }
   for (let i = 0; i < pos.count; i++) {
     const v = new V3().fromBufferAttribute(pos, i);
-    const d = 0.38 * (noise3(v.x * 0.9 + o, v.y * 0.9, v.z * 0.9) - 0.5) * 2 + 0.16 * (noise3(v.x * 2.4, v.y * 2.4 + o, v.z * 2.4) - 0.5) * 2 + 0.05 * (noise3(v.x * 7, v.y * 7, v.z * 7 + o) - 0.5) * 2;
-    // terraced facets
-    const f = Math.round(d * 6) / 6;
-    v.multiplyScalar(1 + lerp(d, f, 0.35));
+    const d = 0.3 * (noise3(v.x * 0.9 + o, v.y * 0.9, v.z * 0.9) - 0.5) * 2 + 0.1 * (noise3(v.x * 2.6, v.y * 2.6 + o, v.z * 2.6) - 0.5) * 2;
+    v.multiplyScalar(1 + d);
+    for (const [n, off] of planes) { const t = v.dot(n); if (t > off) v.addScaledVector(n, -(t - off) * 0.94); }
+    v.multiplyScalar(1 + 0.012 * Math.sin(v.y * 26 + 3 * noise3(v.x * 2, v.y * 2, v.z * 2 + o))); // strata ridges
+    v.multiplyScalar(1 + 0.02 * (noise3(v.x * 9, v.y * 9, v.z * 9 + o) - 0.5));
     v.x *= sx * 1.2; v.z *= sx; v.y *= sy * sx;
     if (v.y < -0.15 * sx) v.y = -0.15 * sx + (v.y + 0.15 * sx) * 0.25;
     pos.setXYZ(i, v.x, v.y, v.z);
   }
+  // smooth normals except across hard fracture edges
   geo.computeVertexNormals();
-  const nor = geo.attributes.normal;
+  const nor = geo.attributes.normal, acc = new Map(), key = (i) => `${pos.getX(i).toFixed(4)},${pos.getY(i).toFixed(4)},${pos.getZ(i).toFixed(4)}`;
+  for (let i = 0; i < pos.count; i++) { const k = key(i); const a = acc.get(k) || new V3(); a.add(new V3().fromBufferAttribute(nor, i)); acc.set(k, a); }
+  for (let i = 0; i < pos.count; i++) {
+    const f = new V3().fromBufferAttribute(nor, i), sm2 = acc.get(key(i)).clone().normalize();
+    const n = f.dot(sm2) > 0.8 ? sm2 : f;
+    nor.setXYZ(i, n.x, n.y, n.z);
+  }
+  const cols = [];
   for (let i = 0; i < pos.count; i++) {
     const v = new V3().fromBufferAttribute(pos, i), n = new V3().fromBufferAttribute(nor, i);
-    const g = 0.17 + 0.14 * noise3(v.x * 3 + o, v.y * 3, v.z * 3) + 0.06 * noise3(v.x * 15, v.y * 15, v.z * 15 + o);
-    let c = [g, g * 0.98, g * 0.94];
+    const g = 0.85 + 0.25 * noise3(v.x * 2 + o, v.y * 2, v.z * 2);
+    let c = [g, g * 0.98, g * 0.95];
     const moss = clamp((n.y - 0.6) * 2.0 + (noise3(v.x * 1.5 + o, v.y * 1.5, v.z * 1.5) - 0.55) * 2.2, 0, 0.85) * (0.6 + 0.4 * noise3(v.x * 6, v.y * 6, v.z * 6 + o));
-    const mc = [0.075 + 0.04 * noise3(v.x * 9, v.y * 9, v.z * 9), 0.1 + 0.04 * noise3(v.x * 9 + 3, v.y * 9, v.z * 9), 0.035];
-    const lich = smoothstep(0.62, 0.7, noise3(v.x * 4 + 9, v.y * 4, v.z * 4)) * (1 - moss);
-    c = c.map((x, k) => lerp(lerp(x, [0.42, 0.43, 0.36][k], lich * 0.45), mc[k], moss));
-    cols.push(...c);
+    const mc = [0.2 + 0.08 * noise3(v.x * 9, v.y * 9, v.z * 9), 0.28 + 0.08 * noise3(v.x * 9 + 3, v.y * 9, v.z * 9), 0.08];
+    c = c.map((x, k) => lerp(x, mc[k], moss));
+    // darker in crevices and near the ground
+    const ao = 0.6 + 0.4 * smoothstep(-0.15 * sx, 0.3 * sx, v.y);
+    cols.push(...c.map((x) => x * ao));
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
   geo.computeBoundingSphere();
   return geo;
+}
+// tri-planar stone texture + relief for any mesh (works with instancing)
+function stonePatch(mat, tex, scale = 0.55, bump = 0.06) {
+  mat.map = null;
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.rockMap = { value: tex.rock.map }; sh.uniforms.rockH = { value: tex.rock.height };
+    sh.vertexShader = 'varying vec3 vOP; varying vec3 vON;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vOP = position; vON = normal;');
+    sh.fragmentShader = 'varying vec3 vOP; varying vec3 vON; uniform sampler2D rockMap, rockH;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+      vec3 tw = pow(abs(normalize(vON)), vec3(4.0)); tw /= (tw.x + tw.y + tw.z);
+      vec3 sp = vOP * ${scale.toFixed(3)};
+      vec3 rockC = texture2D(rockMap, sp.zy).rgb * tw.x + texture2D(rockMap, sp.xz).rgb * tw.y + texture2D(rockMap, sp.xy).rgb * tw.z;
+      float rockHt = texture2D(rockH, sp.zy).r * tw.x + texture2D(rockH, sp.xz).r * tw.y + texture2D(rockH, sp.xy).r * tw.z;
+      diffuseColor.rgb *= rockC * 1.35;`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { vec2 dH = vec2(dFdx(rockHt), dFdy(rockHt)) * ${bump.toFixed(3)} * 12.0;
+        vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), vN = normal;
+        vec3 R1 = cross(sy, vN), R2 = cross(vN, sx); float det = dot(sx, R1) * faceDirection;
+        normal = normalize(abs(det) * vN - sign(det) * (dH.x * R1 + dH.y * R2)); }`);
+  };
+  mat.customProgramCacheKey = () => 'stone' + scale + bump;
+  return mat;
 }
 const mossCol = (seed, thr) => (p, n) => {
   const m = clamp((n.y - thr) * 3 + (vnoise(p.x * 1.3 + seed, p.z * 1.3 + p.y) - 0.5) * 1.6, 0, 1);
@@ -989,7 +1217,7 @@ function setupRenderer() {
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   document.body.prepend(renderer.domElement);
   scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(FOG_COLOR.clone(), 0.0042);
+  scene.fog = new THREE.FogExp2(FOG_COLOR.clone(), 0.0026);
   camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.05, 1200);
   scene.add(camera);
 
@@ -1099,92 +1327,178 @@ function makeMaterials(tex) {
   MATS.birch = windPatch(new THREE.MeshStandardMaterial({ map: tex.birch.map, normalMap: tex.birch.normalMap, roughness: 0.8, vertexColors: true }));
   MATS.pine = windPatch(new THREE.MeshStandardMaterial({ map: tex.pine.map, normalMap: tex.pine.normalMap, normalScale: new THREE.Vector2(1.5, 1.5), roughness: 0.95, vertexColors: true }));
   MATS.deadwood = new THREE.MeshStandardMaterial({ map: tex.oak.map, normalMap: tex.oak.normalMap, normalScale: new THREE.Vector2(1.5, 1.5), roughness: 0.95, vertexColors: true, color: new THREE.Color(0.85, 0.82, 0.78) });
-  MATS.rock = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, normalMap: tex.pine.normalMap, normalScale: new THREE.Vector2(1.2, 1.2) });
+  MATS.rock = stonePatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 }), tex, 0.5, 0.07);
   MATS.plain = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
   MATS.shroom = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45 });
 }
 
 // ---------------------------------------------------------------- terrain
 let terrain;
+// cave openings: the terrain is cut away where it passes through a cave tunnel
+function caveUniforms() {
+  const A = [], B = [], Rm = [];
+  for (const c of CAVES) { for (const sgm of c.segs) { A.push(new THREE.Vector4(sgm.a.x, sgm.a.y, sgm.a.z, sgm.r)); B.push(new THREE.Vector4(sgm.b.x, sgm.b.y, sgm.b.z, 0)); } Rm.push(new THREE.Vector4(c.room.c.x, c.room.c.y, c.room.c.z, c.room.r)); }
+  while (A.length < 10) { A.push(new THREE.Vector4(0, -999, 0, 0.01)); B.push(new THREE.Vector4(0, -999, 0, 0)); }
+  return { cA: { value: A }, cB: { value: B }, cRoom: { value: Rm } };
+}
+const GLSL_CAVE = `
+uniform vec4 cA[10]; uniform vec4 cB[10]; uniform vec4 cRoom[2];
+float capsuleD(vec3 p, vec3 a, vec3 b, float r){ vec3 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h) - r; }
+float caveD(vec3 p){ float d = 1e9; for (int i = 0; i < 10; i++) d = min(d, capsuleD(p, cA[i].xyz, cB[i].xyz, cA[i].w));
+  for (int i = 0; i < 2; i++) d = min(d, length((p - cRoom[i].xyz) * vec3(1.0, 1.5, 1.0)) - cRoom[i].w); return d; }
+`;
 function makeTerrain(tex) {
-  const SEG = 500;
+  const SEG = HG.n - 1;
   const geo = new THREE.PlaneGeometry(WORLD, WORLD, SEG, SEG);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position, uv = geo.attributes.uv;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
-    pos.setY(i, height(x, z));
+    pos.setY(i, HG.data[i]);
     uv.setXY(i, x / 3.2, -z / 3.2);
   }
   geo.computeVertexNormals();
-  const mat = new THREE.MeshStandardMaterial({ map: tex.ground.map, normalMap: tex.ground.normalMap, normalScale: new THREE.Vector2(1.6, 1.6), roughness: 0.96 });
+  const mat = new THREE.MeshStandardMaterial({ map: tex.ground.map, normalMap: tex.ground.normalMap, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.96 });
+  const cu = caveUniforms();
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.pondC = { value: new THREE.Vector3(POND.x, POND.level, POND.z) }; sh.uniforms.worldMap = { value: worldMap }; sh.uniforms.worldMap2 = { value: worldMap2 };
-    sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = 'varying vec3 vWP; uniform vec3 pondC; uniform sampler2D worldMap, worldMap2;\n' + GLSL_WORLD + sh.fragmentShader.replace('#include <map_fragment>', `
+    Object.assign(sh.uniforms, cu);
+    sh.uniforms.worldMap = { value: worldMap }; sh.uniforms.worldMap2 = { value: worldMap2 }; sh.uniforms.worldMap3 = { value: worldMap3 };
+    sh.uniforms.rockMap = { value: tex.rock.map }; sh.uniforms.rockNrm = { value: tex.rock.normalMap };
+    sh.uniforms.levels = { value: new THREE.Vector4(LAKE.level, MARSH.level, POND.level, 0) };
+    sh.vertexShader = 'varying vec3 vWP; varying vec3 vWN;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(objectNormal);');
+    sh.fragmentShader = 'varying vec3 vWP; varying vec3 vWN; uniform sampler2D worldMap, worldMap2, worldMap3, rockMap, rockNrm; uniform vec4 levels;\n' + GLSL_WORLD + GLSL_CAVE + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      if (caveD(vWP) < 0.25) discard; // cave mouths`).replace('#include <map_fragment>', `
       vec2 wp = vWP.xz;
-      vec4 wm = texture2D(worldMap, (wp + ${HALF.toFixed(1)}) / ${WORLD.toFixed(1)});
+      vec2 muv = (wp + ${HALF.toFixed(1)}) / ${WORLD.toFixed(1)};
+      vec4 wm = texture2D(worldMap, muv), wm2 = texture2D(worldMap2, muv), wm3 = texture2D(worldMap3, muv);
       vec3 t1 = texture2D(map, vMapUv).rgb;
       vec3 t2 = texture2D(map, vMapUv * 0.37 + vec2(0.31, 0.17)).rgb;
       vec3 t3 = texture2D(map, mat2(0.6, -0.8, 0.8, 0.6) * vMapUv * 1.7 + vec2(0.7, 0.2)).rgb;
       float macro = fbm2(wp * 0.035);
       vec3 litter = mix(t1, t2, smoothstep(0.3, 0.7, vnoise2(wp * 0.11)));
       litter = mix(litter, t3, smoothstep(0.35, 0.65, vnoise2(wp * 0.23 + 7.0)) * 0.6);
-      litter *= 0.7 + 0.6 * macro;
-      // conifer needle bed: rusty, finer, flatter
+      litter *= 0.78 + 0.45 * macro;
       float needle = smoothstep(0.35, 0.75, wm.r);
       vec3 needleC = vec3(0.2, 0.11, 0.05) * (0.7 + 0.6 * vnoise2(wp * 6.0)) * (0.8 + 0.4 * vnoise2(wp * 40.0));
       litter = mix(litter, needleC, needle * 0.75);
-      // damp hollows, darker under dense canopy, drier sunny patches
-      litter *= mix(1.0, 0.72, smoothstep(0.5, 0.75, wm.g));
-      litter *= mix(0.55, 1.05, smoothstep(0.25, 0.75, fbm2(wp * 0.09 + 3.0))) * 0.88;
-      litter = mix(litter, litter * vec3(0.78, 0.82, 0.7), smoothstep(0.45, 0.7, vnoise2(wp * 0.05 + 9.0))); // damp, darker earth
-      // moss carpets
-      float moss = max(wm.a * (0.55 + 0.45 * vnoise2(wp * 0.9)) * smoothstep(0.2, 0.6, vnoise2(wp * 0.3)), smoothstep(0.62, 0.8, vnoise2(wp * 0.12 + 21.0)) * 0.7);
-      vec3 mossC = mix(vec3(0.07, 0.11, 0.025), vec3(0.16, 0.22, 0.05), vnoise2(wp * 1.7));
-      vec4 wm2 = texture2D(worldMap2, (wp + ${HALF.toFixed(1)}) / ${WORLD.toFixed(1)});
+      litter *= mix(1.0, 0.8, smoothstep(0.5, 0.75, wm.g));
+      litter = mix(litter, litter * vec3(0.8, 0.84, 0.74), smoothstep(0.45, 0.7, vnoise2(wp * 0.05 + 9.0)));
+      float moss = max(wm.a * (0.55 + 0.45 * vnoise2(wp * 0.9)) * smoothstep(0.2, 0.6, vnoise2(wp * 0.3)), smoothstep(0.62, 0.8, vnoise2(wp * 0.12 + 21.0)) * 0.6);
       moss = max(moss, wm2.g * (0.6 + 0.4 * vnoise2(wp * 0.7)));
+      vec3 mossC = mix(vec3(0.07, 0.11, 0.025), vec3(0.16, 0.22, 0.05), vnoise2(wp * 1.7));
       vec3 col = mix(litter, mossC * (0.8 + 0.4 * t1.g * 2.0), moss);
-      // highlands: grey gravel, bare rock, heather
-      float rk = wm2.r;
+      // highlands: gravel and heather
       vec3 gravel = vec3(0.2, 0.19, 0.17) * (0.55 + 0.6 * vnoise2(wp * 4.0) + 0.3 * vnoise2(wp * 23.0));
       vec3 heather = mix(vec3(0.13, 0.07, 0.1), vec3(0.2, 0.12, 0.15), vnoise2(wp * 2.0));
-      col = mix(col, mix(gravel, heather, smoothstep(0.4, 0.7, vnoise2(wp * 0.25))), rk * 0.85);
-      // grassy meadows (matches grass density)
-      float meadow = wm.b;
-      col = mix(col, vec3(0.12, 0.15, 0.05) * (0.8 + 0.4 * t1.r * 2.0), meadow * 0.65);
-      // the trail
+      col = mix(col, mix(gravel, heather, smoothstep(0.4, 0.7, vnoise2(wp * 0.25))), wm2.r * 0.85);
+      // meadows
+      col = mix(col, vec3(0.12, 0.15, 0.05) * (0.8 + 0.4 * t1.r * 2.0), wm.b * 0.6);
+      // alpine: scree and short turf
+      col = mix(col, mix(gravel * 1.1, vec3(0.13, 0.15, 0.07), vnoise2(wp * 0.4)), wm2.a * 0.8);
+      // marsh: dark peat and sphagnum
+      vec3 peat = mix(vec3(0.06, 0.05, 0.03), vec3(0.18, 0.2, 0.06), smoothstep(0.4, 0.7, vnoise2(wp * 0.6)));
+      col = mix(col, peat, wm2.b * 0.85);
+      // a faint, broken game trail
       float pd = pathDist(wp);
-      // a faint, broken game trail: narrow, wandering, fading in and out under leaves and grass
       float wob = (vnoise2(wp * 0.35) - 0.5) * 1.6 + (vnoise2(wp * 1.7) - 0.5) * 0.5;
-      float trail = smoothstep(0.95, 0.25, pd + wob * 0.5);
-      trail *= smoothstep(0.3, 0.6, vnoise2(wp * vec2(0.09, 0.09) + 4.0));    // breaks in the trail
-      trail *= smoothstep(0.35, 0.65, t1.r * 1.6 + vnoise2(wp * 2.5) * 0.5);  // litter drifts over it
-      trail *= 0.85;
-      vec3 soil = vec3(0.19, 0.135, 0.09) * (0.6 + 0.5 * vnoise2(wp * 3.0) + 0.35 * vnoise2(wp * 17.0)) * (0.8 + 0.5 * t1.r) * mix(0.75, 1.1, vnoise2(wp * 0.7));
-      col = mix(col, soil, trail);
-      // wet mud around the pond
-      float dp = length(wp - pondC.xz);
-      float wet = smoothstep(${(POND.r + 6).toFixed(1)}, ${(POND.r - 2).toFixed(1)}, dp);
-      col = mix(col, col * 0.45 + vec3(0.02, 0.025, 0.01), wet);
+      float trail = smoothstep(0.95, 0.25, pd + wob * 0.5) * smoothstep(0.3, 0.6, vnoise2(wp * 0.09 + 4.0)) * smoothstep(0.35, 0.65, t1.r * 1.6 + vnoise2(wp * 2.5) * 0.5) * 0.85;
+      vec3 soil = vec3(0.19, 0.135, 0.09) * (0.6 + 0.5 * vnoise2(wp * 3.0) + 0.35 * vnoise2(wp * 17.0)) * (0.8 + 0.5 * t1.r);
+      col = mix(col, soil, trail * (1.0 - wm2.a));
+      // river banks: pebbles and wet sand
+      vec3 bank = mix(vec3(0.22, 0.2, 0.17), vec3(0.32, 0.3, 0.26), vnoise2(wp * 9.0)) * (0.7 + 0.4 * vnoise2(wp * 31.0));
+      col = mix(col, bank, wm3.r * 0.9);
+      // cliffs & steep ground become bare stratified rock (tri-planar)
+      vec3 an = abs(normalize(vWN)); an = pow(an, vec3(4.0)); an /= (an.x + an.y + an.z);
+      vec3 rk = texture2D(rockMap, vWP.zy * 0.11).rgb * an.x + texture2D(rockMap, vWP.xz * 0.11).rgb * an.y + texture2D(rockMap, vWP.xy * 0.11).rgb * an.z;
+      float cliff = smoothstep(0.62, 0.42, normalize(vWN).y);
+      col = mix(col, rk * mix(vec3(1.0), vec3(0.85, 0.9, 0.78), moss), cliff);
+      // snow on the peaks
+      float snow = smoothstep(92.0, 104.0, vWP.y + (vnoise2(wp * 0.05) - 0.5) * 22.0) * smoothstep(0.45, 0.7, normalize(vWN).y);
+      col = mix(col, vec3(0.86, 0.88, 0.92) * (0.92 + 0.08 * vnoise2(wp * 3.0)), snow);
+      // wet margins
+      float wetL = max(max(smoothstep(levels.x + 0.7, levels.x, vWP.y) * step(length(wp - vec2(${LAKE.x.toFixed(1)}, ${LAKE.z.toFixed(1)})), ${(LAKE.r + 45).toFixed(1)}),
+                       smoothstep(levels.y + 0.4, levels.y, vWP.y) * wm2.b), smoothstep(levels.z + 0.6, levels.z, vWP.y) * step(length(wp - vec2(${POND.x.toFixed(1)}, ${POND.z.toFixed(1)})), ${(POND.r + 16).toFixed(1)}));
+      wetL = max(wetL, wm3.g);
+      col = mix(col, col * 0.5 + vec3(0.015, 0.02, 0.01), wetL);
       diffuseColor.rgb *= col;
-    `).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-      roughnessFactor = mix(roughnessFactor, 0.35, smoothstep(${(POND.r + 3).toFixed(1)}, ${(POND.r - 2).toFixed(1)}, length(vWP.xz - pondC.xz)));`);
+      float rockyness = max(cliff, snow * 0.4);`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      roughnessFactor = mix(roughnessFactor, 0.3, wetL);
+      roughnessFactor = mix(roughnessFactor, 0.6, snow);`);
   };
+  mat.customProgramCacheKey = () => 'terrain2';
   terrain = new THREE.Mesh(geo, mat);
-  terrain.receiveShadow = true;
+  terrain.receiveShadow = true; terrain.castShadow = true;
   scene.add(terrain);
 }
 
-let water;
+// ---------------------------------------------------------------- water: lake, marsh, pond, river and falls
+let water, waterMats = [];
+function waterMaterial(tex, color, opacity, flow) {
+  const n = tex.water;
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.05, metalness: 0.0, normalMap: n, normalScale: new THREE.Vector2(0.4, 0.4), envMapIntensity: 1.3, transparent: true, opacity, vertexColors: !!flow, depthWrite: false });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = U.time;
+    sh.vertexShader = 'varying vec3 vWPw;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWPw = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'uniform float uTime; varying vec3 vWPw;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', flow ? `
+      vec2 fuv = vNormalMapUv;
+      float spd = 0.35 + vColor.g * 1.8;
+      vec3 n1 = texture2D(normalMap, fuv * vec2(1.0, 1.0) + vec2(0.0, -uTime * spd)).xyz * 2.0 - 1.0;
+      vec3 n2 = texture2D(normalMap, fuv * vec2(1.7, 0.6) + vec2(0.31, -uTime * spd * 0.7)).xyz * 2.0 - 1.0;
+      vec3 mapN = normalize(n1 + n2); mapN.xy *= normalScale * (1.0 + vColor.g * 2.0);
+      normal = normalize(tbn * mapN);` : `
+      vec2 fuv = vWPw.xz * 0.06;
+      vec3 n1 = texture2D(normalMap, fuv + vec2(uTime * 0.012, uTime * 0.008)).xyz * 2.0 - 1.0;
+      vec3 n2 = texture2D(normalMap, fuv * 1.9 + vec2(-uTime * 0.009, uTime * 0.014)).xyz * 2.0 - 1.0;
+      vec3 mapN = normalize(n1 + n2); mapN.xy *= normalScale;
+      normal = normalize(tbn * mapN);`).replace('#include <color_fragment>', flow ? `#include <color_fragment>
+      { float foam = vColor.g; float fn = texture2D(normalMap, vNormalMapUv * 2.0 + vec2(0.0, -uTime * (0.6 + foam * 2.5))).r;
+        diffuseColor.rgb = mix(diffuse, vec3(0.92, 0.95, 0.96), clamp(foam * (0.55 + fn), 0.0, 1.0));
+        diffuseColor.a = mix(opacity, 0.92, foam); }` : '#include <color_fragment>');
+  };
+  m.customProgramCacheKey = () => 'water' + (flow ? 'f' : 's') + color.getHexString();
+  waterMats.push(m);
+  return m;
+}
 function makeWater(tex) {
-  const n = tex.water; n.repeat.set(10, 10);
-  const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.02, 0.035, 0.03), roughness: 0.06, metalness: 0.0, normalMap: n, normalScale: new THREE.Vector2(0.35, 0.35), envMapIntensity: 1.4, transparent: true, opacity: 0.92 });
-  water = new THREE.Mesh(new THREE.CircleGeometry(POND.r + 14, 64), mat);
-  water.rotation.x = -Math.PI / 2;
-  water.position.set(POND.x, POND.level, POND.z);
-  water.receiveShadow = true;
-  scene.add(water);
+  const still = (cx, cz, r, level, color, op) => {
+    const w = new THREE.Mesh(new THREE.CircleGeometry(r, 96), waterMaterial(tex, color, op, false));
+    w.rotation.x = -Math.PI / 2; w.position.set(cx, level, cz); w.receiveShadow = true; w.renderOrder = 2; scene.add(w); return w;
+  };
+  water = still(POND.x, POND.z, POND.r + 14, POND.level, new THREE.Color(0.02, 0.035, 0.03), 0.92);
+  still(LAKE.x, LAKE.z, LAKE.r + 48, LAKE.level, new THREE.Color(0.015, 0.04, 0.05), 0.9);
+  still(MARSH.x, MARSH.z, MARSH.r + 30, MARSH.level, new THREE.Color(0.03, 0.035, 0.02), 0.94);
+  // river ribbon following the channel; steep stretches (the falls, rapids) turn white
+  const P = RIVER.pts, pos = [], uv = [], col = [], idx = [];
+  for (let i = 0; i < P.length; i++) {
+    const q = P[i], a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)];
+    let dx = b.x - a.x, dz = b.z - a.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+    const steep = clamp((a.L - b.L) / Math.max(0.5, Math.hypot(b.x - a.x, b.z - a.z)) * 2.5, 0, 1);
+    const w = q.w + 0.8;
+    for (const sd of [-1, 1]) {
+      pos.push(q.x - dz * w * sd, q.L + 0.05, q.z + dx * w * sd);
+      uv.push(sd > 0 ? 1 : 0, q.s / 7);
+      col.push(1, Math.max(steep, i > 0 && P[i - 1].L - q.L > 0.4 ? 1 : 0), 1);
+    }
+    if (i > 0) { const k = i * 2; idx.push(k - 2, k, k - 1, k - 1, k, k + 1); }
+  }
+  // foam on the plunge pool below the falls
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere();
+  const river = new THREE.Mesh(g, waterMaterial(tex, new THREE.Color(0.03, 0.06, 0.06), 0.82, true));
+  river.renderOrder = 2; river.receiveShadow = true; river.frustumCulled = false; scene.add(river);
+  // waterfall spray
+  const F = RIVER.fall, N = 900, sp = new Float32Array(N * 3), sd = new Float32Array(N);
+  for (let i = 0; i < N; i++) { sp[i * 3] = (Math.random() - 0.5) * 10; sp[i * 3 + 1] = Math.random(); sp[i * 3 + 2] = (Math.random() - 0.5) * 10; sd[i] = Math.random(); }
+  const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(sp, 3)); mg.setAttribute('seed', new THREE.BufferAttribute(sd, 1));
+  const mist = new THREE.Points(mg, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { time: U.time },
+    vertexShader: `uniform float time; attribute float seed; varying float vA;
+      void main(){ float t = fract(seed + time * (0.12 + seed * 0.1)); vec3 p = position * (0.4 + t * 1.2); p.y = t * 9.0 * (0.4 + seed);
+        vA = (1.0 - t) * 0.5; vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_PointSize = (40.0 + seed * 60.0) * (0.5 + t) * 10.0 / -mv.z; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `varying float vA; void main(){ float r = length(gl_PointCoord - 0.5); gl_FragColor = vec4(vec3(0.9, 0.93, 0.95), smoothstep(0.5, 0.0, r) * vA * 0.35); }`,
+  }));
+  mist.position.set(F.x, F.bottom, F.z); mist.frustumCulled = false; scene.add(mist);
 }
 
 // ---------------------------------------------------------------- instanced fields with LOD + culling
@@ -1279,21 +1593,22 @@ function populate(tex) {
   const cell = 6.2;
   for (let gx = -HALF; gx < HALF; gx += cell) for (let gz = -HALF; gz < HALF; gz += cell) {
     const x = gx + rng() * cell, z = gz + rng() * cell;
-    const dens = density(x, z), rk = rocky(x, z), og = oldgrowth(x, z);
-    if (rng() > smoothstep(0.3, 0.55, dens + og * 0.2) * 0.95 * (1 - rk * 0.88)) continue;
+    const dens = density(x, z), rk = rocky(x, z), og = oldgrowth(x, z), al = alpine(x, z), mw = marshW(x, z), gz2 = gorge(x, z);
+    const y = height(x, z);
+    const treeline = smoothstep(92, 62, y);                       // thinning to nothing up the peaks
+    if (rng() > smoothstep(0.3, 0.55, dens + og * 0.2) * 0.95 * (1 - rk * 0.88) * (1 - mw * 0.82) * treeline * (1 - startClear(x, z))) continue;
     const pdist = pathDist(x, z);
     if (pdist < 2.0 + rng() * 1.2) continue;
-    if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 3) continue;
-    const b = biome(x, z);
+    if (wetAt(x, z, 0.35) || groundNormal(x, z).y < 0.72) continue; // not in water, not on cliffs
+    const b = Math.max(biome(x, z), al);
     let kind;
     const r = rng();
-    if (r < 0.03) kind = 'snag';
+    if (r < 0.03 + mw * 0.35) kind = 'snag';
     else if (rng() < b && pdist > 4.2) kind = 'spruce';
-    else if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 30 || rng() < 0.28) kind = 'birch';
+    else if (mw > 0.2 || Math.hypot(x - POND.x, z - POND.z) < POND.r + 30 || rng() < 0.28) kind = 'birch';
     else kind = 'oak';
     const v = Math.floor(rng() * tf[kind].length);
-    const s = (0.8 + rng() * 0.45) * (kind === 'oak' ? 1 + og * 0.6 : 1) * (1 - rk * 0.35);
-    const y = height(x, z);
+    const s = (0.8 + rng() * 0.45) * (kind === 'oak' ? 1 + og * 0.6 : 1) * (1 - rk * 0.35) * lerp(0.55, 1, treeline) * (1 - gz2 * 0.15);
     const rot = rng() * TAU;
     tf[kind][v].add(x, y, z, rot, s);
     roots[kind][v].add(x, y - 0.05, z, rot, s);
@@ -1310,7 +1625,7 @@ function populate(tex) {
   const ff = ferns.map((g) => new Field([{ parts: [[g, MATS.fern, false]], dist: 70 }], 1));
   for (let gx = -HALF; gx < HALF; gx += 2.4) for (let gz = -HALF; gz < HALF; gz += 2.4) {
     const x = gx + rng() * 2.4, z = gz + rng() * 2.4;
-    if (pathDist(x, z) < 1.8 || Math.hypot(x - POND.x, z - POND.z) < POND.r + 1) continue;
+    if (pathDist(x, z) < 1.8 || alpine(x, z) > 0.6 || startClear(x, z) > 0.5 || wetAt(x, z, 0.15)) continue;
     const dens = density(x, z), fernZone = fbm(x * 0.03 + 5, z * 0.03, 3);
     const y = height(x, z);
     const og2 = oldgrowth(x, z), rk2 = rocky(x, z);
@@ -1323,17 +1638,17 @@ function populate(tex) {
   const rocks = [[1, 1.3, 0.7], [2, 0.7, 0.8], [3, 2.6, 0.55], [4, 0.4, 0.9], [5, 1.6, 0.6]].map(([s, sx, sy]) => ({ g: makeRock(s, sx, sy), r: sx * 1.1 }));
   const rf = rocks.map((r) => new Field([{ parts: [[r.g, MATS.rock, true]], dist: 230 }], r.r * 2));
   // boulder fields in the highlands
-  for (let i = 0; i < 9000; i++) {
+  for (let i = 0; i < 18000; i++) {
     const x = (rng() - 0.5) * WORLD * 0.92, z = (rng() - 0.5) * WORLD * 0.92;
-    const rk = rocky(x, z);
-    if (rk < 0.2 || rng() > rk * 0.35) continue;
+    const rk = Math.max(rocky(x, z), alpine(x, z) * 0.8, gorge(x, z) * 0.7);
+    if (rk < 0.2 || rng() > rk * 0.35 || wetAt(x, z, 0.1)) continue;
     const k = rng() < 0.35 ? 2 : rng() < 0.5 ? 0 : 4, s = 0.7 + rng() * 1.3, n = groundNormal(x, z);
     rf[k].add(x, height(x, z) - 0.25 * s, z, rng() * TAU, s, s * (0.7 + rng() * 0.5), [n.z * 0.6, -n.x * 0.6]);
     if (rocks[k].r * s > 0.7) addObstacle(x, z, rocks[k].r * s * 0.9, rocks[k].r * s * 0.9, 'rock');
   }
-  for (let i = 0; i < 520; i++) {
+  for (let i = 0; i < 1000; i++) {
     const x = (rng() - 0.5) * WORLD * 0.92, z = (rng() - 0.5) * WORLD * 0.92;
-    if (pathDist(x, z) < 2.5 || Math.hypot(x - POND.x, z - POND.z) < POND.r - 3) continue;
+    if (pathDist(x, z) < 2.5 || wetAt(x, z, -0.3) || startClear(x, z) > 0.3) continue;
     const k = rng() < 0.12 ? 2 : Math.floor(rng() * rocks.length);
     const s = 0.6 + rng() * 0.9;
     const n = groundNormal(x, z);
@@ -1345,9 +1660,9 @@ function populate(tex) {
   // fallen logs & stumps
   const logs = [37, 41, 71].map(makeLog);
   const lf = logs.map((l) => new Field([{ parts: [[l.bark, MATS.deadwood, true], [l.ends, MATS.plain, false]], dist: 200 }], l.len / 2));
-  for (let i = 0; i < 90; i++) {
+  for (let i = 0; i < 180; i++) {
     const x = (rng() - 0.5) * WORLD * 0.9, z = (rng() - 0.5) * WORLD * 0.9;
-    if (pathDist(x, z) < 5 || Math.hypot(x - POND.x, z - POND.z) < POND.r + 2 || density(x, z) < 0.35) continue;
+    if (pathDist(x, z) < 5 || wetAt(x, z, 0.3) || density(x, z) < 0.35 || alpine(x, z) > 0.5 || startClear(x, z) > 0.2) continue;
     const k = Math.floor(rng() * logs.length), rot = rng() * TAU;
     lf[k].add(x, height(x, z) - 0.12, z, rot, 1);
     const L = logs[k].len;
@@ -1355,9 +1670,9 @@ function populate(tex) {
   }
   const stumps = [43, 79].map(makeStump);
   const sf = stumps.map((s) => new Field([{ parts: [[s.bark, MATS.deadwood, true], [s.top, MATS.plain, false]], dist: 180 }], 1));
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 140; i++) {
     const x = (rng() - 0.5) * WORLD * 0.9, z = (rng() - 0.5) * WORLD * 0.9;
-    if (pathDist(x, z) < 3 || Math.hypot(x - POND.x, z - POND.z) < POND.r + 2) continue;
+    if (pathDist(x, z) < 3 || wetAt(x, z, 0.3) || alpine(x, z) > 0.5 || startClear(x, z) > 0.2) continue;
     const k = Math.floor(rng() * stumps.length), y = height(x, z);
     sf[k].add(x, y, z, rng() * TAU, 1);
     addObstacle(x, z, stumps[k].r + 0.2, stumps[k].h, 'stump');
@@ -1371,9 +1686,9 @@ function populate(tex) {
   for (const t of TREES) if (rng() < 0.12) { const a = rng() * TAU, d = t.r + 0.3 + rng() * 0.6; const x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d; mf[Math.floor(rng() * 3)].add(x, height(x, z) - 0.02, z, rng() * TAU, 0.8 + rng() * 0.6); }
   const flowers = [makeFlowers(2), makeFlowers(3)];
   const flf = flowers.map((g) => new Field([{ parts: [[g, MATS.plain, false]], dist: 50 }], 0.3));
-  for (let i = 0; i < 2600; i++) {
+  for (let i = 0; i < 6000; i++) {
     const x = (rng() - 0.5) * WORLD * 0.9, z = (rng() - 0.5) * WORLD * 0.9;
-    if (rng() > meadow(x, z) + 0.08 || pathDist(x, z) < 1.2 || Math.hypot(x - POND.x, z - POND.z) < POND.r + 1) continue;
+    if (rng() > meadow(x, z) + 0.08 || pathDist(x, z) < 1.2 || wetAt(x, z, 0.1)) continue;
     flf[Math.floor(rng() * 2)].add(x, height(x, z) - 0.01, z, rng() * TAU, 0.8 + rng() * 0.7);
   }
   mf.concat(flf).forEach((f) => FIELDS.push(f));
@@ -1388,11 +1703,14 @@ function populate(tex) {
     else { const d = new V3(r() - 0.5, 1.6, r() - 0.5).normalize(); addCard(reed, new V3(x, 0, z), new V3(d.z, 0, -d.x).normalize(), d, 0.03, h * 0.9, [0.5, 0.5, 0.5, 0.5], 0.4, 3, null, [0.3, 0.42, 0.14]); }
   }
   const rg = reed.build();
-  const reedF = new Field([{ parts: [[rg, windPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), { sway: 3 }), false]], dist: 120 }], 1.5);
-  for (let i = 0; i < 160; i++) {
-    const a = rng() * TAU, d = POND.r * (0.75 + rng() * 0.32);
-    const x = POND.x + Math.cos(a) * d, z = POND.z + Math.sin(a) * d;
-    reedF.add(x, Math.max(height(x, z), POND.level - 0.3), z, rng() * TAU, 0.8 + rng() * 0.4);
+  const reedF = new Field([{ parts: [[rg, windPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), { sway: 3 }), false]], dist: 140 }], 1.5);
+  for (let i = 0; i < 26000 && reedF.n < 2400; i++) {
+    const x = (rng() - 0.5) * WORLD * 0.94, z = (rng() - 0.5) * WORLD * 0.94;
+    const w = waterAt(x, z); if (w === -Infinity) continue;
+    const h = height(x, z), d = h - w;
+    if (d < -0.5 || d > 0.25) continue;               // the shallows and the water's edge
+    if (gorge(x, z) > 0.4) continue;
+    reedF.add(x, Math.max(h, w - 0.35), z, rng() * TAU, 0.75 + rng() * 0.5);
   }
   FIELDS.push(reedF);
   // lily pads
@@ -1402,6 +1720,13 @@ function populate(tex) {
   for (let s = 0; s < 18; s++) pad.tri(pc, ring[s + 1], ring[s]);
   const padF = new Field([{ parts: [[pad.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, side: THREE.DoubleSide }), false]], dist: 120 }], 0.4);
   for (let i = 0; i < 70; i++) { const a = rng() * TAU, d = Math.sqrt(rng()) * POND.r * 0.8; padF.add(POND.x + Math.cos(a) * d, POND.level + 0.02, POND.z + Math.sin(a) * d, rng() * TAU, 0.6 + rng() * 0.8); }
+  for (let i = 0; i < 9000 && padF.n < 900; i++) {
+    const x = (rng() - 0.5) * WORLD * 0.94, z = (rng() - 0.5) * WORLD * 0.94;
+    if (marshW(x, z) < 0.3 && Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r + 20) continue;
+    const w = waterAt(x, z), d = w - height(x, z);
+    if (d < 0.25 || d > 1.6) continue;
+    padF.add(x, w + 0.02, z, rng() * TAU, 0.6 + rng() * 0.8);
+  }
   FIELDS.push(padF);
 
   FIELDS.forEach((f) => f.finalize());
@@ -1477,9 +1802,9 @@ function updateGrass(p) {
     const h1 = hash2(i, j), h2 = hash2(j + 99, i), h3 = hash2(i - 7, j + 31);
     const x = (i + h1) * SP, z = (j + h2) * SP;
     if ((x - p.x) ** 2 + (z - p.z) ** 2 > R * R) continue;
-    const dens = meadow(x, z) * 0.95 + 0.12 + rocky(x, z) * 0.45 + smoothstep(2.5, 1.2, pathDist(x, z)) * 0.35 - smoothstep(0.6, 0.2, pathDist(x, z)) * 0.6;
-    const dp = Math.hypot(x - POND.x, z - POND.z);
-    if (h3 > dens || dp < POND.r - 1) continue;
+    const al = wm(WM.b, WM.n, x, z, 3), mw = wm(WM.b, WM.n, x, z, 2);
+    const dens = wm(WM.a, WM.n, x, z, 2) * 0.95 + 0.12 + wm(WM.b, WM.n, x, z, 0) * 0.45 + al * 0.3 + mw * 0.4 + smoothstep(2.5, 1.2, pathDist(x, z)) * 0.35 - smoothstep(0.6, 0.2, pathDist(x, z)) * 0.6;
+    if (h3 > dens || wm(WM.c, WM.cn, x, z, 2) > 0.75 || heightFast(x, z) > 98) continue;
     const sc = 0.6 + h1 * 0.8;
     pos.set(x, heightFast(x, z) - 0.03, z); q.setFromAxisAngle(new V3(0, 1, 0), h2 * TAU); s.set(sc, sc * (0.65 + 0.45 * h3 + meadow(x, z) * 0.35), sc);
     m.compose(pos, q, s); m.toArray(arr, c * 16); c++;
@@ -1532,6 +1857,77 @@ function makeEnvironment() {
 }
 
 // ============================================================================
+//  Caves: hollow tunnels meshed from a signed-distance field (Surface Nets),
+//  clipped to stay under the land, darkening with depth. Glow-worms light the
+//  Hollow Hill chamber; crystals glitter in the cave behind the falls.
+// ============================================================================
+const GLSL_HEIGHT = () => `uniform sampler2D hgTex; float landH(vec2 p){ return texture2D(hgTex, (p + ${HALF.toFixed(1)}) / ${WORLD.toFixed(1)} + 0.5 / ${HG.n.toFixed(1)}).r; }`;
+function makeCaves(tex) {
+  for (const c of CAVES) {
+    const pts = c.segs.flatMap((s) => [s.a, s.b]).concat([c.room.c]);
+    const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+    for (const p of pts) { const r = 12; mn[0] = Math.min(mn[0], p.x - r); mn[1] = Math.min(mn[1], p.y - r); mn[2] = Math.min(mn[2], p.z - r); mx[0] = Math.max(mx[0], p.x + r); mx[1] = Math.max(mx[1], p.y + r); mx[2] = Math.max(mx[2], p.z + r); }
+    const only = (x, y, z) => { let d = 1e9; for (const s of c.segs) d = smin(d, sdRoundCone(x, y, z, [s.a.x, s.a.y, s.a.z], [s.b.x, s.b.y, s.b.z], s.r, s.r), 2.0); return smin(d, Math.hypot(x - c.room.c.x, (y - c.room.c.y) * 1.5, z - c.room.c.z) - c.room.r, 3.0); };
+    const field = (x, y, z) => -(only(x, y, z) + 0.45 * (noise3(x * 0.4, y * 0.4, z * 0.4) - 0.5) + 0.15 * (noise3(x * 1.3, y * 1.3, z * 1.3) - 0.5));
+    const e = c.entrance;
+    const geo = surfaceNets(field, mn, mx, 0.4, (q, n) => {
+      const depth = Math.hypot(q.x - e.x, q.z - e.z);
+      const k = lerp(1, 0.12, smoothstep(4, 28, depth));
+      const wet = n.y > 0.5 ? 0.75 : 1;
+      return [k * wet, k * wet, k * wet * 1.02];
+    });
+    const mat = stonePatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.FrontSide }), tex, 0.4, 0.09);
+    const base = mat.onBeforeCompile;
+    mat.onBeforeCompile = (sh, r) => {
+      base(sh, r);
+      sh.uniforms.hgTex = { value: HG.tex };
+      sh.vertexShader = 'varying vec3 vCW;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vCW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = 'varying vec3 vCW;\n' + GLSL_HEIGHT() + sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (vCW.y > landH(vCW.xz) + 0.15) discard;');
+    };
+    mat.customProgramCacheKey = () => 'cave';
+    const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.castShadow = true;
+    scene.add(m); c.mesh = m;
+    // lights of the deep: glow-worms or crystals
+    const rng = mulberry32(c.name.length * 31);
+    if (!c.fall) {
+      const N = 500, P = new Float32Array(N * 3);
+      for (let i = 0; i < N; i++) { const d = randUnit(rng); d.y = Math.abs(d.y) * 0.6 + 0.4; d.normalize(); P.set([c.room.c.x + d.x * c.room.r * 0.9, c.room.c.y + d.y * c.room.r * 0.6, c.room.c.z + d.z * c.room.r * 0.9], i * 3); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+      const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: 0x7affd8, size: 0.12, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+      scene.add(pts);
+    } else {
+      const cg = new Geo();
+      for (let i = 0; i < 26; i++) {
+        const d = randUnit(rng); d.y = -Math.abs(d.y) * 0.5;
+        const b = c.room.c.clone().add(new V3(d.x * c.room.r * 0.75, -c.room.r * 0.45, d.z * c.room.r * 0.75));
+        b.y = c.room.c.y - c.room.r * 0.62;
+        for (let k = 0; k < 4; k++) { const dir = new V3(rng() - 0.5, 1.2, rng() - 0.5).normalize(), L = 0.4 + rng() * 1.2; addTube(cg, [b, b.clone().addScaledVector(dir, L * 0.8), b.clone().addScaledVector(dir, L)], [0.12 * L, 0.1 * L, 0.01], 6, 1, 1, null, () => [0.5, 0.85, 1.0]); }
+      }
+      const cm = new THREE.Mesh(cg.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.1, metalness: 0.2, emissive: 0x2a9fc8, emissiveIntensity: 1.6, transparent: true, opacity: 0.85 }));
+      scene.add(cm);
+    }
+  }
+}
+// standing inside a cave? returns floor height or null
+function caveFloorAt(x, y, z) {
+  for (const c of CAVES) {
+    if (!c.segs) continue;
+    const rm = c.room;
+    if (Math.hypot(x - rm.c.x, z - rm.c.z) < rm.r * 0.85 && y < rm.c.y + rm.r * 0.6 && y > rm.c.y - rm.r * 1.2) return rm.c.y - rm.r * 0.62 + 0.25;
+    for (const s of c.segs) {
+      const ax = s.b.x - s.a.x, az = s.b.z - s.a.z, L2 = ax * ax + az * az;
+      const t = clamp(((x - s.a.x) * ax + (z - s.a.z) * az) / L2, 0, 1);
+      const px = s.a.x + ax * t, pz = s.a.z + az * t, cy = lerp(s.a.y, s.b.y, t);
+      if (Math.hypot(x - px, z - pz) < s.r * 0.8 && y < cy + s.r && y > cy - s.r * 1.8) {
+        const floor = cy - s.r * 0.72;
+        if (floor < height(x, z) - 0.3) return floor;
+      }
+    }
+  }
+  return null;
+}
+
+// ============================================================================
 //  Forest-floor detail: a dense layer of real 3D debris streamed in around the
 //  player — curled fallen leaves, pebbles, mossy stones, twigs, fallen
 //  branches, bark chips, pinecones, moss cushions, earthworms — plus surface
@@ -1540,10 +1936,12 @@ function makeEnvironment() {
 // ============================================================================
 
 // ---- fast height/normal lookups from a pre-baked grid (matches the terrain mesh)
-const HG = { n: 501, cell: WORLD / 500, data: null };
+const HG = { n: 561, cell: WORLD / 560, data: null };
 function bakeHeightGrid() {
   HG.data = new Float32Array(HG.n * HG.n);
   for (let i = 0; i < HG.n; i++) for (let j = 0; j < HG.n; j++) HG.data[i * HG.n + j] = height(-HALF + j * HG.cell, -HALF + i * HG.cell);
+  HG.tex = new THREE.DataTexture(HG.data, HG.n, HG.n, THREE.RedFormat, THREE.FloatType);
+  HG.tex.magFilter = HG.tex.minFilter = THREE.LinearFilter; HG.tex.needsUpdate = true;
 }
 function heightFast(x, z) {
   const fx = clamp((x + HALF) / HG.cell, 0, HG.n - 1.001), fz = clamp((z + HALF) / HG.cell, 0, HG.n - 1.001);
@@ -1557,24 +1955,39 @@ function normalFast(x, z, out) {
 
 // ---- world map texture: r = conifer biome, g = canopy density, b = meadow, a = moss
 let worldMap;
+const WM = {};
+// cheap CPU lookup into the baked maps (nearest texel), 0..1
+function wm(arr, N, x, z, ch) {
+  const j = clamp(Math.floor((x + HALF) / WORLD * N), 0, N - 1), i = clamp(Math.floor((z + HALF) / WORLD * N), 0, N - 1);
+  return arr[(i * N + j) * 4 + ch] / 255;
+}
 function bakeWorldMap() {
-  const N = 256, d = new Uint8Array(N * N * 4);
+  const N = 384, d = new Uint8Array(N * N * 4);
   for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
     const x = -HALF + (j + 0.5) / N * WORLD, z = -HALF + (i + 0.5) / N * WORLD, o = (i * N + j) * 4;
     d[o] = biome(x, z) * 255; d[o + 1] = density(x, z) * 255; d[o + 2] = meadow(x, z) * 255;
     d[o + 3] = smoothstep(0.5, 0.68, fbm(x * 0.05 + 13, z * 0.05 - 4, 3)) * 255;
   }
-  worldMap = new THREE.DataTexture(d, N, N, THREE.RGBAFormat);
+  worldMap = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); WM.a = d; WM.n = N;
   worldMap.magFilter = worldMap.minFilter = THREE.LinearFilter; worldMap.needsUpdate = true;
   const d2 = new Uint8Array(N * N * 4);
   for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
     const x = -HALF + (j + 0.5) / N * WORLD, z = -HALF + (i + 0.5) / N * WORLD, o = (i * N + j) * 4;
-    d2[o] = rocky(x, z) * 255; d2[o + 1] = oldgrowth(x, z) * 255; d2[o + 3] = 255;
+    d2[o] = rockyRaw(x, z) * 255; d2[o + 1] = oldgrowth(x, z) * 255; d2[o + 2] = marshW(x, z) * 255; d2[o + 3] = alpine(x, z) * 255;
   }
   worldMap2 = new THREE.DataTexture(d2, N, N, THREE.RGBAFormat);
+  const M3 = 512, d3 = new Uint8Array(M3 * M3 * 4);
+  for (let i = 0; i < M3; i++) for (let j = 0; j < M3; j++) {
+    const x = -HALF + (j + 0.5) / M3 * WORLD, z = -HALF + (i + 0.5) / M3 * WORLD, o = (i * M3 + j) * 4, r = riverNear(x, z);
+    if (r) { d3[o] = smoothstep(r.q.w + 5, r.q.w, r.d) * 255; d3[o + 1] = smoothstep(r.q.w + 2, r.q.w * 0.8, r.d) * 255; }
+    const wa = waterAt(x, z); if (wa > -Infinity) d3[o + 2] = smoothstep(1.2, -0.2, heightFast(x, z) - wa) * 255;
+    d3[o + 3] = 255;
+  }
+  worldMap3 = new THREE.DataTexture(d3, M3, M3, THREE.RGBAFormat); WM.c = d3; WM.cn = M3; WM.b = d2;
+  worldMap3.magFilter = worldMap3.minFilter = THREE.LinearFilter; worldMap3.needsUpdate = true;
   worldMap2.magFilter = worldMap2.minFilter = THREE.LinearFilter; worldMap2.needsUpdate = true;
 }
-let worldMap2;
+let worldMap2, worldMap3;
 const mossAt = (x, z) => smoothstep(0.5, 0.68, fbm(x * 0.05 + 13, z * 0.05 - 4, 3));
 
 // ---- distance fade so the streamed ring never shows an edge
@@ -1754,7 +2167,7 @@ function makeClutter() {
     prob: (c) => 0.8 * (1 - c.meadow * 0.5) * (1 - c.rocky * 0.9) * (c.path < 0.5 ? 0.6 : 1) * (c.pond < 3 ? 0.2 : 1) });
   T('pebbles', pebbleGeo(1), std(0.75), { R: 20, cell: 0.6, cap: 3000, s: [0.018, 0.06], color: [0.55, 1.0],
     prob: (c) => 0.12 + c.rocky * 0.7 + (c.path < 1.6 ? 0.55 : 0) + (c.pond < 4 && c.pond > -1 ? 0.6 : 0) });
-  T('stones', makeRock(77, 1, 0.6), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, color: 0x9a968c }), { R: 40, cell: 3.2, cap: 700, s: [0.08, 0.32], shadow: true, sink: 0.35, tilt: 0.3,
+  T('stones', makeRock(77, 1, 0.6, 3), stonePatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), TEX, 1.6, 0.05), { R: 40, cell: 3.2, cap: 700, s: [0.08, 0.32], shadow: true, sink: 0.35, tilt: 0.3,
     prob: (c) => 0.22 + c.rocky * 0.75 + (c.path < 2.5 ? 0.15 : 0) + (c.pond < 5 ? 0.3 : 0) });
   T('sticks', stickGeo(5, false), std(0.9), { R: 28, cell: 1.5, cap: 1500, s: [0.35, 0.95], aniso: true, color: [0.8, 1.2],
     prob: (c) => (0.25 + c.dens * 0.4 + c.og * 0.2 - (c.path < 1 ? 0.2 : 0)) * (1 - c.rocky * 0.8) });
@@ -1784,9 +2197,14 @@ function updateClutter(p) {
       const h1 = hash2(i + T.salt, j), h2 = hash2(j - T.salt, i + 3), h3 = hash2(i * 3 + T.salt, j * 5 - 1), h4 = hash2(i - 11, j + T.salt * 2);
       const x = (i + h1) * C, z = (j + h2) * C;
       if ((x - p.x) ** 2 + (z - p.z) ** 2 > R * R) continue;
-      ctx.path = pathDist(x, z); ctx.pond = Math.hypot(x - POND.x, z - POND.z) - POND.r;
-      if (ctx.pond < -2) continue;
-      ctx.dens = density(x, z); ctx.conifer = biome(x, z); ctx.meadow = meadow(x, z); ctx.rocky = rocky(x, z); ctx.og = oldgrowth(x, z); ctx.moss = Math.max(mossAt(x, z), ctx.og * 0.7);
+      ctx.path = pathDist(x, z);
+      const wet = wm(WM.c, WM.cn, x, z, 2), bankR = wm(WM.c, WM.cn, x, z, 0);
+      if (wet > 0.85) continue;                        // underwater
+      ctx.pond = wet > 0.25 ? 2 : 9;                   // a shore
+      ctx.dens = wm(WM.a, WM.n, x, z, 1); ctx.conifer = wm(WM.a, WM.n, x, z, 0); ctx.meadow = wm(WM.a, WM.n, x, z, 2);
+      ctx.rocky = Math.max(wm(WM.b, WM.n, x, z, 0), wm(WM.b, WM.n, x, z, 3) * 0.8, bankR * 0.6); ctx.og = wm(WM.b, WM.n, x, z, 1);
+      ctx.moss = Math.max(wm(WM.a, WM.n, x, z, 3), ctx.og * 0.7, wm(WM.b, WM.n, x, z, 2) * 0.6);
+      if (heightFast(x, z) > 100) continue;           // snowfields
       if (h3 > T.prob(ctx)) continue;
       const y = heightFast(x, z);
       normalFast(x, z, n);
@@ -3060,7 +3478,7 @@ const Adventure = {
       this.mist = lerp(this.mist, smoothstep(55, 120, d), dt * 0.5);
       if (d > 75 && Robin.state === 'perch') { this.buildRoute(); Robin.flyTo(player.pos.clone().add(new V3(Math.sin(player.yaw) * -5, 0, Math.cos(player.yaw) * -5))); this.wp = 0; }
     } else this.mist = lerp(this.mist, 0, dt * 0.5);
-    scene.fog.density = lerp(0.0042, 0.024, this.mist);
+    scene.fog.density = lerp(0.0026, 0.02, this.mist);
     Robin.update(dt); Flock.update(dt);
   },
 };
@@ -3331,7 +3749,7 @@ const Intro = {
 // ============================================================================
 const keys = new Set();
 const player = {
-  pos: new V3(-150, 0, pathZ(-150)), vel: new V3(), yaw: 0.95, pitch: 0.06,
+  pos: new V3(START.x, 0, START.z), vel: new V3(), yaw: -Math.PI / 2, pitch: 0.02,
   onGround: true, crouch: false, running: false, moving: false, eye: 1.68, bob: 0, stepPhase: 0, walked: 0,
   binoc: 0, binocHeld: false, zoom: 8, notebook: false, startTime: 0, sens: 1.6,
 };
@@ -4178,10 +4596,11 @@ const Post = {
 //  Boot & main loop
 // ============================================================================
 let started = false;
+const TEX = {};
 async function boot() {
   setupRenderer();
   await progress('Growing bark…');
-  const tex = { oak: barkOak(), birch: barkBirch(), pine: barkPine() };
+  const tex = TEX; Object.assign(tex, { oak: barkOak(), birch: barkBirch(), pine: barkPine(), rock: rockTexture() });
   await progress('Scattering leaf litter…');
   tex.ground = groundLitter();
   await progress('Drawing leaves, needles and fronds…');
@@ -4189,12 +4608,14 @@ async function boot() {
   tex.water = waterNormals();
   makeMaterials(tex);
   await progress('Shaping the land…');
+  buildRiver();
   bakeHeightGrid();
   bakeWorldMap();
   scene.add(makeSky());
   makeEnvironment();
   makeTerrain(tex);
   makeWater(tex);
+  makeCaves(tex);
   await progress('Growing the forest…');
   populate(tex);
   makeGrass();
@@ -4273,7 +4694,7 @@ function loop(now) {
   Post.render();
   if (pendingCapture) { (pendingCapture === 'cookie' ? Notebook.cookie : Notebook.data[pendingCapture]).sketch = captureSketch(); pendingCapture = null; Notebook.refresh(); }
 }
-window.__wd = { QUALITY, applyQuality, Intro, Adventure, Robin, Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
+window.__wd = { TEX, RIVER, CAVES, LAKE, MARSH, START, QUALITY, applyQuality, Intro, Adventure, Robin, Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
 boot().catch((e) => { $('loadmsg').textContent = 'Error: ' + e.message; console.error(e); });
 
 </script>

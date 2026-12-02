@@ -36,7 +36,10 @@ function paintTexture(w, h, fn, normalStrength = 2.0) {
     const i = ((h - 1 - y) * w + x) * 4;
     col[i] = clamp(c[0], 0, 255); col[i + 1] = clamp(c[1], 0, 255); col[i + 2] = clamp(c[2], 0, 255); col[i + 3] = 255;
   }
-  return { map: dataTex(col, w, h, true), normalMap: heightToNormal(hgt, w, h, normalStrength) };
+  const hb = new Uint8Array(w * h * 4);
+  let mn = 1e9, mx = -1e9; for (const v of hgt) { mn = Math.min(mn, v); mx = Math.max(mx, v); }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = ((h - 1 - y) * w + x) * 4, v = (hgt[y * w + x] - mn) / (mx - mn || 1) * 255; hb[i] = hb[i + 1] = hb[i + 2] = v; hb[i + 3] = 255; }
+  return { map: dataTex(col, w, h, true), normalMap: heightToNormal(hgt, w, h, normalStrength), height: dataTex(hb, w, h, false) };
 }
 
 // ---------------------------------------------------------------- bark
@@ -318,6 +321,49 @@ function foliageAtlas(S = 1024) {
 // atlas tile uv rects (u0,v0,u1,v1) with v up
 const TILE = [[0, 0.5, 0.5, 1], [0.5, 0.5, 1, 1], [0, 0, 0.5, 0.5], [0.5, 0, 1, 0.5]];
 
+// tileable cellular noise: distance to nearest and second-nearest feature point
+function vor2(u, v, gx, gy, seed) {
+  const x = u * gx, y = v * gy, xi = Math.floor(x), yi = Math.floor(y);
+  let f1 = 9, f2 = 9;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const cx = xi + i, cy = yi + j, wx = ((cx % gx) + gx) % gx, wy = ((cy % gy) + gy) % gy;
+    const px = cx + hash2(wx + seed * 13, wy) * 0.9 + 0.05, py = cy + hash2(wy - seed * 7, wx + 3) * 0.9 + 0.05;
+    const d = Math.hypot((px - x) / gx * 6, (py - y) / gy * 6);
+    if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) f2 = d;
+  }
+  return [f1, f2];
+}
+// real-looking stone: fine mineral grain and speckle, irregular bedding layers,
+// straight-ish joint cracks between blocks, water-stain streaks, crusty lichen
+function rockTexture() {
+  const S = 512;
+  return paintTexture(S, S, (u, v, c) => {
+    const grain = pfbm(u, v, 64, 64, 2, 61), speck = hash2(Math.floor(u * S * 1.0), Math.floor(v * S * 1.0) + 77);
+    const n = pfbm(u, v, 5, 5, 5, 52);
+    // bedding: layers of varying thickness, edges wandering a little
+    const layerCoord = v * 7 + 0.35 * pfbm(u, v, 3, 2, 3, 51);
+    const layer = Math.floor(layerCoord), lf = layerCoord - layer;
+    const layerTone = hash2(((layer % 7) + 7) % 7, 11) - 0.5;
+    const ledge = smoothstep(0.0, 0.06, lf) * smoothstep(1.0, 0.9, lf);
+    // joints between blocks (cells stretched across the bedding)
+    const [f1, f2] = vor2(u, v, 3, 5, 5);
+    const jmask = smoothstep(0.42, 0.58, pfbm(u, v, 6, 6, 3, 67));          // not every edge cracks open
+    const joint = 1 - (1 - smoothstep(0.0, 0.05, f2 - f1 + (grain - 0.5) * 0.04)) * jmask;
+    // vertical water stains
+    const stain = smoothstep(0.5, 0.8, pfbm(u, v, 12, 1, 3, 63)) * 0.35;
+    let tone = 0.72 + 0.32 * (n - 0.5) * 2 + 0.16 * layerTone + 0.1 * (grain - 0.5);
+    tone *= 1 - stain;
+    let R = 138 * tone, G = 131 * tone, B = 120 * tone;
+    if (speck > 0.985) { R += 55; G += 55; B += 50; } else if (speck < 0.012) { R *= 0.55; G *= 0.55; B *= 0.55; }
+    // small crusty lichen rosettes (pale grey-green, the odd orange)
+    const lp = pfbm(u, v, 30, 30, 2, 64), lich = smoothstep(0.72, 0.75, lp) * smoothstep(0.5, 0.65, pfbm(u, v, 4, 4, 2, 65)) * 0.7;
+    const orange = pfbm(u, v, 3, 3, 2, 66) > 0.62;
+    if (lich > 0) { const L = orange ? [168, 120, 60] : [158, 162, 136]; R = lerp(R, L[0], lich * 0.8); G = lerp(G, L[1], lich * 0.8); B = lerp(B, L[2], lich * 0.8); }
+    const dark = (0.45 + 0.55 * joint) * (0.86 + 0.14 * ledge);
+    c[0] = R * dark; c[1] = G * dark; c[2] = B * dark;
+    return n * 0.5 + grain * 0.25 + ledge * 0.25 - (1 - joint) * 0.9 + lich * 0.05;
+  }, 4.0);
+}
 function waterNormals() {
   const S = 256, hgt = new Float32Array(S * S);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) hgt[y * S + x] = pfbm(x / S, y / S, 8, 8, 4, 33);

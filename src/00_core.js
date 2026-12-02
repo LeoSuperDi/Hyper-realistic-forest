@@ -56,39 +56,161 @@ function pfbm(u, v, px, py, oct = 5, seed = 0) {
 function noise3(x, y, z) { return (vnoise(x + z * 1.7, y - z * 2.3) + vnoise(y * 1.3 - z, x + z * 0.7)) * 0.5; }
 
 // ---------------------------------------------------------------- the world
-const WORLD = 700, HALF = WORLD / 2, PLAY = HALF - 45;
-const POND = { x: 70, z: -60, r: 30, level: 0 };
-const pathZ = (x) => 22 * Math.sin(x * 0.011) + 9 * Math.sin(x * 0.029 + 1.3) + 3 * Math.sin(x * 0.07 + 0.4);
-const pathDist = (x, z) => Math.abs(z - pathZ(x)) / Math.sqrt(1 + Math.pow(0.24 * Math.cos(x * 0.011) + 0.26 * Math.cos(x * 0.029 + 1.3), 2));
-// broad valleys, ridges, rolling hills and knolls (the smooth base the trail follows)
-const baseHeight = (x, z) => (fbm(x * 0.0035 + 10, z * 0.0035 - 3, 5) - 0.5) * 46 + (fbm(x * 0.011 + 3, z * 0.011 + 8, 4) - 0.5) * 14;
-function rawHeight(x, z) {
-  let h = baseHeight(x, z);
-  // shallow gullies where water would run after rain
-  h -= Math.pow(1 - Math.abs(2 * fbm(x * 0.007 - 20, z * 0.007 + 40, 3) - 1), 6) * 4.5;
-  // banks, dips and mounds
-  h += (fbm(x * 0.04, z * 0.04, 3) - 0.5) * 3.2;
-  // mossy hummocks and root mounds underfoot
-  h += Math.pow(vnoise(x * 0.22 + 7, z * 0.22 - 3), 3) * 0.9 + (vnoise(x * 0.5, z * 0.5) - 0.5) * 0.18;
+// A 1 km valley: woodland and meadows in the west where you wake, spruce forest
+// rising to the Greyhorn Peaks in the north, heather highlands in the north-west,
+// a river that falls into Kingfisher Gorge and runs south into Glassmere Lake,
+// Mistfen Marsh in the south-west, and the Elder Grove at the heart.
+const WORLD = 1000, HALF = WORLD / 2, PLAY = HALF - 45;
+const START = { x: -330, z: 20 };
+const POND = { x: -150, z: 140, r: 26, level: 0 };
+const LAKE = { x: 190, z: 305, r: 118, level: 0 };
+const MARSH = { x: -240, z: 300, r: 190, level: 0 };
+const pathZ = (x) => 30 * Math.sin(x * 0.007) + 12 * Math.sin(x * 0.021 + 1.3) + 4 * Math.sin(x * 0.06 + 0.4);
+const pathDist = (x, z) => Math.abs(z - pathZ(x)) / Math.sqrt(1 + Math.pow(0.21 * Math.cos(x * 0.007) + 0.252 * Math.cos(x * 0.021 + 1.3) + 0.24 * Math.cos(x * 0.06 + 0.4), 2));
+// domain-warped region coordinates so borders wander naturally
+const warp = (x, z) => [x + (fbm(x * 0.004 + 3, z * 0.004 - 7, 3) - 0.5) * 140, z + (fbm(x * 0.004 - 11, z * 0.004 + 5, 3) - 0.5) * 140];
+const alpine = (x, z) => { const [, wz] = warp(x, z); return smoothstep(-250, -350, wz); };
+const conifer = (x, z) => { const [, wz] = warp(x, z); return smoothstep(-40, -150, wz); };
+const marshW = (x, z) => { const [wx, wz] = warp(x, z); return smoothstep(MARSH.r, MARSH.r * 0.55, Math.hypot(wx - MARSH.x, wz - MARSH.z)); };
+const elder = (x, z) => smoothstep(125, 70, Math.hypot(x - 60, z - 60));
+const startClear = (x, z) => smoothstep(16, 9, Math.hypot(x - START.x, z - START.z));
+// broad valleys, ridges, rolling hills and knolls; the land climbs toward the northern peaks
+const baseHeight = (x, z) => (fbm(x * 0.0032 + 10, z * 0.0032 - 3, 5) - 0.5) * 44 + (fbm(x * 0.011 + 3, z * 0.011 + 8, 4) - 0.5) * 13 - z * 0.035;
+function detailHeight(x, z) {
+  let h = -Math.pow(1 - Math.abs(2 * fbm(x * 0.007 - 20, z * 0.007 + 40, 3) - 1), 6) * 4.5; // gullies
+  h += (fbm(x * 0.04, z * 0.04, 3) - 0.5) * 3.2;                                          // banks, dips, mounds
+  h += Math.pow(vnoise(x * 0.22 + 7, z * 0.22 - 3), 3) * 0.9 + (vnoise(x * 0.5, z * 0.5) - 0.5) * 0.18; // hummocks
   return h;
 }
-POND.level = rawHeight(POND.x, POND.z) - 0.8;
-// distinct regions: rocky heather highlands, and an ancient mossy old-growth grove
-const START = { x: -150, z: 0 }; START.z = pathZ(START.x);
-const rocky = (x, z) => smoothstep(0.56, 0.68, fbm(x * 0.0042 + 77, z * 0.0042 - 31, 3)) * smoothstep(70, 140, Math.hypot(x - START.x, z - START.z)) * smoothstep(4, 14, pathDist(x, z));
-const oldgrowth = (x, z) => smoothstep(0.56, 0.68, fbm(x * 0.0048 - 40, z * 0.0048 + 90, 3)) * (1 - rocky(x, z)) * smoothstep(50, 100, Math.hypot(x - START.x, z - START.z));
-function height(x, z) {
+const rawHeight = (x, z) => baseHeight(x, z) + detailHeight(x, z);
+const rockyRaw = (x, z) => { const [wx, wz] = warp(x, z); return smoothstep(170, 90, Math.hypot(wx + 270, wz + 170)) * (1 - alpine(x, z)); };
+const rocky = (x, z) => rockyRaw(x, z) * smoothstep(4, 14, pathDist(x, z));
+const oldgrowth = (x, z) => elder(x, z) * (1 - rocky(x, z));
+
+// caves: a tunnel of capsules ending in a chamber; the hill above is part of the land
+const CAVES = [
+  { name: 'Hollow Hill', x: -232, z: -118, ang: -2.2, len: 42, room: 9.5, hill: 18 },
+  { name: 'Behind the Falls', fall: true, len: 30, room: 8, hill: 0 },
+];
+const SINKHOLES = [{ x: 120, z: -60, r: 9, d: 12 }, { x: -60, z: 240, r: 7, d: 9 }, { x: -380, z: -210, r: 8, d: 11 }];
+
+// the river: from snowmelt in the peaks, over the falls, through the gorge, into the lake
+const RIVER = { pts: [], grid: new Map(), fall: null };
+const RIVER_CTRL = [[330, -470], [300, -385], [278, -300], [268, -232], [252, -172], [236, -112], [242, -30], [270, 42], [262, 120], [232, 190], [206, 238]];
+
+function landHeight(x, z) {
+  // everything except water carving (used to work out where water can sit)
   let h = rawHeight(x, z);
-  const rk = rocky(x, z);
-  if (rk > 0) h += rk * (5 + 7 * (1 - Math.abs(2 * fbm(x * 0.028 + 5, z * 0.028 - 9, 4) - 1)));
+  const al = alpine(x, z);
+  if (al > 0) h += al * (38 + 120 * Math.pow(1 - Math.abs(2 * fbm(x * 0.0045 + 50, z * 0.0045 - 20, 5) - 1), 1.6) * smoothstep(-260, -470, z));
+  const rk = rockyRaw(x, z);
+  if (rk > 0) h += rk * (6 + 9 * (1 - Math.abs(2 * fbm(x * 0.028 + 5, z * 0.028 - 9, 4) - 1)));
+  // wake-up knoll with a view over the valley
+  h += 7 * smoothstep(60, 0, Math.hypot(x - START.x, z - START.z));
+  for (const c of CAVES) if (c.hill) h += c.hill * smoothstep(42, 6, Math.hypot(x - (c.x + Math.cos(c.ang) * 26), z - (c.z + Math.sin(c.ang) * 26)));
   const pd = pathDist(x, z);
-  h = lerp(h, baseHeight(x, z) - 0.1, smoothstep(3, 0.6, pd) * 0.45); // a faint deer trail: only lightly worn
-  const dp = Math.hypot(x - POND.x, z - POND.z);
-  const t = clamp(dp / POND.r, 0, 1);
-  const bowl = POND.level - 2.6 * (1 - t * t) + Math.max(0, dp - POND.r) * 0.12 + 0.12;
-  h = lerp(h, bowl, smoothstep(POND.r + 16, POND.r - 2, dp));
+  h = lerp(h, baseHeight(x, z) - 0.1 + (al + rk) * 8, smoothstep(3, 0.6, pd) * 0.45 * (1 - al));
   const e = Math.max(Math.abs(x), Math.abs(z));
-  h += smoothstep(HALF - 80, HALF, e) * 34 * (0.6 + 0.8 * vnoise(x * 0.02, z * 0.02));
+  h += smoothstep(HALF - 90, HALF, e) * 40 * (0.6 + 0.8 * vnoise(x * 0.02, z * 0.02));
+  return h;
+}
+function buildRiver() {
+  const curve = new THREE.CatmullRomCurve3(RIVER_CTRL.map(([x, z]) => new V3(x, 0, z)), false, 'centripetal');
+  const total = curve.getLength(), n = Math.ceil(total / 2);
+  let run = Infinity, fallS = null;
+  const fp = new V3(252, 0, -172);
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, p = curve.getPointAt(t), s = t * total;
+    if (fallS === null && p.distanceTo(fp) < 2.5) fallS = s;
+    run = Math.min(run, landHeight(p.x, p.z) - 1.4);
+    RIVER.pts.push({ x: p.x, z: p.z, s, L: run, w: 3.2 + 4.2 * t });
+  }
+  // the falls: a sheer 15 m drop, then a gorge below
+  for (const q of RIVER.pts) if (q.s > fallS) q.L = Math.min(q.L, RIVER.pts.find((r) => r.s >= fallS).L - 15 * smoothstep(fallS, fallS + 3, q.s) - (q.s - fallS) * 0.012);
+  // monotonic again after the drop
+  for (let i = 1; i < RIVER.pts.length; i++) RIVER.pts[i].L = Math.min(RIVER.pts[i].L, RIVER.pts[i - 1].L - 0.002);
+  RIVER.fallS = fallS; RIVER.total = total;
+  const f = RIVER.pts.find((r) => r.s >= fallS);
+  RIVER.fall = { x: f.x, z: f.z, top: f.L, bottom: f.L - 15 };
+  for (const [i, q] of RIVER.pts.entries()) { const k = `${Math.floor(q.x / 24)},${Math.floor(q.z / 24)}`; if (!RIVER.grid.has(k)) RIVER.grid.set(k, []); RIVER.grid.get(k).push(i); }
+  LAKE.level = RIVER.pts[RIVER.pts.length - 1].L - 0.15;
+  MARSH.level = landHeight(MARSH.x, MARSH.z) - 0.6;
+  POND.level = landHeight(POND.x, POND.z) - 0.8;
+  // cave behind the falls: starts at the plunge pool, runs into the cliff upstream
+  const cf = CAVES[1], up = RIVER.pts.find((r) => r.s >= fallS - 6);
+  const dx = up.x - f.x, dz = up.z - f.z, dl = Math.hypot(dx, dz);
+  cf.x = f.x + dz / dl * 7 - dx / dl * 2; cf.z = f.z - dx / dl * 7 - dz / dl * 2; cf.ang = Math.atan2(dz, dx) + 0.5;
+  for (const c of CAVES) buildCaveShape(c);
+}
+// nearest river sample: {d, q, i}
+function riverNear(x, z) {
+  let best = null, bd = 1e9;
+  const cx = Math.floor(x / 24), cz = Math.floor(z / 24);
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+    const l = RIVER.grid.get(`${cx + i},${cz + j}`); if (!l) continue;
+    for (const k of l) { const q = RIVER.pts[k], d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < bd) { bd = d; best = k; } }
+  }
+  return best === null ? null : { d: Math.sqrt(bd), q: RIVER.pts[best], i: best };
+}
+const gorge = (x, z) => { const r = riverNear(x, z); return r && r.q.s > RIVER.fallS - 4 && r.q.s < RIVER.total * 0.78 ? smoothstep(60, 20, r.d) : 0; };
+
+function buildCaveShape(c) {
+  const fy = (x, z) => landHeight(x, z);
+  const dir = new V3(Math.cos(c.ang), 0, Math.sin(c.ang));
+  const e = new V3(c.x, 0, c.z);
+  e.y = c.fall ? RIVER.fall.bottom + 0.4 : fy(c.x, c.z) - 0.4;
+  const R = 3.3;
+  c.segs = [];
+  let p = e.clone().add(new V3(0, 2.3, 0)).addScaledVector(dir, -4);
+  const steps = 4;
+  for (let k = 1; k <= steps; k++) {
+    const q = e.clone().addScaledVector(dir, (c.len * k) / steps).add(new V3(Math.sin(k * 1.9) * 4, 2.3 - k * 0.8, Math.cos(k * 1.3) * 3));
+    c.segs.push({ a: p.clone(), b: q.clone(), r: R * (1 + 0.15 * Math.sin(k)) });
+    p = q;
+  }
+  c.room = { c: p.clone().add(new V3(0, c.room * 0.35, 0)).addScaledVector(dir, c.room * 0.6), r: c.room };
+  c.entrance = e;
+}
+// signed distance to the open air inside any cave (negative = inside)
+function caveSDF(x, y, z) {
+  let d = 1e9;
+  for (const c of CAVES) {
+    if (!c.segs) continue;
+    for (const s of c.segs) d = smin(d, sdRoundCone(x, y, z, [s.a.x, s.a.y, s.a.z], [s.b.x, s.b.y, s.b.z], s.r, s.r), 2.0);
+    d = smin(d, Math.hypot(x - c.room.c.x, (y - c.room.c.y) * 1.5, z - c.room.c.z) - c.room.r, 3.0);
+  }
+  return d;
+}
+
+function height(x, z) {
+  let h = landHeight(x, z);
+  // marsh: flat wet ground with pools
+  const mw = marshW(x, z);
+  if (mw > 0) h = lerp(h, MARSH.level + 0.35 + (fbm(x * 0.05 + 4, z * 0.05, 3) - 0.5) * 1.8, mw);
+  // the woodland pond
+  const dp = Math.hypot(x - POND.x, z - POND.z), tp = clamp(dp / POND.r, 0, 1);
+  h = lerp(h, POND.level - 2.4 * (1 - tp * tp) + Math.max(0, dp - POND.r) * 0.12 + 0.12, smoothstep(POND.r + 16, POND.r - 2, dp));
+  // the lake
+  const dl = Math.hypot(x - LAKE.x, z - LAKE.z), tl = clamp(dl / LAKE.r, 0, 1);
+  const lakeBed = LAKE.level - 7 * (1 - tl * tl) + Math.max(0, dl - LAKE.r) * 0.1 + 0.1;
+  h = lerp(h, Math.min(h, lakeBed), smoothstep(LAKE.r + 40, LAKE.r - 4, dl));
+  // river channel; steep cliffs in the gorge
+  if (RIVER.pts.length) {
+    const r = riverNear(x, z);
+    if (r && r.d < 70) {
+      const q = r.q, w = q.w, inGorge = q.s > RIVER.fallS - 2 && q.s < RIVER.total * 0.78;
+      const bed = q.L - 1.1 - 0.5 * w / 7;
+      let target;
+      if (r.d < w) target = bed + (r.d / w) ** 2 * (q.L - bed + 0.5);
+      else target = q.L + 0.5 + (r.d - w) * (inGorge ? 2.4 : 0.32) + (inGorge ? Math.max(0, r.d - w - 22) * -2.0 : 0);
+      h = Math.min(h, target);
+    }
+  }
+  // sinkholes: sheer-sided pits
+  for (const s of SINKHOLES) {
+    const d = Math.hypot(x - s.x, z - s.z);
+    if (d < s.r + 6) { const floor = landHeight(s.x, s.z) - s.d; h = Math.min(h, d < s.r ? floor + (d / s.r) ** 4 * 1.5 : floor + 1.5 + (d - s.r) * 5); }
+  }
   return h;
 }
 function groundNormal(x, z) {
@@ -97,8 +219,30 @@ function groundNormal(x, z) {
 }
 // forest density and biome (0 broadleaf .. 1 conifer)
 const density = (x, z) => fbm(x * 0.012 + 40, z * 0.012 + 7, 3);
-const biome = (x, z) => smoothstep(0.42, 0.62, fbm(x * 0.004 - 20, z * 0.004 + 50, 3));
-const meadow = (x, z) => smoothstep(0.38, 0.28, density(x, z));
+const biome = (x, z) => conifer(x, z);
+const meadow = (x, z) => Math.max(smoothstep(0.38, 0.28, density(x, z)) * (1 - conifer(x, z) * 0.7), smoothstep(120, 60, Math.hypot(x - START.x, z - START.z)) * 0.8) * (1 - marshW(x, z));
+const REGIONS = [
+  ['Mistfen Marsh', (x, z) => marshW(x, z) > 0.55],
+  ['Glassmere Lake', (x, z) => Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 25],
+  ['Kingfisher Gorge', (x, z) => gorge(x, z) > 0.5],
+  ['The Greyhorn Peaks', (x, z) => alpine(x, z) > 0.55],
+  ['Heather Highlands', (x, z) => rockyRaw(x, z) > 0.5],
+  ['The Elder Grove', (x, z) => elder(x, z) > 0.55],
+  ['Pinewatch Forest', (x, z) => conifer(x, z) > 0.6],
+  ['Stitchwort Meadows', (x, z) => Math.hypot(x - START.x, z - START.z) < 130],
+  ['Whisperwood', () => true],
+];
+const regionAt = (x, z) => REGIONS.find(([, f]) => f(x, z))[0];
+// surface level of any water here (or -Infinity)
+function waterAt(x, z) {
+  let w = -Infinity;
+  const r = riverNear(x, z); if (r && r.d < r.q.w + 1.2) w = r.q.L;
+  if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 48) w = Math.max(w, LAKE.level);
+  if (marshW(x, z) > 0.15) w = Math.max(w, MARSH.level);
+  if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 14) w = Math.max(w, POND.level);
+  return w;
+}
+const wetAt = (x, z, m = 0.3) => height(x, z) < waterAt(x, z) + m;
 
 // GLSL twin of the functions the shaders need
 const GLSL_WORLD = /* glsl */`
@@ -106,8 +250,8 @@ float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx
 float vnoise2(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f*f*(3.-2.*f);
   return mix(mix(hash12(i), hash12(i+vec2(1,0)), u.x), mix(hash12(i+vec2(0,1)), hash12(i+vec2(1,1)), u.x), u.y); }
 float fbm2(vec2 p){ float s=0., a=.5; for(int i=0;i<4;i++){ s+=a*vnoise2(p); p=p*2.03+vec2(17.3,-9.1); a*=.5;} return s/.9375; }
-float pathZ(float x){ return 22.*sin(x*.011)+9.*sin(x*.029+1.3)+3.*sin(x*.07+.4); }
-float pathDist(vec2 p){ float d = .24*cos(p.x*.011)+.26*cos(p.x*.029+1.3); return abs(p.y-pathZ(p.x))/sqrt(1.+d*d); }
+float pathZ(float x){ return 30.*sin(x*.007)+12.*sin(x*.021+1.3)+4.*sin(x*.06+.4); }
+float pathDist(vec2 p){ float d = .21*cos(p.x*.007)+.252*cos(p.x*.021+1.3)+.24*cos(p.x*.06+.4); return abs(p.y-pathZ(p.x))/sqrt(1.+d*d); }
 `;
 
 // ---------------------------------------------------------------- light & mood

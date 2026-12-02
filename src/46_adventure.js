@@ -75,7 +75,7 @@ const Adventure = {
       this.mist = lerp(this.mist, smoothstep(55, 120, d), dt * 0.5);
       if (d > 75 && Robin.state === 'perch') { this.buildRoute(); Robin.flyTo(player.pos.clone().add(new V3(Math.sin(player.yaw) * -5, 0, Math.cos(player.yaw) * -5))); this.wp = 0; }
     } else this.mist = lerp(this.mist, 0, dt * 0.5);
-    scene.fog.density = lerp(0.0042, 0.024, this.mist);
+    scene.fog.density = lerp(0.0026, 0.02, this.mist);
     Robin.update(dt); Flock.update(dt);
   },
 };

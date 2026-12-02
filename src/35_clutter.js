@@ -7,10 +7,12 @@
 // ============================================================================
 
 // ---- fast height/normal lookups from a pre-baked grid (matches the terrain mesh)
-const HG = { n: 501, cell: WORLD / 500, data: null };
+const HG = { n: 561, cell: WORLD / 560, data: null };
 function bakeHeightGrid() {
   HG.data = new Float32Array(HG.n * HG.n);
   for (let i = 0; i < HG.n; i++) for (let j = 0; j < HG.n; j++) HG.data[i * HG.n + j] = height(-HALF + j * HG.cell, -HALF + i * HG.cell);
+  HG.tex = new THREE.DataTexture(HG.data, HG.n, HG.n, THREE.RedFormat, THREE.FloatType);
+  HG.tex.magFilter = HG.tex.minFilter = THREE.LinearFilter; HG.tex.needsUpdate = true;
 }
 function heightFast(x, z) {
   const fx = clamp((x + HALF) / HG.cell, 0, HG.n - 1.001), fz = clamp((z + HALF) / HG.cell, 0, HG.n - 1.001);
@@ -24,24 +26,39 @@ function normalFast(x, z, out) {
 
 // ---- world map texture: r = conifer biome, g = canopy density, b = meadow, a = moss
 let worldMap;
+const WM = {};
+// cheap CPU lookup into the baked maps (nearest texel), 0..1
+function wm(arr, N, x, z, ch) {
+  const j = clamp(Math.floor((x + HALF) / WORLD * N), 0, N - 1), i = clamp(Math.floor((z + HALF) / WORLD * N), 0, N - 1);
+  return arr[(i * N + j) * 4 + ch] / 255;
+}
 function bakeWorldMap() {
-  const N = 256, d = new Uint8Array(N * N * 4);
+  const N = 384, d = new Uint8Array(N * N * 4);
   for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
     const x = -HALF + (j + 0.5) / N * WORLD, z = -HALF + (i + 0.5) / N * WORLD, o = (i * N + j) * 4;
     d[o] = biome(x, z) * 255; d[o + 1] = density(x, z) * 255; d[o + 2] = meadow(x, z) * 255;
     d[o + 3] = smoothstep(0.5, 0.68, fbm(x * 0.05 + 13, z * 0.05 - 4, 3)) * 255;
   }
-  worldMap = new THREE.DataTexture(d, N, N, THREE.RGBAFormat);
+  worldMap = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); WM.a = d; WM.n = N;
   worldMap.magFilter = worldMap.minFilter = THREE.LinearFilter; worldMap.needsUpdate = true;
   const d2 = new Uint8Array(N * N * 4);
   for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
     const x = -HALF + (j + 0.5) / N * WORLD, z = -HALF + (i + 0.5) / N * WORLD, o = (i * N + j) * 4;
-    d2[o] = rocky(x, z) * 255; d2[o + 1] = oldgrowth(x, z) * 255; d2[o + 3] = 255;
+    d2[o] = rockyRaw(x, z) * 255; d2[o + 1] = oldgrowth(x, z) * 255; d2[o + 2] = marshW(x, z) * 255; d2[o + 3] = alpine(x, z) * 255;
   }
   worldMap2 = new THREE.DataTexture(d2, N, N, THREE.RGBAFormat);
+  const M3 = 512, d3 = new Uint8Array(M3 * M3 * 4);
+  for (let i = 0; i < M3; i++) for (let j = 0; j < M3; j++) {
+    const x = -HALF + (j + 0.5) / M3 * WORLD, z = -HALF + (i + 0.5) / M3 * WORLD, o = (i * M3 + j) * 4, r = riverNear(x, z);
+    if (r) { d3[o] = smoothstep(r.q.w + 5, r.q.w, r.d) * 255; d3[o + 1] = smoothstep(r.q.w + 2, r.q.w * 0.8, r.d) * 255; }
+    const wa = waterAt(x, z); if (wa > -Infinity) d3[o + 2] = smoothstep(1.2, -0.2, heightFast(x, z) - wa) * 255;
+    d3[o + 3] = 255;
+  }
+  worldMap3 = new THREE.DataTexture(d3, M3, M3, THREE.RGBAFormat); WM.c = d3; WM.cn = M3; WM.b = d2;
+  worldMap3.magFilter = worldMap3.minFilter = THREE.LinearFilter; worldMap3.needsUpdate = true;
   worldMap2.magFilter = worldMap2.minFilter = THREE.LinearFilter; worldMap2.needsUpdate = true;
 }
-let worldMap2;
+let worldMap2, worldMap3;
 const mossAt = (x, z) => smoothstep(0.5, 0.68, fbm(x * 0.05 + 13, z * 0.05 - 4, 3));
 
 // ---- distance fade so the streamed ring never shows an edge
@@ -221,7 +238,7 @@ function makeClutter() {
     prob: (c) => 0.8 * (1 - c.meadow * 0.5) * (1 - c.rocky * 0.9) * (c.path < 0.5 ? 0.6 : 1) * (c.pond < 3 ? 0.2 : 1) });
   T('pebbles', pebbleGeo(1), std(0.75), { R: 20, cell: 0.6, cap: 3000, s: [0.018, 0.06], color: [0.55, 1.0],
     prob: (c) => 0.12 + c.rocky * 0.7 + (c.path < 1.6 ? 0.55 : 0) + (c.pond < 4 && c.pond > -1 ? 0.6 : 0) });
-  T('stones', makeRock(77, 1, 0.6), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, color: 0x9a968c }), { R: 40, cell: 3.2, cap: 700, s: [0.08, 0.32], shadow: true, sink: 0.35, tilt: 0.3,
+  T('stones', makeRock(77, 1, 0.6, 3), stonePatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), TEX, 1.6, 0.05), { R: 40, cell: 3.2, cap: 700, s: [0.08, 0.32], shadow: true, sink: 0.35, tilt: 0.3,
     prob: (c) => 0.22 + c.rocky * 0.75 + (c.path < 2.5 ? 0.15 : 0) + (c.pond < 5 ? 0.3 : 0) });
   T('sticks', stickGeo(5, false), std(0.9), { R: 28, cell: 1.5, cap: 1500, s: [0.35, 0.95], aniso: true, color: [0.8, 1.2],
     prob: (c) => (0.25 + c.dens * 0.4 + c.og * 0.2 - (c.path < 1 ? 0.2 : 0)) * (1 - c.rocky * 0.8) });
@@ -251,9 +268,14 @@ function updateClutter(p) {
       const h1 = hash2(i + T.salt, j), h2 = hash2(j - T.salt, i + 3), h3 = hash2(i * 3 + T.salt, j * 5 - 1), h4 = hash2(i - 11, j + T.salt * 2);
       const x = (i + h1) * C, z = (j + h2) * C;
       if ((x - p.x) ** 2 + (z - p.z) ** 2 > R * R) continue;
-      ctx.path = pathDist(x, z); ctx.pond = Math.hypot(x - POND.x, z - POND.z) - POND.r;
-      if (ctx.pond < -2) continue;
-      ctx.dens = density(x, z); ctx.conifer = biome(x, z); ctx.meadow = meadow(x, z); ctx.rocky = rocky(x, z); ctx.og = oldgrowth(x, z); ctx.moss = Math.max(mossAt(x, z), ctx.og * 0.7);
+      ctx.path = pathDist(x, z);
+      const wet = wm(WM.c, WM.cn, x, z, 2), bankR = wm(WM.c, WM.cn, x, z, 0);
+      if (wet > 0.85) continue;                        // underwater
+      ctx.pond = wet > 0.25 ? 2 : 9;                   // a shore
+      ctx.dens = wm(WM.a, WM.n, x, z, 1); ctx.conifer = wm(WM.a, WM.n, x, z, 0); ctx.meadow = wm(WM.a, WM.n, x, z, 2);
+      ctx.rocky = Math.max(wm(WM.b, WM.n, x, z, 0), wm(WM.b, WM.n, x, z, 3) * 0.8, bankR * 0.6); ctx.og = wm(WM.b, WM.n, x, z, 1);
+      ctx.moss = Math.max(wm(WM.a, WM.n, x, z, 3), ctx.og * 0.7, wm(WM.b, WM.n, x, z, 2) * 0.6);
+      if (heightFast(x, z) > 100) continue;           // snowfields
       if (h3 > T.prob(ctx)) continue;
       const y = heightFast(x, z);
       normalFast(x, z, n);
