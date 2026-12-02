@@ -82,7 +82,7 @@ function height(x, z) {
   const rk = rocky(x, z);
   if (rk > 0) h += rk * (5 + 7 * (1 - Math.abs(2 * fbm(x * 0.028 + 5, z * 0.028 - 9, 4) - 1)));
   const pd = pathDist(x, z);
-  h = lerp(h, baseHeight(x, z) - 0.2, smoothstep(5, 1.5, pd) * 0.85); // the trail is worn smooth
+  h = lerp(h, baseHeight(x, z) - 0.1, smoothstep(3, 0.6, pd) * 0.45); // a faint deer trail: only lightly worn
   const dp = Math.hypot(x - POND.x, z - POND.z);
   const t = clamp(dp / POND.r, 0, 1);
   const bowl = POND.level - 2.6 * (1 - t * t) + Math.max(0, dp - POND.r) * 0.12 + 0.12;

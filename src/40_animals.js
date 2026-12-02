@@ -453,7 +453,7 @@ function updateAnimals(dt, player) {
   for (const a of ANIMALS) {
     const dx = a.pos.x - pp.x, dz = a.pos.z - pp.z, dist = Math.hypot(dx, dz);
     a.root.visible = dist < 260;
-    const showFur = dist < 38 || a.frozen;
+    const showFur = (dist < 38 || a.frozen) && QSET[QUALITY.level].fur;
     if (a.shells && a.shells[0] && a.shells[0].visible !== showFur) for (const sh of a.shells) sh.visible = showFur;
     if (dist > 300) continue;
     const sp = a.sp, r = a.rng;

@@ -62,7 +62,7 @@
   <div class="keys">
     <span class="k">W</span><span class="k">A</span><span class="k">S</span><span class="k">D</span> walk &nbsp; <span class="k">Shift</span> run &nbsp; <span class="k">C</span> crouch / sneak &nbsp; <span class="k">Space</span> jump<br>
     hold <span class="k">Right mouse</span> or <span class="k">F</span> binoculars &nbsp; <span class="k">Wheel</span> zoom<br>
-    <span class="k">N</span> field notebook &nbsp; <span class="k">A</span>/<span class="k">D</span> turn pages &nbsp; hold <span class="k">Right mouse</span> to read close &nbsp; <span class="k">M</span> sound
+    <span class="k">N</span> field notebook &nbsp; <span class="k">A</span>/<span class="k">D</span> turn pages &nbsp; hold <span class="k">Right mouse</span> to read close &nbsp; <span class="k">M</span> sound &nbsp; <span class="k">[</span> <span class="k">]</span> mouse speed &nbsp; <span class="k">G</span> graphics
   </div>
   <div class="enter">CLICK TO ENTER</div>
 </div>
@@ -164,7 +164,7 @@ function height(x, z) {
   const rk = rocky(x, z);
   if (rk > 0) h += rk * (5 + 7 * (1 - Math.abs(2 * fbm(x * 0.028 + 5, z * 0.028 - 9, 4) - 1)));
   const pd = pathDist(x, z);
-  h = lerp(h, baseHeight(x, z) - 0.2, smoothstep(5, 1.5, pd) * 0.85); // the trail is worn smooth
+  h = lerp(h, baseHeight(x, z) - 0.1, smoothstep(3, 0.6, pd) * 0.45); // a faint deer trail: only lightly worn
   const dp = Math.hypot(x - POND.x, z - POND.z);
   const t = clamp(dp / POND.r, 0, 1);
   const bowl = POND.level - 2.6 * (1 - t * t) + Math.max(0, dp - POND.r) * 0.12 + 0.12;
@@ -953,11 +953,35 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
 #endif`;
 
 let renderer, scene, camera, sun, hemi, envTex;
-const QUALITY = { high: true };
+const QSET = [
+  { name: 'Low', ratio: 0.75, shadow: 1024, vol: 12, ao: 0, grassR: 15, clutter: 0.5, fur: false, shadowEvery: 2 },
+  { name: 'Medium', ratio: 1.0, shadow: 2048, vol: 20, ao: 1, grassR: 21, clutter: 0.75, fur: true, shadowEvery: 2 },
+  { name: 'High', ratio: 1.5, shadow: 4096, vol: 32, ao: 1, grassR: 27, clutter: 1.0, fur: true, shadowEvery: 1 },
+];
+const QUALITY = { level: 1, scale: 1, maxRatio: 1, ema: 16, auto: true };
+U.grassR = { value: 21 }; U.clutterScale = { value: 0.75 };
+function setRenderScale(sc) {
+  QUALITY.scale = sc;
+  renderer.setPixelRatio(QUALITY.maxRatio * sc); renderer.setSize(innerWidth, innerHeight);
+  if (Post.rt) Post.resize();
+}
+function applyQuality(l, announce) {
+  QUALITY.level = l; const q = QSET[l];
+  QUALITY.maxRatio = Math.min(devicePixelRatio, q.ratio);
+  setRenderScale(1);
+  sun.shadow.mapSize.set(q.shadow, q.shadow);
+  if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+  if (Post.volMat) Post.volMat.uniforms.steps.value = q.vol;
+  if (Post.compMat) Post.compMat.uniforms.aoAmt.value = q.ao ? 0.72 : 0;
+  U.grassR.value = q.grassR; U.clutterScale.value = q.clutter;
+  if (grass) grass.userData.last.set(1e9, 0, 1e9);
+  CLUTTER.last.set(1e9, 0, 1e9);
+  if (announce) toast(`Graphics: ${q.name}  <span class="k">G</span>`, 1800);
+}
 
 function setupRenderer() {
   renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  renderer.setPixelRatio(1);
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -972,7 +996,7 @@ function setupRenderer() {
   sun = new THREE.DirectionalLight(SUN_COLOR, 3.7);
   sun.castShadow = true;
   sun.shadow.intensity = 0.82; // shade keeps some light: sky and bounce
-  sun.shadow.mapSize.set(4096, 4096);
+  sun.shadow.mapSize.set(2048, 2048);
   const S = 75;
   Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 400 });
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
@@ -1113,9 +1137,10 @@ function makeTerrain(tex) {
       litter = mix(litter, needleC, needle * 0.75);
       // damp hollows, darker under dense canopy, drier sunny patches
       litter *= mix(1.0, 0.72, smoothstep(0.5, 0.75, wm.g));
-      litter *= mix(0.65, 1.15, smoothstep(0.25, 0.75, fbm2(wp * 0.09 + 3.0)));
+      litter *= mix(0.55, 1.05, smoothstep(0.25, 0.75, fbm2(wp * 0.09 + 3.0))) * 0.88;
+      litter = mix(litter, litter * vec3(0.78, 0.82, 0.7), smoothstep(0.45, 0.7, vnoise2(wp * 0.05 + 9.0))); // damp, darker earth
       // moss carpets
-      float moss = wm.a * (0.55 + 0.45 * vnoise2(wp * 0.9)) * smoothstep(0.2, 0.6, vnoise2(wp * 0.3));
+      float moss = max(wm.a * (0.55 + 0.45 * vnoise2(wp * 0.9)) * smoothstep(0.2, 0.6, vnoise2(wp * 0.3)), smoothstep(0.62, 0.8, vnoise2(wp * 0.12 + 21.0)) * 0.7);
       vec3 mossC = mix(vec3(0.07, 0.11, 0.025), vec3(0.16, 0.22, 0.05), vnoise2(wp * 1.7));
       vec4 wm2 = texture2D(worldMap2, (wp + ${HALF.toFixed(1)}) / ${WORLD.toFixed(1)});
       moss = max(moss, wm2.g * (0.6 + 0.4 * vnoise2(wp * 0.7)));
@@ -1130,7 +1155,12 @@ function makeTerrain(tex) {
       col = mix(col, vec3(0.12, 0.15, 0.05) * (0.8 + 0.4 * t1.r * 2.0), meadow * 0.65);
       // the trail
       float pd = pathDist(wp);
-      float trail = smoothstep(2.2, 0.7, pd + (vnoise2(wp * 0.8) - 0.5) * 0.9);
+      // a faint, broken game trail: narrow, wandering, fading in and out under leaves and grass
+      float wob = (vnoise2(wp * 0.35) - 0.5) * 1.6 + (vnoise2(wp * 1.7) - 0.5) * 0.5;
+      float trail = smoothstep(0.95, 0.25, pd + wob * 0.5);
+      trail *= smoothstep(0.3, 0.6, vnoise2(wp * vec2(0.09, 0.09) + 4.0));    // breaks in the trail
+      trail *= smoothstep(0.35, 0.65, t1.r * 1.6 + vnoise2(wp * 2.5) * 0.5);  // litter drifts over it
+      trail *= 0.85;
       vec3 soil = vec3(0.19, 0.135, 0.09) * (0.6 + 0.5 * vnoise2(wp * 3.0) + 0.35 * vnoise2(wp * 17.0)) * (0.8 + 0.5 * t1.r) * mix(0.75, 1.1, vnoise2(wp * 0.7));
       col = mix(col, soil, trail);
       // wet mud around the pond
@@ -1252,13 +1282,13 @@ function populate(tex) {
     const dens = density(x, z), rk = rocky(x, z), og = oldgrowth(x, z);
     if (rng() > smoothstep(0.3, 0.55, dens + og * 0.2) * 0.95 * (1 - rk * 0.88)) continue;
     const pdist = pathDist(x, z);
-    if (pdist < 3.6) continue;
+    if (pdist < 2.0 + rng() * 1.2) continue;
     if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 3) continue;
     const b = biome(x, z);
     let kind;
     const r = rng();
     if (r < 0.03) kind = 'snag';
-    else if (rng() < b && pdist > 6.5) kind = 'spruce';
+    else if (rng() < b && pdist > 4.2) kind = 'spruce';
     else if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 30 || rng() < 0.28) kind = 'birch';
     else kind = 'oak';
     const v = Math.floor(rng() * tf[kind].length);
@@ -1381,14 +1411,14 @@ function populate(tex) {
 let grass;
 function makeGrass() {
   const blades = new Geo(), rng = mulberry32(5);
-  for (let b = 0; b < 16; b++) {
+  for (let b = 0; b < 9; b++) {
     const ox = (rng() - 0.5) * 0.45, oz = (rng() - 0.5) * 0.45, h = 0.18 + rng() * 0.42, w = 0.005 + rng() * 0.005;
     const a = rng() * TAU, dir = new V3(Math.cos(a), 0, Math.sin(a)), side = new V3(-dir.z, 0, dir.x);
     const lean = 0.1 + rng() * 0.25;
     let prev = null;
     const vr = rng();
-    for (let s = 0; s <= 4; s++) {
-      const t = s / 4, ww = w * (1 - t * 0.9);
+    for (let s = 0; s <= 3; s++) {
+      const t = s / 3, ww = w * (1 - t * 0.9);
       const c = new V3(ox, h * t, oz).addScaledVector(dir, lean * t * t * h);
       // folded along the midrib: centre vertex pushed back, edges forward -> V cross-section
       const up = new V3(0, 1, 0);
@@ -1400,16 +1430,16 @@ function makeGrass() {
     }
   }
   const geo = blades.build();
-  const R = 30, SP = 0.42;
+  const R = 27, SP = 0.5;
   const N = Math.ceil((2 * R / SP) ** 2);
   const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.55, vertexColors: false });
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = U.time; sh.uniforms.uPlayer = U.playerPos; sh.uniforms.uClear = U.clear; sh.uniforms.worldMap2 = { value: worldMap2 };
-    sh.vertexShader = 'uniform float uTime; uniform vec3 uPlayer; uniform vec4 uClear; uniform sampler2D worldMap2; varying float vRk; attribute vec3 color; varying float vT; varying float vVar; varying float vFade; varying float vRib;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.uniforms.uTime = U.time; sh.uniforms.uPlayer = U.playerPos; sh.uniforms.uClear = U.clear; sh.uniforms.uR = U.grassR; sh.uniforms.worldMap2 = { value: worldMap2 };
+    sh.vertexShader = 'uniform float uTime; uniform float uR; uniform vec3 uPlayer; uniform vec4 uClear; uniform sampler2D worldMap2; varying float vRk; attribute vec3 color; varying float vT; varying float vVar; varying float vFade; varying float vRib;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vec3 ip = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
       float t = color.x; vT = t; vRib = 1.0 - color.z; vVar = fract(sin(dot(ip.xz, vec2(12.9898, 78.233))) * 43758.5453 + color.y);
       float dist = length(ip.xz - cameraPosition.xz);
-      vFade = smoothstep(${R.toFixed(1)}, ${(R * 0.6).toFixed(1)}, dist);
+      vFade = smoothstep(uR, uR * 0.6, dist);
       vRk = texture2D(worldMap2, (ip.xz + ${HALF.toFixed(1)}) / ${WORLD.toFixed(1)}).r;
       transformed.y *= vFade * (1.0 - 0.45 * vRk);
       if (uClear.w > 0.0) transformed *= smoothstep(uClear.w * 0.85, uClear.w * 1.1, length(ip.xz - uClear.xz));
@@ -1441,13 +1471,13 @@ function updateGrass(p) {
   u.last.copy(p);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new V3(), pos = new V3();
   let c = 0;
-  const R = u.R, SP = u.SP, x0 = Math.floor((p.x - R) / SP), x1 = Math.ceil((p.x + R) / SP), z0 = Math.floor((p.z - R) / SP), z1 = Math.ceil((p.z + R) / SP);
+  const R = U.grassR.value, SP = u.SP, x0 = Math.floor((p.x - R) / SP), x1 = Math.ceil((p.x + R) / SP), z0 = Math.floor((p.z - R) / SP), z1 = Math.ceil((p.z + R) / SP);
   const arr = grass.instanceMatrix.array;
   for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) {
     const h1 = hash2(i, j), h2 = hash2(j + 99, i), h3 = hash2(i - 7, j + 31);
     const x = (i + h1) * SP, z = (j + h2) * SP;
     if ((x - p.x) ** 2 + (z - p.z) ** 2 > R * R) continue;
-    const dens = meadow(x, z) * 0.95 + 0.12 + rocky(x, z) * 0.45 + smoothstep(3.5, 2.0, pathDist(x, z)) * 0.5 - smoothstep(1.4, 0.6, pathDist(x, z));
+    const dens = meadow(x, z) * 0.95 + 0.12 + rocky(x, z) * 0.45 + smoothstep(2.5, 1.2, pathDist(x, z)) * 0.35 - smoothstep(0.6, 0.2, pathDist(x, z)) * 0.6;
     const dp = Math.hypot(x - POND.x, z - POND.z);
     if (h3 > dens || dp < POND.r - 1) continue;
     const sc = 0.6 + h1 * 0.8;
@@ -1552,10 +1582,11 @@ function fadePatch(mat, R, key) {
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
     if (prev) prev(sh, r);
-    sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.uniforms.uCS = U.clutterScale;
+    sh.vertexShader = 'uniform float uCS;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
       { vec3 ipf = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
-        transformed *= smoothstep(${R.toFixed(1)}, ${(R * 0.72).toFixed(1)}, length(ipf.xz - cameraPosition.xz)); }
+        transformed *= smoothstep(${R.toFixed(1)} * uCS, ${(R * 0.72).toFixed(1)} * uCS, length(ipf.xz - cameraPosition.xz)); }
       #endif`);
   };
   mat.customProgramCacheKey = () => 'fade' + key;
@@ -1718,20 +1749,20 @@ function makeClutter() {
   };
   // prob(x, z, ctx) -> 0..1 ; ctx has path, pond, dens, conifer, meadow, moss
   T('leaves', leafClusterGeo(3), std(0.8, THREE.DoubleSide), { R: 24, cell: 0.85, cap: 3200, s: [0.8, 1.3], flat: true,
-    prob: (c) => 0.95 * (1 - c.meadow * 0.55) * (1 - c.conifer * 0.75) * (1 - c.rocky * 0.9) * (c.path < 1.4 ? 0.25 : 1) * (c.pond < 3 ? 0.2 : 1) });
+    prob: (c) => 0.95 * (1 - c.meadow * 0.55) * (1 - c.conifer * 0.75) * (1 - c.rocky * 0.9) * (c.path < 0.6 ? 0.55 : 1) * (c.pond < 3 ? 0.2 : 1) });
   T('leaves2', leafClusterGeo(11, 7), std(0.8, THREE.DoubleSide), { R: 24, cell: 1.1, cap: 2000, s: [0.8, 1.2], flat: true,
-    prob: (c) => 0.8 * (1 - c.meadow * 0.5) * (1 - c.rocky * 0.9) * (c.path < 1.0 ? 0.4 : 1) * (c.pond < 3 ? 0.2 : 1) });
+    prob: (c) => 0.8 * (1 - c.meadow * 0.5) * (1 - c.rocky * 0.9) * (c.path < 0.5 ? 0.6 : 1) * (c.pond < 3 ? 0.2 : 1) });
   T('pebbles', pebbleGeo(1), std(0.75), { R: 20, cell: 0.6, cap: 3000, s: [0.018, 0.06], color: [0.55, 1.0],
     prob: (c) => 0.12 + c.rocky * 0.7 + (c.path < 1.6 ? 0.55 : 0) + (c.pond < 4 && c.pond > -1 ? 0.6 : 0) });
   T('stones', makeRock(77, 1, 0.6), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, color: 0x9a968c }), { R: 40, cell: 3.2, cap: 700, s: [0.08, 0.32], shadow: true, sink: 0.35, tilt: 0.3,
     prob: (c) => 0.22 + c.rocky * 0.75 + (c.path < 2.5 ? 0.15 : 0) + (c.pond < 5 ? 0.3 : 0) });
-  T('sticks', stickGeo(5, false), std(0.9), { R: 28, cell: 1.5, cap: 1500, s: [0.35, 0.95], aniso: true, shadow: true, color: [0.8, 1.2],
+  T('sticks', stickGeo(5, false), std(0.9), { R: 28, cell: 1.5, cap: 1500, s: [0.35, 0.95], aniso: true, color: [0.8, 1.2],
     prob: (c) => (0.25 + c.dens * 0.4 + c.og * 0.2 - (c.path < 1 ? 0.2 : 0)) * (1 - c.rocky * 0.8) });
-  T('forks', stickGeo(9, true), std(0.9), { R: 28, cell: 2.4, cap: 700, s: [0.5, 1.1], aniso: true, shadow: true, color: [0.8, 1.2],
+  T('forks', stickGeo(9, true), std(0.9), { R: 28, cell: 2.4, cap: 700, s: [0.5, 1.1], aniso: true, color: [0.8, 1.2],
     prob: (c) => 0.15 + c.dens * 0.35 });
   T('branches', branchGeo(4), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), { R: 50, cell: 7, cap: 300, s: [0.8, 1.5], shadow: true,
     prob: (c) => (c.path < 2.5 ? 0 : 0.3 * c.dens + 0.05 + c.og * 0.3) * (1 - c.rocky * 0.7) });
-  T('moss', mossGeo(2), std(1.0), { R: 32, cell: 1.6, cap: 1500, s: [0.12, 0.45], shadow: true, pile: 0.06, color: [0.8, 1.2],
+  T('moss', mossGeo(2), std(1.0), { R: 32, cell: 1.6, cap: 1500, s: [0.12, 0.45], pile: 0.06, color: [0.8, 1.2],
     prob: (c) => c.moss * 0.85 + (c.pond < 6 && c.pond > 0 ? 0.3 : 0) });
   T('cones', coneGeo(), std(0.8), { R: 18, cell: 0.9, cap: 1600, s: [0.8, 1.3], color: [0.8, 1.15],
     prob: (c) => c.conifer * 0.55 * (c.path < 1 ? 0.3 : 1) });
@@ -1748,7 +1779,7 @@ function updateClutter(p) {
   for (const T of CLUTTER.types) {
     const arr = T.im.instanceMatrix.array, carr = T.im.instanceColor.array;
     let c = 0;
-    const R = T.R, C = T.cell, i0 = Math.floor((p.x - R) / C), i1 = Math.ceil((p.x + R) / C), j0 = Math.floor((p.z - R) / C), j1 = Math.ceil((p.z + R) / C);
+    const R = T.R * U.clutterScale.value, C = T.cell, i0 = Math.floor((p.x - R) / C), i1 = Math.ceil((p.x + R) / C), j0 = Math.floor((p.z - R) / C), j1 = Math.ceil((p.z + R) / C);
     for (let i = i0; i <= i1 && c < T.cap; i++) for (let j = j0; j <= j1 && c < T.cap; j++) {
       const h1 = hash2(i + T.salt, j), h2 = hash2(j - T.salt, i + 3), h3 = hash2(i * 3 + T.salt, j * 5 - 1), h4 = hash2(i - 11, j + T.salt * 2);
       const x = (i + h1) * C, z = (j + h2) * C;
@@ -2229,7 +2260,7 @@ function updateAnimals(dt, player) {
   for (const a of ANIMALS) {
     const dx = a.pos.x - pp.x, dz = a.pos.z - pp.z, dist = Math.hypot(dx, dz);
     a.root.visible = dist < 260;
-    const showFur = dist < 38 || a.frozen;
+    const showFur = (dist < 38 || a.frozen) && QSET[QUALITY.level].fur;
     if (a.shells && a.shells[0] && a.shells[0].visible !== showFur) for (const sh of a.shells) sh.visible = showFur;
     if (dist > 300) continue;
     const sp = a.sp, r = a.rng;
@@ -2984,7 +3015,10 @@ const Adventure = {
     Flock.burst(player.pos.clone().addScaledVector(dir, 22), dir);
     player.forceLook = { yaw: Math.atan2(-dir.x, -dir.z), t: 0 };
     this.buildRoute();
-    Robin.appear(player.pos.clone().addScaledVector(dir, 6));
+    Robin.appear(player.pos.clone().addScaledVector(dir, 4.5));
+    this.chapters = (this.chapters || 0) + 1;
+    if (this.chapters === 1) setTimeout(() => toast('<i>A robin hops closer, then flits away — as if it wants me to follow.</i>', 6500), 2600);
+    this.waitT = 0;
   },
   buildRoute() {
     const a = this.target, from = player.pos.clone(), to = a.haunt.clone();
@@ -3015,6 +3049,10 @@ const Adventure = {
       this.state = 'following';
       const a = this.target;
       if (Notebook.data[a.key].count > 0) { this.state = 'rest'; this.timer = 0; }
+      // hanging back from the robin? it waits, sings, and the diary notices
+      const dR = Robin.pos ? Math.hypot(player.pos.x - Robin.pos.x, player.pos.z - Robin.pos.z) : 0;
+      this.waitT = dR > 14 && Robin.state === 'perch' ? (this.waitT || 0) + dt : 0;
+      if (this.waitT > 18) { this.waitT = -25; Robin.chirp(); toast('<i>The robin is waiting for me…</i>', 3500); }
       // nudge again now and then if you're dawdling
       if (this.timer > 50) { this.timer = 0; Audio_.call(a.key, a.pos.clone().add(new V3(0, 1, 0))); Robin.chirp(); }
       // wandered off: the mist closes in and the robin comes back for you
@@ -3034,7 +3072,7 @@ const Robin = {
     const g = new THREE.Group();
     const m = (c, r = 0.7) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
     const body = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10).scale(0.042, 0.04, 0.058), m(0x6b5440)); body.position.y = 0.06; g.add(body);
-    const breast = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10).scale(0.036, 0.034, 0.03), new THREE.MeshStandardMaterial({ color: 0xd8602a, roughness: 0.6, emissive: 0xd8602a, emissiveIntensity: 0.35 })); breast.position.set(0, 0.058, 0.03); g.add(breast);
+    const breast = this.breast = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10).scale(0.036, 0.034, 0.03), new THREE.MeshStandardMaterial({ color: 0xd8602a, roughness: 0.6, emissive: 0xd8602a, emissiveIntensity: 0.35 })); breast.position.set(0, 0.058, 0.03); g.add(breast);
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 10), m(0x6b5440)); head.position.set(0, 0.1, 0.045); g.add(head);
     const face = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), m(0xd8602a)); face.position.set(0, 0.093, 0.063); g.add(face);
     const beak = new THREE.Mesh(new THREE.ConeGeometry(0.006, 0.02, 6), m(0x222222, 0.4)); beak.rotation.x = Math.PI / 2; beak.position.set(0, 0.1, 0.08); g.add(beak);
@@ -3042,7 +3080,7 @@ const Robin = {
     const tail = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.006, 0.05), m(0x5a4636)); tail.position.set(0, 0.07, -0.07); tail.rotation.x = -0.4; g.add(tail); this.tail = tail;
     for (const s of [1, -1]) { const w = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.004, 0.05), m(0x5e4a38)); w.geometry.translate(0.035 * s, 0, 0); w.position.set(0.03 * s, 0.075, -0.005); g.add(w); w.userData.s = s; this.wings.push(w); }
     for (const s of [1, -1]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.03, 4), m(0x8a6a50)); l.position.set(0.012 * s, 0.015, 0.0); g.add(l); }
-    g.scale.setScalar(2.1); g.visible = false;
+    g.visible = false;
     g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     scene.add(g); this.g = g;
   },
@@ -3054,6 +3092,9 @@ const Robin = {
   update(dt) {
     if (!this.pos || !this.g.visible) return;
     const A = Adventure;
+    const dCam = this.pos.distanceTo(camera.position);
+    this.breast.material.emissiveIntensity = lerp(0.35, 1.6, smoothstep(10, 45, dCam));
+    this.g.scale.setScalar(2.1 * lerp(1, 1.6, smoothstep(15, 50, dCam)));
     if (this.state === 'fly') {
       const L = Math.max(1, this.from.distanceTo(this.to));
       this.t = Math.min(1, this.t + dt * 9 / L);
@@ -3292,9 +3333,10 @@ const keys = new Set();
 const player = {
   pos: new V3(-150, 0, pathZ(-150)), vel: new V3(), yaw: 0.95, pitch: 0.06,
   onGround: true, crouch: false, running: false, moving: false, eye: 1.68, bob: 0, stepPhase: 0, walked: 0,
-  binoc: 0, binocHeld: false, zoom: 8, notebook: false, startTime: 0,
+  binoc: 0, binocHeld: false, zoom: 8, notebook: false, startTime: 0, sens: 1.6,
 };
 player.pos.y = height(player.pos.x, player.pos.z);
+try { const v = parseFloat(localStorage.getItem('ww-sens')); if (v > 0) player.sens = v; } catch (_) {}
 let locked = false;
 
 function setupInput() {
@@ -3307,6 +3349,12 @@ function setupInput() {
     if (e.code === 'KeyC') player.crouch = !player.crouch;
     if (e.code === 'KeyE') SecretStone.press();
     if (e.code === 'KeyM') Audio_.toggleMute();
+    if (e.code === 'BracketRight' || e.code === 'BracketLeft') {
+      player.sens = clamp(player.sens * (e.code === 'BracketRight' ? 1.15 : 1 / 1.15), 0.3, 6);
+      try { localStorage.setItem('ww-sens', player.sens); } catch (_) {}
+      toast(`Mouse sensitivity ${player.sens.toFixed(2)}  <span class="k">[</span> <span class="k">]</span>`, 1400);
+    }
+    if (e.code === 'KeyG') { QUALITY.auto = false; applyQuality((QUALITY.level + 1) % 3, true); }
     if (e.code === 'Space') { e.preventDefault(); Cutscene.skip(); Intro.skip(); }
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
@@ -3321,7 +3369,7 @@ function setupInput() {
   addEventListener('wheel', (e) => { if (player.binoc > 0.5) player.zoom = clamp(player.zoom * (e.deltaY > 0 ? 0.9 : 1.1), 3, 14); }, { passive: true });
   addEventListener('mousemove', (e) => {
     if (!locked || player.notebook || Cutscene.active || Intro.active) return;
-    const k = 0.0022 * (camera.fov / 68);
+    const k = 0.0022 * player.sens * (camera.fov / 68);
     player.yaw -= e.movementX * k; player.pitch = clamp(player.pitch - e.movementY * k, -1.45, 1.45);
   });
   document.addEventListener('pointerlockchange', () => {
@@ -3982,10 +4030,10 @@ const Post = {
     const vs = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
     this.volMat = new THREE.ShaderMaterial({
       uniforms: { tDepth: { value: this.rt.depthTexture }, shadowMap: { value: null }, shadowMatrix: { value: new THREE.Matrix4() },
-        invProj: { value: new THREE.Matrix4() }, camWorld: { value: new THREE.Matrix4() }, time: U.time, density: { value: 0.012 }, camPos: { value: new V3() } },
+        invProj: { value: new THREE.Matrix4() }, camWorld: { value: new THREE.Matrix4() }, time: U.time, density: { value: 0.012 }, camPos: { value: new V3() }, steps: { value: 20 } },
       vertexShader: vs,
       fragmentShader: `#include <packing>
-        uniform sampler2D tDepth, shadowMap; uniform mat4 shadowMatrix, invProj, camWorld; uniform float time, density; uniform vec3 camPos; varying vec2 vUv;
+        uniform sampler2D tDepth, shadowMap; uniform mat4 shadowMatrix, invProj, camWorld; uniform float time, density; uniform vec3 camPos; uniform int steps; varying vec2 vUv;
         float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
         void main(){
           float z = texture2D(tDepth, vUv).x;
@@ -3993,11 +4041,11 @@ const Post = {
           vec3 wp = (camWorld * v).xyz, ro = camPos;
           vec3 rd = wp - ro; float L = length(rd); rd /= L;
           float maxL = min(L, 110.0);
-          const int N = 40;
-          float stepL = maxL / float(N);
+          float stepL = maxL / float(steps);
           float j = fract(ign(gl_FragCoord.xy) + time * 0.618);
           float acc = 0.0;
-          for (int i = 0; i < N; i++) {
+          for (int i = 0; i < 40; i++) {
+            if (i >= steps) break;
             float t = (float(i) + j) * stepL;
             vec3 p = ro + rd * t;
             vec4 sc = shadowMatrix * vec4(p, 1.0); sc.xyz /= sc.w;
@@ -4031,10 +4079,10 @@ const Post = {
           vec3 N = normalize(cross(dx, dy)); if (dot(N, P) > 0.0) N = -N;
           float rnd = ign(gl_FragCoord.xy) * 6.2831 + time * 0.0;
           float occ = 0.0, wsum = 0.0;
-          for (int i = 0; i < 16; i++) {
-            float t = (float(i) + 0.5) / 16.0;
-            float R = i < 8 ? 0.45 : 2.2;
-            float w = i < 8 ? 1.0 : 0.6;
+          for (int i = 0; i < 12; i++) {
+            float t = (float(i) + 0.5) / 12.0;
+            float R = i < 7 ? 0.45 : 2.2;
+            float w = i < 7 ? 1.0 : 0.6;
             float a = t * 6.2831 * 7.0 + rnd;
             float r = R * fract(t * 8.0 + 0.0625 + ign(gl_FragCoord.yx) * 0.5);
             vec2 suv = vUv + vec2(cos(a), sin(a)) * r * projY * 0.5 / -P.z * vec2(res.y / res.x, 1.0);
@@ -4048,10 +4096,10 @@ const Post = {
     });
     this.compMat = new THREE.ShaderMaterial({
       uniforms: { tColor: { value: this.rt.texture }, tVol: { value: this.vol.texture }, tAO: { value: this.ao.texture }, time: U.time, res: { value: new THREE.Vector2(w, h) },
-        binoc: { value: 0 }, exposure: { value: location.hash.includes('vol') ? 100 : 1.12 }, notebook: { value: 0 }, volGain: { value: 4.0 } },
+        binoc: { value: 0 }, aoAmt: { value: 0.72 }, exposure: { value: location.hash.includes('vol') ? 100 : 1.12 }, notebook: { value: 0 }, volGain: { value: 4.0 } },
       vertexShader: vs,
       fragmentShader: `
-        uniform sampler2D tColor, tVol, tAO; uniform float time, binoc, exposure, notebook, volGain; uniform vec2 res; varying vec2 vUv;
+        uniform sampler2D tColor, tVol, tAO; uniform float aoAmt; uniform float time, binoc, exposure, notebook, volGain; uniform vec2 res; varying vec2 vUv;
         vec3 aces(vec3 x){ const float a=2.51,b=0.03,c=2.43,d=0.59,e=0.14; return clamp((x*(a*x+b))/(x*(c*x+d)+e),0.0,1.0); }
         float h12(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
         float volAt(vec2 uv){
@@ -4083,7 +4131,7 @@ const Post = {
             vec3 nb = texture2D(tColor, uv + vec2(p1.x, 0.0)).rgb + texture2D(tColor, uv - vec2(p1.x, 0.0)).rgb + texture2D(tColor, uv + vec2(0.0, p1.y)).rgb + texture2D(tColor, uv - vec2(0.0, p1.y)).rgb;
             col = max(c0 + (c0 * 4.0 - nb) * 0.22, 0.0);
           }
-          col *= mix(1.0, aoAt(uv), 0.72);
+          col *= mix(1.0, aoAt(uv), aoAmt);
           col += ${cstr(SUN_COLOR)} * volAt(uv) * volGain;
           if (exposure > 50.0) { gl_FragColor = vec4(vec3(volAt(uv) * 8.0), 1.0); return; }
           col *= exposure;
@@ -4119,7 +4167,7 @@ const Post = {
       this.quad.material = this.volMat; renderer.setRenderTarget(this.vol); renderer.render(this.scene, this.cam);
     }
     this.aoMat.uniforms.invProj.value.copy(camera.projectionMatrixInverse); this.aoMat.uniforms.projY.value = camera.projectionMatrix.elements[5];
-    this.quad.material = this.aoMat; renderer.setRenderTarget(this.ao); renderer.render(this.scene, this.cam);
+    if (this.compMat.uniforms.aoAmt.value > 0) { this.quad.material = this.aoMat; renderer.setRenderTarget(this.ao); renderer.render(this.scene, this.cam); }
     this.compMat.uniforms.binoc.value = player.binoc > 0.93 ? 1 : 0;
     this.compMat.uniforms.notebook.value = Notebook.openT;
     this.quad.material = this.compMat; renderer.setRenderTarget(null); renderer.render(this.scene, this.cam);
@@ -4161,6 +4209,7 @@ async function boot() {
   await (document.fonts ? document.fonts.ready : Promise.resolve());
   Notebook.init();
   Post.init();
+  applyQuality(1);
   setupInput();
   addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); Post.resize(); });
   await progress('');
@@ -4181,7 +4230,22 @@ let last = performance.now(), frame = 0;
 const frustum = new THREE.Frustum(), pvm = new THREE.Matrix4();
 function loop(now) {
   requestAnimationFrame(loop);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now; frame++;
+  const rawMs = now - last;
+  const dt = Math.min(0.05, rawMs / 1000); last = now; frame++;
+  // keep it smooth: adapt resolution, and pick a quality level once we know the machine
+  if (started && rawMs < 250) {
+    QUALITY.ema = lerp(QUALITY.ema, rawMs, 0.05);
+    if (frame % 150 === 0) {
+      const sc = QUALITY.scale;
+      if (QUALITY.ema > 24 && sc > 0.55) setRenderScale(Math.max(0.55, sc * 0.85));
+      else if (QUALITY.ema < 14 && sc < 1) setRenderScale(Math.min(1, sc * 1.12));
+      if (QUALITY.auto && performance.now() - player.startTime > 8000) {
+        if (QUALITY.ema > 30 && QUALITY.scale <= 0.6 && QUALITY.level > 0) applyQuality(QUALITY.level - 1, true);
+        else if (QUALITY.ema < 12 && QUALITY.scale >= 1 && QUALITY.level < 2 && performance.now() - player.startTime < 40000) applyQuality(QUALITY.level + 1, true);
+      }
+    }
+  }
+  sun.shadow.autoUpdate = false; if (frame % QSET[QUALITY.level].shadowEvery === 0) sun.shadow.needsUpdate = true;
   U.time.value += dt;
   if (Intro.active) Intro.update(dt);
   else if (Cutscene.active) Cutscene.update(dt);
@@ -4209,7 +4273,7 @@ function loop(now) {
   Post.render();
   if (pendingCapture) { (pendingCapture === 'cookie' ? Notebook.cookie : Notebook.data[pendingCapture]).sketch = captureSketch(); pendingCapture = null; Notebook.refresh(); }
 }
-window.__wd = { Intro, Adventure, Robin, Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
+window.__wd = { QUALITY, applyQuality, Intro, Adventure, Robin, Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
 boot().catch((e) => { $('loadmsg').textContent = 'Error: ' + e.message; console.error(e); });
 
 </script>

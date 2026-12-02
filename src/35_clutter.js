@@ -49,10 +49,11 @@ function fadePatch(mat, R, key) {
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
     if (prev) prev(sh, r);
-    sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.uniforms.uCS = U.clutterScale;
+    sh.vertexShader = 'uniform float uCS;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
       { vec3 ipf = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
-        transformed *= smoothstep(${R.toFixed(1)}, ${(R * 0.72).toFixed(1)}, length(ipf.xz - cameraPosition.xz)); }
+        transformed *= smoothstep(${R.toFixed(1)} * uCS, ${(R * 0.72).toFixed(1)} * uCS, length(ipf.xz - cameraPosition.xz)); }
       #endif`);
   };
   mat.customProgramCacheKey = () => 'fade' + key;
@@ -215,20 +216,20 @@ function makeClutter() {
   };
   // prob(x, z, ctx) -> 0..1 ; ctx has path, pond, dens, conifer, meadow, moss
   T('leaves', leafClusterGeo(3), std(0.8, THREE.DoubleSide), { R: 24, cell: 0.85, cap: 3200, s: [0.8, 1.3], flat: true,
-    prob: (c) => 0.95 * (1 - c.meadow * 0.55) * (1 - c.conifer * 0.75) * (1 - c.rocky * 0.9) * (c.path < 1.4 ? 0.25 : 1) * (c.pond < 3 ? 0.2 : 1) });
+    prob: (c) => 0.95 * (1 - c.meadow * 0.55) * (1 - c.conifer * 0.75) * (1 - c.rocky * 0.9) * (c.path < 0.6 ? 0.55 : 1) * (c.pond < 3 ? 0.2 : 1) });
   T('leaves2', leafClusterGeo(11, 7), std(0.8, THREE.DoubleSide), { R: 24, cell: 1.1, cap: 2000, s: [0.8, 1.2], flat: true,
-    prob: (c) => 0.8 * (1 - c.meadow * 0.5) * (1 - c.rocky * 0.9) * (c.path < 1.0 ? 0.4 : 1) * (c.pond < 3 ? 0.2 : 1) });
+    prob: (c) => 0.8 * (1 - c.meadow * 0.5) * (1 - c.rocky * 0.9) * (c.path < 0.5 ? 0.6 : 1) * (c.pond < 3 ? 0.2 : 1) });
   T('pebbles', pebbleGeo(1), std(0.75), { R: 20, cell: 0.6, cap: 3000, s: [0.018, 0.06], color: [0.55, 1.0],
     prob: (c) => 0.12 + c.rocky * 0.7 + (c.path < 1.6 ? 0.55 : 0) + (c.pond < 4 && c.pond > -1 ? 0.6 : 0) });
   T('stones', makeRock(77, 1, 0.6), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, color: 0x9a968c }), { R: 40, cell: 3.2, cap: 700, s: [0.08, 0.32], shadow: true, sink: 0.35, tilt: 0.3,
     prob: (c) => 0.22 + c.rocky * 0.75 + (c.path < 2.5 ? 0.15 : 0) + (c.pond < 5 ? 0.3 : 0) });
-  T('sticks', stickGeo(5, false), std(0.9), { R: 28, cell: 1.5, cap: 1500, s: [0.35, 0.95], aniso: true, shadow: true, color: [0.8, 1.2],
+  T('sticks', stickGeo(5, false), std(0.9), { R: 28, cell: 1.5, cap: 1500, s: [0.35, 0.95], aniso: true, color: [0.8, 1.2],
     prob: (c) => (0.25 + c.dens * 0.4 + c.og * 0.2 - (c.path < 1 ? 0.2 : 0)) * (1 - c.rocky * 0.8) });
-  T('forks', stickGeo(9, true), std(0.9), { R: 28, cell: 2.4, cap: 700, s: [0.5, 1.1], aniso: true, shadow: true, color: [0.8, 1.2],
+  T('forks', stickGeo(9, true), std(0.9), { R: 28, cell: 2.4, cap: 700, s: [0.5, 1.1], aniso: true, color: [0.8, 1.2],
     prob: (c) => 0.15 + c.dens * 0.35 });
   T('branches', branchGeo(4), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), { R: 50, cell: 7, cap: 300, s: [0.8, 1.5], shadow: true,
     prob: (c) => (c.path < 2.5 ? 0 : 0.3 * c.dens + 0.05 + c.og * 0.3) * (1 - c.rocky * 0.7) });
-  T('moss', mossGeo(2), std(1.0), { R: 32, cell: 1.6, cap: 1500, s: [0.12, 0.45], shadow: true, pile: 0.06, color: [0.8, 1.2],
+  T('moss', mossGeo(2), std(1.0), { R: 32, cell: 1.6, cap: 1500, s: [0.12, 0.45], pile: 0.06, color: [0.8, 1.2],
     prob: (c) => c.moss * 0.85 + (c.pond < 6 && c.pond > 0 ? 0.3 : 0) });
   T('cones', coneGeo(), std(0.8), { R: 18, cell: 0.9, cap: 1600, s: [0.8, 1.3], color: [0.8, 1.15],
     prob: (c) => c.conifer * 0.55 * (c.path < 1 ? 0.3 : 1) });
@@ -245,7 +246,7 @@ function updateClutter(p) {
   for (const T of CLUTTER.types) {
     const arr = T.im.instanceMatrix.array, carr = T.im.instanceColor.array;
     let c = 0;
-    const R = T.R, C = T.cell, i0 = Math.floor((p.x - R) / C), i1 = Math.ceil((p.x + R) / C), j0 = Math.floor((p.z - R) / C), j1 = Math.ceil((p.z + R) / C);
+    const R = T.R * U.clutterScale.value, C = T.cell, i0 = Math.floor((p.x - R) / C), i1 = Math.ceil((p.x + R) / C), j0 = Math.floor((p.z - R) / C), j1 = Math.ceil((p.z + R) / C);
     for (let i = i0; i <= i1 && c < T.cap; i++) for (let j = j0; j <= j1 && c < T.cap; j++) {
       const h1 = hash2(i + T.salt, j), h2 = hash2(j - T.salt, i + 3), h3 = hash2(i * 3 + T.salt, j * 5 - 1), h4 = hash2(i - 11, j + T.salt * 2);
       const x = (i + h1) * C, z = (j + h2) * C;

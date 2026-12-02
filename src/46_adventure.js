@@ -30,7 +30,10 @@ const Adventure = {
     Flock.burst(player.pos.clone().addScaledVector(dir, 22), dir);
     player.forceLook = { yaw: Math.atan2(-dir.x, -dir.z), t: 0 };
     this.buildRoute();
-    Robin.appear(player.pos.clone().addScaledVector(dir, 6));
+    Robin.appear(player.pos.clone().addScaledVector(dir, 4.5));
+    this.chapters = (this.chapters || 0) + 1;
+    if (this.chapters === 1) setTimeout(() => toast('<i>A robin hops closer, then flits away — as if it wants me to follow.</i>', 6500), 2600);
+    this.waitT = 0;
   },
   buildRoute() {
     const a = this.target, from = player.pos.clone(), to = a.haunt.clone();
@@ -61,6 +64,10 @@ const Adventure = {
       this.state = 'following';
       const a = this.target;
       if (Notebook.data[a.key].count > 0) { this.state = 'rest'; this.timer = 0; }
+      // hanging back from the robin? it waits, sings, and the diary notices
+      const dR = Robin.pos ? Math.hypot(player.pos.x - Robin.pos.x, player.pos.z - Robin.pos.z) : 0;
+      this.waitT = dR > 14 && Robin.state === 'perch' ? (this.waitT || 0) + dt : 0;
+      if (this.waitT > 18) { this.waitT = -25; Robin.chirp(); toast('<i>The robin is waiting for me…</i>', 3500); }
       // nudge again now and then if you're dawdling
       if (this.timer > 50) { this.timer = 0; Audio_.call(a.key, a.pos.clone().add(new V3(0, 1, 0))); Robin.chirp(); }
       // wandered off: the mist closes in and the robin comes back for you
@@ -80,7 +87,7 @@ const Robin = {
     const g = new THREE.Group();
     const m = (c, r = 0.7) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
     const body = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10).scale(0.042, 0.04, 0.058), m(0x6b5440)); body.position.y = 0.06; g.add(body);
-    const breast = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10).scale(0.036, 0.034, 0.03), new THREE.MeshStandardMaterial({ color: 0xd8602a, roughness: 0.6, emissive: 0xd8602a, emissiveIntensity: 0.35 })); breast.position.set(0, 0.058, 0.03); g.add(breast);
+    const breast = this.breast = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10).scale(0.036, 0.034, 0.03), new THREE.MeshStandardMaterial({ color: 0xd8602a, roughness: 0.6, emissive: 0xd8602a, emissiveIntensity: 0.35 })); breast.position.set(0, 0.058, 0.03); g.add(breast);
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 10), m(0x6b5440)); head.position.set(0, 0.1, 0.045); g.add(head);
     const face = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), m(0xd8602a)); face.position.set(0, 0.093, 0.063); g.add(face);
     const beak = new THREE.Mesh(new THREE.ConeGeometry(0.006, 0.02, 6), m(0x222222, 0.4)); beak.rotation.x = Math.PI / 2; beak.position.set(0, 0.1, 0.08); g.add(beak);
@@ -88,7 +95,7 @@ const Robin = {
     const tail = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.006, 0.05), m(0x5a4636)); tail.position.set(0, 0.07, -0.07); tail.rotation.x = -0.4; g.add(tail); this.tail = tail;
     for (const s of [1, -1]) { const w = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.004, 0.05), m(0x5e4a38)); w.geometry.translate(0.035 * s, 0, 0); w.position.set(0.03 * s, 0.075, -0.005); g.add(w); w.userData.s = s; this.wings.push(w); }
     for (const s of [1, -1]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.03, 4), m(0x8a6a50)); l.position.set(0.012 * s, 0.015, 0.0); g.add(l); }
-    g.scale.setScalar(2.1); g.visible = false;
+    g.visible = false;
     g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     scene.add(g); this.g = g;
   },
@@ -100,6 +107,9 @@ const Robin = {
   update(dt) {
     if (!this.pos || !this.g.visible) return;
     const A = Adventure;
+    const dCam = this.pos.distanceTo(camera.position);
+    this.breast.material.emissiveIntensity = lerp(0.35, 1.6, smoothstep(10, 45, dCam));
+    this.g.scale.setScalar(2.1 * lerp(1, 1.6, smoothstep(15, 50, dCam)));
     if (this.state === 'fly') {
       const L = Math.max(1, this.from.distanceTo(this.to));
       this.t = Math.min(1, this.t + dt * 9 / L);

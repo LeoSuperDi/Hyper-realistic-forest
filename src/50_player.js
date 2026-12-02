@@ -5,9 +5,10 @@ const keys = new Set();
 const player = {
   pos: new V3(-150, 0, pathZ(-150)), vel: new V3(), yaw: 0.95, pitch: 0.06,
   onGround: true, crouch: false, running: false, moving: false, eye: 1.68, bob: 0, stepPhase: 0, walked: 0,
-  binoc: 0, binocHeld: false, zoom: 8, notebook: false, startTime: 0,
+  binoc: 0, binocHeld: false, zoom: 8, notebook: false, startTime: 0, sens: 1.6,
 };
 player.pos.y = height(player.pos.x, player.pos.z);
+try { const v = parseFloat(localStorage.getItem('ww-sens')); if (v > 0) player.sens = v; } catch (_) {}
 let locked = false;
 
 function setupInput() {
@@ -20,6 +21,12 @@ function setupInput() {
     if (e.code === 'KeyC') player.crouch = !player.crouch;
     if (e.code === 'KeyE') SecretStone.press();
     if (e.code === 'KeyM') Audio_.toggleMute();
+    if (e.code === 'BracketRight' || e.code === 'BracketLeft') {
+      player.sens = clamp(player.sens * (e.code === 'BracketRight' ? 1.15 : 1 / 1.15), 0.3, 6);
+      try { localStorage.setItem('ww-sens', player.sens); } catch (_) {}
+      toast(`Mouse sensitivity ${player.sens.toFixed(2)}  <span class="k">[</span> <span class="k">]</span>`, 1400);
+    }
+    if (e.code === 'KeyG') { QUALITY.auto = false; applyQuality((QUALITY.level + 1) % 3, true); }
     if (e.code === 'Space') { e.preventDefault(); Cutscene.skip(); Intro.skip(); }
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
@@ -34,7 +41,7 @@ function setupInput() {
   addEventListener('wheel', (e) => { if (player.binoc > 0.5) player.zoom = clamp(player.zoom * (e.deltaY > 0 ? 0.9 : 1.1), 3, 14); }, { passive: true });
   addEventListener('mousemove', (e) => {
     if (!locked || player.notebook || Cutscene.active || Intro.active) return;
-    const k = 0.0022 * (camera.fov / 68);
+    const k = 0.0022 * player.sens * (camera.fov / 68);
     player.yaw -= e.movementX * k; player.pitch = clamp(player.pitch - e.movementY * k, -1.45, 1.45);
   });
   document.addEventListener('pointerlockchange', () => {

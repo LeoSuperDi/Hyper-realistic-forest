@@ -41,11 +41,35 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
 #endif`;
 
 let renderer, scene, camera, sun, hemi, envTex;
-const QUALITY = { high: true };
+const QSET = [
+  { name: 'Low', ratio: 0.75, shadow: 1024, vol: 12, ao: 0, grassR: 15, clutter: 0.5, fur: false, shadowEvery: 2 },
+  { name: 'Medium', ratio: 1.0, shadow: 2048, vol: 20, ao: 1, grassR: 21, clutter: 0.75, fur: true, shadowEvery: 2 },
+  { name: 'High', ratio: 1.5, shadow: 4096, vol: 32, ao: 1, grassR: 27, clutter: 1.0, fur: true, shadowEvery: 1 },
+];
+const QUALITY = { level: 1, scale: 1, maxRatio: 1, ema: 16, auto: true };
+U.grassR = { value: 21 }; U.clutterScale = { value: 0.75 };
+function setRenderScale(sc) {
+  QUALITY.scale = sc;
+  renderer.setPixelRatio(QUALITY.maxRatio * sc); renderer.setSize(innerWidth, innerHeight);
+  if (Post.rt) Post.resize();
+}
+function applyQuality(l, announce) {
+  QUALITY.level = l; const q = QSET[l];
+  QUALITY.maxRatio = Math.min(devicePixelRatio, q.ratio);
+  setRenderScale(1);
+  sun.shadow.mapSize.set(q.shadow, q.shadow);
+  if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+  if (Post.volMat) Post.volMat.uniforms.steps.value = q.vol;
+  if (Post.compMat) Post.compMat.uniforms.aoAmt.value = q.ao ? 0.72 : 0;
+  U.grassR.value = q.grassR; U.clutterScale.value = q.clutter;
+  if (grass) grass.userData.last.set(1e9, 0, 1e9);
+  CLUTTER.last.set(1e9, 0, 1e9);
+  if (announce) toast(`Graphics: ${q.name}  <span class="k">G</span>`, 1800);
+}
 
 function setupRenderer() {
   renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  renderer.setPixelRatio(1);
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -60,7 +84,7 @@ function setupRenderer() {
   sun = new THREE.DirectionalLight(SUN_COLOR, 3.7);
   sun.castShadow = true;
   sun.shadow.intensity = 0.82; // shade keeps some light: sky and bounce
-  sun.shadow.mapSize.set(4096, 4096);
+  sun.shadow.mapSize.set(2048, 2048);
   const S = 75;
   Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 400 });
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
@@ -201,9 +225,10 @@ function makeTerrain(tex) {
       litter = mix(litter, needleC, needle * 0.75);
       // damp hollows, darker under dense canopy, drier sunny patches
       litter *= mix(1.0, 0.72, smoothstep(0.5, 0.75, wm.g));
-      litter *= mix(0.65, 1.15, smoothstep(0.25, 0.75, fbm2(wp * 0.09 + 3.0)));
+      litter *= mix(0.55, 1.05, smoothstep(0.25, 0.75, fbm2(wp * 0.09 + 3.0))) * 0.88;
+      litter = mix(litter, litter * vec3(0.78, 0.82, 0.7), smoothstep(0.45, 0.7, vnoise2(wp * 0.05 + 9.0))); // damp, darker earth
       // moss carpets
-      float moss = wm.a * (0.55 + 0.45 * vnoise2(wp * 0.9)) * smoothstep(0.2, 0.6, vnoise2(wp * 0.3));
+      float moss = max(wm.a * (0.55 + 0.45 * vnoise2(wp * 0.9)) * smoothstep(0.2, 0.6, vnoise2(wp * 0.3)), smoothstep(0.62, 0.8, vnoise2(wp * 0.12 + 21.0)) * 0.7);
       vec3 mossC = mix(vec3(0.07, 0.11, 0.025), vec3(0.16, 0.22, 0.05), vnoise2(wp * 1.7));
       vec4 wm2 = texture2D(worldMap2, (wp + ${HALF.toFixed(1)}) / ${WORLD.toFixed(1)});
       moss = max(moss, wm2.g * (0.6 + 0.4 * vnoise2(wp * 0.7)));
@@ -218,7 +243,12 @@ function makeTerrain(tex) {
       col = mix(col, vec3(0.12, 0.15, 0.05) * (0.8 + 0.4 * t1.r * 2.0), meadow * 0.65);
       // the trail
       float pd = pathDist(wp);
-      float trail = smoothstep(2.2, 0.7, pd + (vnoise2(wp * 0.8) - 0.5) * 0.9);
+      // a faint, broken game trail: narrow, wandering, fading in and out under leaves and grass
+      float wob = (vnoise2(wp * 0.35) - 0.5) * 1.6 + (vnoise2(wp * 1.7) - 0.5) * 0.5;
+      float trail = smoothstep(0.95, 0.25, pd + wob * 0.5);
+      trail *= smoothstep(0.3, 0.6, vnoise2(wp * vec2(0.09, 0.09) + 4.0));    // breaks in the trail
+      trail *= smoothstep(0.35, 0.65, t1.r * 1.6 + vnoise2(wp * 2.5) * 0.5);  // litter drifts over it
+      trail *= 0.85;
       vec3 soil = vec3(0.19, 0.135, 0.09) * (0.6 + 0.5 * vnoise2(wp * 3.0) + 0.35 * vnoise2(wp * 17.0)) * (0.8 + 0.5 * t1.r) * mix(0.75, 1.1, vnoise2(wp * 0.7));
       col = mix(col, soil, trail);
       // wet mud around the pond
@@ -340,13 +370,13 @@ function populate(tex) {
     const dens = density(x, z), rk = rocky(x, z), og = oldgrowth(x, z);
     if (rng() > smoothstep(0.3, 0.55, dens + og * 0.2) * 0.95 * (1 - rk * 0.88)) continue;
     const pdist = pathDist(x, z);
-    if (pdist < 3.6) continue;
+    if (pdist < 2.0 + rng() * 1.2) continue;
     if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 3) continue;
     const b = biome(x, z);
     let kind;
     const r = rng();
     if (r < 0.03) kind = 'snag';
-    else if (rng() < b && pdist > 6.5) kind = 'spruce';
+    else if (rng() < b && pdist > 4.2) kind = 'spruce';
     else if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 30 || rng() < 0.28) kind = 'birch';
     else kind = 'oak';
     const v = Math.floor(rng() * tf[kind].length);
@@ -469,14 +499,14 @@ function populate(tex) {
 let grass;
 function makeGrass() {
   const blades = new Geo(), rng = mulberry32(5);
-  for (let b = 0; b < 16; b++) {
+  for (let b = 0; b < 9; b++) {
     const ox = (rng() - 0.5) * 0.45, oz = (rng() - 0.5) * 0.45, h = 0.18 + rng() * 0.42, w = 0.005 + rng() * 0.005;
     const a = rng() * TAU, dir = new V3(Math.cos(a), 0, Math.sin(a)), side = new V3(-dir.z, 0, dir.x);
     const lean = 0.1 + rng() * 0.25;
     let prev = null;
     const vr = rng();
-    for (let s = 0; s <= 4; s++) {
-      const t = s / 4, ww = w * (1 - t * 0.9);
+    for (let s = 0; s <= 3; s++) {
+      const t = s / 3, ww = w * (1 - t * 0.9);
       const c = new V3(ox, h * t, oz).addScaledVector(dir, lean * t * t * h);
       // folded along the midrib: centre vertex pushed back, edges forward -> V cross-section
       const up = new V3(0, 1, 0);
@@ -488,16 +518,16 @@ function makeGrass() {
     }
   }
   const geo = blades.build();
-  const R = 30, SP = 0.42;
+  const R = 27, SP = 0.5;
   const N = Math.ceil((2 * R / SP) ** 2);
   const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.55, vertexColors: false });
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = U.time; sh.uniforms.uPlayer = U.playerPos; sh.uniforms.uClear = U.clear; sh.uniforms.worldMap2 = { value: worldMap2 };
-    sh.vertexShader = 'uniform float uTime; uniform vec3 uPlayer; uniform vec4 uClear; uniform sampler2D worldMap2; varying float vRk; attribute vec3 color; varying float vT; varying float vVar; varying float vFade; varying float vRib;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.uniforms.uTime = U.time; sh.uniforms.uPlayer = U.playerPos; sh.uniforms.uClear = U.clear; sh.uniforms.uR = U.grassR; sh.uniforms.worldMap2 = { value: worldMap2 };
+    sh.vertexShader = 'uniform float uTime; uniform float uR; uniform vec3 uPlayer; uniform vec4 uClear; uniform sampler2D worldMap2; varying float vRk; attribute vec3 color; varying float vT; varying float vVar; varying float vFade; varying float vRib;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vec3 ip = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
       float t = color.x; vT = t; vRib = 1.0 - color.z; vVar = fract(sin(dot(ip.xz, vec2(12.9898, 78.233))) * 43758.5453 + color.y);
       float dist = length(ip.xz - cameraPosition.xz);
-      vFade = smoothstep(${R.toFixed(1)}, ${(R * 0.6).toFixed(1)}, dist);
+      vFade = smoothstep(uR, uR * 0.6, dist);
       vRk = texture2D(worldMap2, (ip.xz + ${HALF.toFixed(1)}) / ${WORLD.toFixed(1)}).r;
       transformed.y *= vFade * (1.0 - 0.45 * vRk);
       if (uClear.w > 0.0) transformed *= smoothstep(uClear.w * 0.85, uClear.w * 1.1, length(ip.xz - uClear.xz));
@@ -529,13 +559,13 @@ function updateGrass(p) {
   u.last.copy(p);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new V3(), pos = new V3();
   let c = 0;
-  const R = u.R, SP = u.SP, x0 = Math.floor((p.x - R) / SP), x1 = Math.ceil((p.x + R) / SP), z0 = Math.floor((p.z - R) / SP), z1 = Math.ceil((p.z + R) / SP);
+  const R = U.grassR.value, SP = u.SP, x0 = Math.floor((p.x - R) / SP), x1 = Math.ceil((p.x + R) / SP), z0 = Math.floor((p.z - R) / SP), z1 = Math.ceil((p.z + R) / SP);
   const arr = grass.instanceMatrix.array;
   for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) {
     const h1 = hash2(i, j), h2 = hash2(j + 99, i), h3 = hash2(i - 7, j + 31);
     const x = (i + h1) * SP, z = (j + h2) * SP;
     if ((x - p.x) ** 2 + (z - p.z) ** 2 > R * R) continue;
-    const dens = meadow(x, z) * 0.95 + 0.12 + rocky(x, z) * 0.45 + smoothstep(3.5, 2.0, pathDist(x, z)) * 0.5 - smoothstep(1.4, 0.6, pathDist(x, z));
+    const dens = meadow(x, z) * 0.95 + 0.12 + rocky(x, z) * 0.45 + smoothstep(2.5, 1.2, pathDist(x, z)) * 0.35 - smoothstep(0.6, 0.2, pathDist(x, z)) * 0.6;
     const dp = Math.hypot(x - POND.x, z - POND.z);
     if (h3 > dens || dp < POND.r - 1) continue;
     const sc = 0.6 + h1 * 0.8;

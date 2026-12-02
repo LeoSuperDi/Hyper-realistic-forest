@@ -15,10 +15,10 @@ const Post = {
     const vs = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
     this.volMat = new THREE.ShaderMaterial({
       uniforms: { tDepth: { value: this.rt.depthTexture }, shadowMap: { value: null }, shadowMatrix: { value: new THREE.Matrix4() },
-        invProj: { value: new THREE.Matrix4() }, camWorld: { value: new THREE.Matrix4() }, time: U.time, density: { value: 0.012 }, camPos: { value: new V3() } },
+        invProj: { value: new THREE.Matrix4() }, camWorld: { value: new THREE.Matrix4() }, time: U.time, density: { value: 0.012 }, camPos: { value: new V3() }, steps: { value: 20 } },
       vertexShader: vs,
       fragmentShader: `#include <packing>
-        uniform sampler2D tDepth, shadowMap; uniform mat4 shadowMatrix, invProj, camWorld; uniform float time, density; uniform vec3 camPos; varying vec2 vUv;
+        uniform sampler2D tDepth, shadowMap; uniform mat4 shadowMatrix, invProj, camWorld; uniform float time, density; uniform vec3 camPos; uniform int steps; varying vec2 vUv;
         float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
         void main(){
           float z = texture2D(tDepth, vUv).x;
@@ -26,11 +26,11 @@ const Post = {
           vec3 wp = (camWorld * v).xyz, ro = camPos;
           vec3 rd = wp - ro; float L = length(rd); rd /= L;
           float maxL = min(L, 110.0);
-          const int N = 40;
-          float stepL = maxL / float(N);
+          float stepL = maxL / float(steps);
           float j = fract(ign(gl_FragCoord.xy) + time * 0.618);
           float acc = 0.0;
-          for (int i = 0; i < N; i++) {
+          for (int i = 0; i < 40; i++) {
+            if (i >= steps) break;
             float t = (float(i) + j) * stepL;
             vec3 p = ro + rd * t;
             vec4 sc = shadowMatrix * vec4(p, 1.0); sc.xyz /= sc.w;
@@ -64,10 +64,10 @@ const Post = {
           vec3 N = normalize(cross(dx, dy)); if (dot(N, P) > 0.0) N = -N;
           float rnd = ign(gl_FragCoord.xy) * 6.2831 + time * 0.0;
           float occ = 0.0, wsum = 0.0;
-          for (int i = 0; i < 16; i++) {
-            float t = (float(i) + 0.5) / 16.0;
-            float R = i < 8 ? 0.45 : 2.2;
-            float w = i < 8 ? 1.0 : 0.6;
+          for (int i = 0; i < 12; i++) {
+            float t = (float(i) + 0.5) / 12.0;
+            float R = i < 7 ? 0.45 : 2.2;
+            float w = i < 7 ? 1.0 : 0.6;
             float a = t * 6.2831 * 7.0 + rnd;
             float r = R * fract(t * 8.0 + 0.0625 + ign(gl_FragCoord.yx) * 0.5);
             vec2 suv = vUv + vec2(cos(a), sin(a)) * r * projY * 0.5 / -P.z * vec2(res.y / res.x, 1.0);
@@ -81,10 +81,10 @@ const Post = {
     });
     this.compMat = new THREE.ShaderMaterial({
       uniforms: { tColor: { value: this.rt.texture }, tVol: { value: this.vol.texture }, tAO: { value: this.ao.texture }, time: U.time, res: { value: new THREE.Vector2(w, h) },
-        binoc: { value: 0 }, exposure: { value: location.hash.includes('vol') ? 100 : 1.12 }, notebook: { value: 0 }, volGain: { value: 4.0 } },
+        binoc: { value: 0 }, aoAmt: { value: 0.72 }, exposure: { value: location.hash.includes('vol') ? 100 : 1.12 }, notebook: { value: 0 }, volGain: { value: 4.0 } },
       vertexShader: vs,
       fragmentShader: `
-        uniform sampler2D tColor, tVol, tAO; uniform float time, binoc, exposure, notebook, volGain; uniform vec2 res; varying vec2 vUv;
+        uniform sampler2D tColor, tVol, tAO; uniform float aoAmt; uniform float time, binoc, exposure, notebook, volGain; uniform vec2 res; varying vec2 vUv;
         vec3 aces(vec3 x){ const float a=2.51,b=0.03,c=2.43,d=0.59,e=0.14; return clamp((x*(a*x+b))/(x*(c*x+d)+e),0.0,1.0); }
         float h12(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
         float volAt(vec2 uv){
@@ -116,7 +116,7 @@ const Post = {
             vec3 nb = texture2D(tColor, uv + vec2(p1.x, 0.0)).rgb + texture2D(tColor, uv - vec2(p1.x, 0.0)).rgb + texture2D(tColor, uv + vec2(0.0, p1.y)).rgb + texture2D(tColor, uv - vec2(0.0, p1.y)).rgb;
             col = max(c0 + (c0 * 4.0 - nb) * 0.22, 0.0);
           }
-          col *= mix(1.0, aoAt(uv), 0.72);
+          col *= mix(1.0, aoAt(uv), aoAmt);
           col += ${cstr(SUN_COLOR)} * volAt(uv) * volGain;
           if (exposure > 50.0) { gl_FragColor = vec4(vec3(volAt(uv) * 8.0), 1.0); return; }
           col *= exposure;
@@ -152,7 +152,7 @@ const Post = {
       this.quad.material = this.volMat; renderer.setRenderTarget(this.vol); renderer.render(this.scene, this.cam);
     }
     this.aoMat.uniforms.invProj.value.copy(camera.projectionMatrixInverse); this.aoMat.uniforms.projY.value = camera.projectionMatrix.elements[5];
-    this.quad.material = this.aoMat; renderer.setRenderTarget(this.ao); renderer.render(this.scene, this.cam);
+    if (this.compMat.uniforms.aoAmt.value > 0) { this.quad.material = this.aoMat; renderer.setRenderTarget(this.ao); renderer.render(this.scene, this.cam); }
     this.compMat.uniforms.binoc.value = player.binoc > 0.93 ? 1 : 0;
     this.compMat.uniforms.notebook.value = Notebook.openT;
     this.quad.material = this.compMat; renderer.setRenderTarget(null); renderer.render(this.scene, this.cam);

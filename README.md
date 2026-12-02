@@ -46,6 +46,8 @@ GitHub Pages works too: *Settings → Pages → deploy from branch*, then open t
 | A / D | turn pages |
 | hold Right mouse (notebook open) | bring the notebook up to read |
 | M | sound on/off |
+| [ / ] | mouse sensitivity |
+| G | graphics quality (Low / Medium / High) |
 
 ## Source
 
@@ -73,4 +75,4 @@ node build.mjs
 | `70_audio.js` | Web Audio soundscape |
 | `80_post.js` | volumetric light, tone-mapping, grading, binocular optics |
 
-You need a decent GPU. On a slow machine, make the window smaller.
+The game picks a graphics level automatically and adjusts its resolution to stay smooth; press G to switch levels yourself.
