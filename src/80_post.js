@@ -15,10 +15,10 @@ const Post = {
     const vs = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
     this.volMat = new THREE.ShaderMaterial({
       uniforms: { tDepth: { value: this.rt.depthTexture }, shadowMap: { value: null }, shadowMatrix: { value: new THREE.Matrix4() },
-        invProj: { value: new THREE.Matrix4() }, camWorld: { value: new THREE.Matrix4() }, time: U.time, density: { value: 0.012 }, camPos: { value: new V3() }, steps: { value: 20 } },
+        invProj: { value: new THREE.Matrix4() }, camWorld: { value: new THREE.Matrix4() }, time: U.time, density: { value: 0.012 }, camPos: { value: new V3() }, steps: { value: 20 }, lightDir: { value: new V3(0, 1, 0) } },
       vertexShader: vs,
       fragmentShader: `#include <packing>
-        uniform sampler2D tDepth, shadowMap; uniform mat4 shadowMatrix, invProj, camWorld; uniform float time, density; uniform vec3 camPos; uniform int steps; varying vec2 vUv;
+        uniform sampler2D tDepth, shadowMap; uniform mat4 shadowMatrix, invProj, camWorld; uniform float time, density; uniform vec3 camPos, lightDir; uniform int steps; varying vec2 vUv;
         float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
         void main(){
           float z = texture2D(tDepth, vUv).x;
@@ -40,7 +40,7 @@ const Post = {
             float hd = exp(-max(p.y - ro.y + 2.0, 0.0) * 0.05);
             acc += lit * hd * exp(-t * density) * stepL;
           }
-          float c = dot(rd, ${vstr(SUN_DIR)});
+          float c = dot(rd, lightDir);
           float g = 0.35, phase = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5) / 12.566;
           float iso = 0.03;
           gl_FragColor = vec4(acc * (phase + iso) * density, 0.0, 0.0, 1.0);
@@ -81,10 +81,10 @@ const Post = {
     });
     this.compMat = new THREE.ShaderMaterial({
       uniforms: { tColor: { value: this.rt.texture }, tVol: { value: this.vol.texture }, tAO: { value: this.ao.texture }, time: U.time, res: { value: new THREE.Vector2(w, h) },
-        binoc: { value: 0 }, aoAmt: { value: 0.72 }, exposure: { value: location.hash.includes('vol') ? 100 : 1.12 }, notebook: { value: 0 }, volGain: { value: 4.0 } },
+        binoc: { value: 0 }, lightCol: { value: new THREE.Color() }, aoAmt: { value: 0.72 }, exposure: { value: location.hash.includes('vol') ? 100 : 1.12 }, notebook: { value: 0 }, volGain: { value: 4.0 } },
       vertexShader: vs,
       fragmentShader: `
-        uniform sampler2D tColor, tVol, tAO; uniform float aoAmt; uniform float time, binoc, exposure, notebook, volGain; uniform vec2 res; varying vec2 vUv;
+        uniform sampler2D tColor, tVol, tAO; uniform vec3 lightCol; uniform float aoAmt; uniform float time, binoc, exposure, notebook, volGain; uniform vec2 res; varying vec2 vUv;
         vec3 aces(vec3 x){ const float a=2.51,b=0.03,c=2.43,d=0.59,e=0.14; return clamp((x*(a*x+b))/(x*(c*x+d)+e),0.0,1.0); }
         float h12(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
         float volAt(vec2 uv){
@@ -117,7 +117,7 @@ const Post = {
             col = max(c0 + (c0 * 4.0 - nb) * 0.22, 0.0);
           }
           col *= mix(1.0, aoAt(uv), aoAmt);
-          col += ${cstr(SUN_COLOR)} * volAt(uv) * volGain;
+          col += lightCol * volAt(uv) * volGain;
           if (exposure > 50.0) { gl_FragColor = vec4(vec3(volAt(uv) * 8.0), 1.0); return; }
           col *= exposure;
           // gentle shoulder & toe: compress the brightest sun patches, lift the deep shade
@@ -148,6 +148,7 @@ const Post = {
     if (sm) {
       const u = this.volMat.uniforms;
       u.shadowMap.value = sm.texture; u.shadowMatrix.value.copy(sun.shadow.matrix);
+      u.lightDir.value.copy(DayNight.lightDir || SUN_DIR); this.compMat.uniforms.lightCol.value.copy(sun.color);
       u.camPos.value.copy(camera.position); u.invProj.value.copy(camera.projectionMatrixInverse); u.camWorld.value.copy(camera.matrixWorld);
       this.quad.material = this.volMat; renderer.setRenderTarget(this.vol); renderer.render(this.scene, this.cam);
     }

@@ -2,7 +2,9 @@
 //  Renderer, sky, atmosphere, terrain, water, instanced vegetation, grass and
 //  drifting motes.
 // ============================================================================
-const U = { time: { value: 0 }, playerPos: { value: new V3() }, clear: { value: new THREE.Vector4(0, 0, 0, 0) } }; // shared shader uniforms
+const U = { time: { value: 0 }, playerPos: { value: new V3() }, clear: { value: new THREE.Vector4(0, 0, 0, 0) } };
+Object.assign(U, { sunDir: { value: SUN_DIR }, sunCol: { value: SUN_COLOR }, skyZ: { value: SKY_ZENITH }, skyH: { value: SKY_HORIZON }, fogC: { value: FOG_COLOR }, night: { value: 0 }, moonDir: { value: new V3(0, 1, 0) } });
+THREE.ShaderChunk.lights_pars_begin += '\n#define HAS_LIGHT_PARS\n'; // shared shader uniforms
 
 // ---- atmospheric fog (exponential, sun-tinted in-scattering), patched into every material
 THREE.ShaderChunk.fog_pars_vertex = `#ifdef USE_FOG
@@ -34,8 +36,13 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
     #else
       float ff = smoothstep(fogNear, fogFar, fd);
     #endif
-    float sunAmt = pow(max(dot(fdir, ${vstr(SUN_DIR)}), 0.0), 5.0);
-    vec3 fc = mix(fogColor, ${cstr(SUN_COLOR)} * 1.35, sunAmt * 0.65);
+    vec3 fc = fogColor;
+    #if defined( HAS_LIGHT_PARS ) && NUM_DIR_LIGHTS > 0
+    { vec3 fdv = normalize((viewMatrix * vec4(fdir, 0.0)).xyz);
+      float sunAmt = pow(max(dot(fdv, directionalLights[0].direction), 0.0), 5.0);
+      vec3 lc = directionalLights[0].color; float li = max(lc.r, max(lc.g, lc.b));
+      fc = mix(fogColor, lc / max(li, 1e-3) * 1.35 * min(li / 3.0, 1.0) + fogColor * 0.3, sunAmt * 0.65 * min(li, 1.0)); }
+    #endif
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fc, ff);
   }
 #endif`;
@@ -96,11 +103,12 @@ function updateSun(p) {
   // keep the shadow frustum centred on the player, snapped to shadow texels
   const S = 150 / 4096;
   const c = p.clone();
-  const lightView = new THREE.Matrix4().lookAt(new V3(), SUN_DIR.clone().negate(), new V3(0, 1, 0));
+  const L = DayNight.lightDir || SUN_DIR;
+  const lightView = new THREE.Matrix4().lookAt(new V3(), L.clone().negate(), new V3(0, 1, 0));
   const inv = lightView.clone().invert();
   c.applyMatrix4(inv); c.x = Math.round(c.x / S) * S; c.y = Math.round(c.y / S) * S; c.applyMatrix4(lightView);
   sun.target.position.copy(c);
-  sun.position.copy(c).addScaledVector(SUN_DIR, 200);
+  sun.position.copy(c).addScaledVector(L, 200);
   sun.target.updateMatrixWorld();
 }
 
@@ -108,22 +116,31 @@ function updateSun(p) {
 function makeSky() {
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { time: U.time },
+    uniforms: { time: U.time, sunDir: U.sunDir, sunCol: U.sunCol, skyZ: U.skyZ, skyH: U.skyH, fogC: U.fogC, night: U.night, moonDir: U.moonDir },
     vertexShader: `varying vec3 vDir; void main(){ vDir = normalize((modelMatrix*vec4(position,1.)).xyz - cameraPosition); vec4 p = projectionMatrix*viewMatrix*vec4((modelMatrix*vec4(position,1.)).xyz,1.); gl_Position = p.xyww; }`,
     fragmentShader: `${GLSL_WORLD}
-      uniform float time; varying vec3 vDir;
+      uniform float time, night; uniform vec3 sunDir, sunCol, skyZ, skyH, fogC, moonDir; varying vec3 vDir;
+      float h13(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
       void main(){
-        vec3 d = normalize(vDir); vec3 s = ${vstr(SUN_DIR)};
+        vec3 d = normalize(vDir);
         float h = max(d.y, 0.0);
-        vec3 col = mix(${cstr(SKY_HORIZON)}, ${cstr(SKY_ZENITH)}, pow(h, 0.55));
-        float sd = max(dot(d, s), 0.0);
-        col += ${cstr(SUN_COLOR)} * (pow(sd, 6.0) * 0.5 + pow(sd, 60.0) * 1.2 + smoothstep(0.9993, 0.99965, sd) * 40.0);
-        // soft cloud deck
+        vec3 col = mix(skyH, skyZ, pow(h, 0.55));
+        float sd = max(dot(d, sunDir), 0.0);
+        float up = smoothstep(-0.12, 0.02, sunDir.y);
+        col += sunCol * up * (pow(sd, 6.0) * 0.5 + pow(sd, 60.0) * 1.2 + smoothstep(0.9993, 0.99965, sd) * 40.0) * 0.35;
+        // stars and the moon
+        if (night > 0.01) {
+          vec3 g = floor(d * 260.0); float st = step(0.9965, h13(g)) * (0.6 + 0.4 * sin(time * 3.0 + h13(g + 7.0) * 40.0));
+          col += vec3(0.85, 0.9, 1.0) * st * night * smoothstep(0.0, 0.2, d.y) * 1.6;
+          float md = dot(d, moonDir);
+          col += vec3(0.9, 0.92, 1.0) * (smoothstep(0.9996, 0.99975, md) * 6.0 + pow(max(md, 0.0), 80.0) * 0.25) * night;
+        }
+        // clouds catch the light of the hour
         vec2 cp = d.xz / max(d.y, 0.08) * 1.6 + vec2(time * 0.004, 0.0);
         float cl = smoothstep(0.45, 0.85, fbm2(cp)) * smoothstep(0.0, 0.25, d.y);
-        col = mix(col, vec3(1.0, 0.97, 0.92) * (0.9 + pow(sd, 4.0) * 1.2), cl * 0.6);
-        // horizon haze == fog colour
-        col = mix(col, ${cstr(FOG_COLOR)} * 1.05 + ${cstr(SUN_COLOR)} * pow(sd, 5.0) * 0.6, smoothstep(0.28, -0.02, d.y));
+        vec3 cloudC = mix(skyH * 1.1, vec3(1.0, 0.97, 0.92), smoothstep(0.0, 0.4, sunDir.y)) * (0.9 + pow(sd, 4.0) * 1.2 * up);
+        col = mix(col, cloudC * (1.0 - night * 0.85), cl * 0.6);
+        col = mix(col, fogC * 1.05 + sunCol * pow(sd, 5.0) * 0.2 * up, smoothstep(0.28, -0.02, d.y));
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
@@ -131,6 +148,42 @@ function makeSky() {
   m.frustumCulled = false; m.renderOrder = -1;
   return m;
 }
+
+// ---------------------------------------------------------------- day & night
+// One game day lasts 24 minutes. You wake at dawn; nights are moonlit and full of fireflies.
+const DayNight = {
+  hour: 5.9, speed: 1 / 60, lastEnv: -99,
+  setHour(h) { this.hour = ((h % 24) + 24) % 24; this.update(0, true); },
+  update(dt, force) {
+    this.hour = (this.hour + dt * this.speed) % 24;
+    const t = this.hour, az = ((t - 6) / 12) * Math.PI, el = Math.sin(az) * THREE.MathUtils.degToRad(64);
+    SUN_DIR.set(Math.cos(az) * Math.cos(el), Math.sin(el), 0.35 + Math.sin(az) * 0.45 * Math.cos(el)).normalize();
+    const sy = SUN_DIR.y;
+    const day = smoothstep(-0.08, 0.3, sy), twi = smoothstep(0.32, 0.0, Math.abs(sy - 0.04)), nightF = smoothstep(0.02, -0.16, sy);
+    U.night.value = nightF;
+    const moon = U.moonDir.value.set(-SUN_DIR.x, Math.max(0.25, -SUN_DIR.y), -SUN_DIR.z * 0.6 + 0.2).normalize();
+    // the hour's colours
+    const sunTint = new THREE.Color().setRGB(1.0, lerp(0.42, 0.93, smoothstep(0.02, 0.45, sy)), lerp(0.22, 0.84, smoothstep(0.02, 0.5, sy)));
+    SUN_COLOR.copy(sunTint);
+    SKY_ZENITH.setRGB(lerp(0.012, 0.22, day), lerp(0.018, 0.38, day), lerp(0.05, 0.62, day)).lerp(new THREE.Color(0.3, 0.28, 0.48), twi * 0.35);
+    SKY_HORIZON.setRGB(lerp(0.03, 0.86, day), lerp(0.04, 0.78, day), lerp(0.08, 0.66, day)).lerp(new THREE.Color(0.98, 0.56, 0.34), twi * 0.6);
+    FOG_COLOR.setRGB(lerp(0.025, 0.56, day), lerp(0.032, 0.6, day), lerp(0.06, 0.58, day)).lerp(new THREE.Color(0.75, 0.55, 0.45), twi * 0.35);
+    if (scene && scene.fog) scene.fog.color.copy(FOG_COLOR);
+    if (sun) {
+      const sunI = 3.7 * smoothstep(-0.02, 0.22, sy), moonI = 0.42 * nightF;
+      if (sunI >= moonI) { this.lightDir = SUN_DIR; sun.color.copy(sunTint); sun.intensity = sunI; }
+      else { this.lightDir = moon; sun.color.setRGB(0.55, 0.66, 0.95); sun.intensity = moonI; }
+      hemi.intensity = lerp(0.14, 0.8, day) + twi * 0.15;
+      hemi.color.setRGB(lerp(0.12, 0.55, day), lerp(0.16, 0.66, day), lerp(0.3, 0.72, day));
+      hemi.groundColor.setRGB(lerp(0.03, 0.22, day), lerp(0.03, 0.19, day), lerp(0.04, 0.13, day));
+      scene.environmentIntensity = lerp(0.1, 0.38, day);
+      if (Post.compMat) { Post.compMat.uniforms.exposure.value = lerp(2.4, 1.12, day); Post.compMat.uniforms.volGain.value = 4.0 * Math.min(1, sun.intensity / 3.7) + nightF * 1.5; }
+    }
+    // refresh reflections now and then as the sky changes
+    if (force || Math.abs(this.hour - this.lastEnv) > 0.4) { this.lastEnv = this.hour; if (envPM) refreshEnv(); }
+  },
+  label() { const h = Math.floor(this.hour), m = Math.floor((this.hour - h) * 60); return `${h}:${String(m).padStart(2, '0')}`; },
+};
 
 // ---------------------------------------------------------------- materials
 function windPatch(mat, { flutter = 0, sway = 1, translucent = false, grassy = false } = {}) {
@@ -683,9 +736,9 @@ function makeMotes() {
   g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('seed', new THREE.BufferAttribute(S, 1));
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { time: U.time, shadowMap: { value: null }, shadowMatrix: { value: new THREE.Matrix4() }, groundY: { value: 0 } },
+    uniforms: { time: U.time, shadowMap: { value: null }, shadowMatrix: { value: new THREE.Matrix4() }, groundY: { value: 0 }, night: U.night, sunCol: U.sunCol },
     vertexShader: `#include <packing>
-      uniform float time; uniform sampler2D shadowMap; uniform mat4 shadowMatrix; uniform float groundY;
+      uniform float time, night; uniform sampler2D shadowMap; uniform mat4 shadowMatrix; uniform float groundY;
       attribute float seed; varying float vB;
       void main(){
         vec3 p = position;
@@ -698,20 +751,30 @@ function makeMotes() {
         if (sc.x > 0.0 && sc.x < 1.0 && sc.y > 0.0 && sc.y < 1.0) lit = step(sc.z - 0.001, unpackRGBAToDepth(texture2D(shadowMap, sc.xy)));
         vec4 mv = viewMatrix * vec4(p, 1.0);
         float d = -mv.z;
-        vB = (0.08 + lit) * smoothstep(0.5, 3.0, d) * smoothstep(40.0, 15.0, d) * (0.5 + 0.5 * sin(time * 2.0 + seed * 90.0));
-        gl_PointSize = clamp((0.6 + seed * 1.6) * 90.0 / d, 1.0, 6.0);
+        vB = (0.08 + lit) * smoothstep(0.5, 3.0, d) * smoothstep(40.0, 15.0, d) * (0.5 + 0.5 * sin(time * 2.0 + seed * 90.0)) * (1.0 - night);
+        // fireflies: low over the ground, slow pulses
+        float ff = night * step(0.55, seed) * smoothstep(0.6, 1.0, sin(time * (0.7 + seed) + seed * 50.0)) * smoothstep(30.0, 8.0, d);
+        if (night > 0.0) { p.y = mix(p.y, c.y - 1.5 + fract(seed * 7.31 + position.x * 0.13) * 3.2 + sin(time * 0.5 + seed * 20.0) * 0.4, night); mv = viewMatrix * vec4(p, 1.0); d = -mv.z; }
+        vB += ff * 3.0;
+        gl_PointSize = clamp((0.6 + seed * 1.6) * 90.0 / d, 1.0, 6.0) * (1.0 + night * 1.2);
         gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: `varying float vB; void main(){ float r = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, r); gl_FragColor = vec4(${cstr(SUN_COLOR)} * a * vB * 1.4, 1.0); }`,
+    fragmentShader: `uniform vec3 sunCol; uniform float night; varying float vB; void main(){ float r = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, r); gl_FragColor = vec4(mix(sunCol, vec3(0.55, 1.0, 0.18), night) * a * vB * 1.4, 1.0); }`,
   });
   motes = new THREE.Points(g, mat); motes.frustumCulled = false;
   scene.add(motes);
 }
 
+let envPM, envScene;
 function makeEnvironment() {
-  const pm = new THREE.PMREMGenerator(renderer);
-  const sc = new THREE.Scene(); sc.add(makeSky());
-  envTex = pm.fromScene(sc, 0, 0.1, 2000).texture;
-  scene.environment = envTex;
+  envPM = new THREE.PMREMGenerator(renderer);
+  envScene = new THREE.Scene(); envScene.add(makeSky());
+  refreshEnv();
   scene.environmentIntensity = 0.38;
+}
+function refreshEnv() {
+  const old = envTex;
+  envTex = envPM.fromScene(envScene, 0, 0.1, 2000).texture;
+  scene.environment = envTex;
+  if (old) old.dispose();
 }
