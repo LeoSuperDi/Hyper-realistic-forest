@@ -5230,7 +5230,7 @@ const Combat = {
   hp: 100, maxHp: 100, iframes: 0, cd: 0, swing: -1, swingHit: false, dashT: 0, dashDir: new V3(), regenT: 0, dead: false, deadT: 0,
   targets: [], respawn: { x: START.x, z: START.z }, kick: 0, shakeT: 0, hitstop: 0, sword: null, gold: 0, kills: 0,
   init() {
-    Sparks.init();
+    installCombatAudio(); Sparks.init();
     const st = document.createElement('style');
     st.textContent = `
       #chud { position: fixed; left: 26px; bottom: 56px; width: 260px; text-shadow: 0 1px 6px #000; pointer-events: none; z-index: 5; }
@@ -5368,7 +5368,7 @@ const Modal = {
 };
 
 // sounds for fighting, in the same synthesized style as the rest of the game
-Object.assign(Audio_, {
+function installCombatAudio() { Object.assign(Audio_, {
   swoosh(v = 1) { if (!this.ctx) return; this.burst(this.master, 1800, 0.7, 0.16, 0.35 * v, 'bandpass'); },
   hit() { if (!this.ctx) return; const t = this.ctx.currentTime; this.tone(this.master, t, 180, 60, 0.18, 0.45, 'triangle'); this.burst(this.master, 2800, 1.2, 0.08, 0.5, 'highpass'); },
   hurt() { if (!this.ctx) return; const t = this.ctx.currentTime; this.tone(this.master, t, 120, 40, 0.3, 0.5, 'sawtooth'); this.burst(this.master, 400, 0.8, 0.2, 0.5, 'lowpass'); },
@@ -5376,7 +5376,7 @@ Object.assign(Audio_, {
   slam() { if (!this.ctx) return; const t = this.ctx.currentTime; this.tone(this.master, t, 70, 28, 0.6, 0.7, 'sine'); this.burst(this.master, 200, 0.8, 0.5, 0.6, 'lowpass'); },
   fanfare(tier = 0) { if (!this.ctx) return; const t = this.ctx.currentTime, base = [392, 440, 523, 587, 659, 784][Math.min(5, tier)]; for (let i = 0; i < 3 + tier; i++) this.tone(this.master, t + i * 0.09, base * Math.pow(1.26, i), base * Math.pow(1.26, i), 0.35, 0.25, 'triangle'); if (tier >= 4) this.tone(this.master, t, base / 2, base / 2, 1.2, 0.3, 'sawtooth'); },
   victory() { if (!this.ctx) return; const t = this.ctx.currentTime; [392, 523, 659, 784, 1046].forEach((f, i) => this.tone(this.master, t + i * 0.16, f, f, 0.7, 0.3, 'triangle')); },
-});
+}); }
 
 // ============================================================================
 //  Bosses. Each guards a place on the Long Road. They sleep until you come near,
