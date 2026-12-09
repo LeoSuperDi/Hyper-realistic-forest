@@ -74,7 +74,7 @@ function groundAt(x, z, y) {
   }
   return g;
 }
-Object.assign(player, { maxStamina: 100, stamina: 100, exhausted: false, climbing: null, swimming: false, lastDry: player.pos.clone(), dryT: 0, staminaT: 0, inCave: false, lantern: false, hasLantern: false });
+Object.assign(player, { maxStamina: 100, stamina: 100, exhausted: false, climbing: null, swimming: false, lastDry: player.pos.clone(), dryT: 0, dashT: 0, staminaT: 0, inCave: false, lantern: false, hasLantern: false });
 
 function updatePlayer(dt) {
   const p = player;
@@ -129,6 +129,7 @@ function updatePlayer(dt) {
     }
   } else {
     if (p.moving) wish.normalize().multiplyScalar(speed);
+    if (p.dashT > 0) { wish.copy(Combat.dashDir).multiplyScalar(11); }
     const k = clamp(dt * (p.onGround || p.swimming ? 10 : 2), 0, 1);
     p.vel.x = lerp(p.vel.x, wish.x, k); p.vel.z = lerp(p.vel.z, wish.z, k);
     if (keys.has('Space') && p.onGround && !p.notebook && !p.swimming) { p.vel.y = 4.6; p.onGround = false; }

@@ -225,15 +225,15 @@ const density = (x, z) => fbm(x * 0.012 + 40, z * 0.012 + 7, 3);
 const biome = (x, z) => conifer(x, z);
 const meadow = (x, z) => Math.max(smoothstep(0.38, 0.28, density(x, z)) * (1 - conifer(x, z) * 0.7), smoothstep(120, 60, Math.hypot(x - START.x, z - START.z)) * 0.8) * (1 - marshW(x, z));
 const REGIONS = [
-  ['Mistfen Marsh', (x, z) => marshW(x, z) > 0.55],
-  ['Glassmere Lake', (x, z) => Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 25],
-  ['Kingfisher Gorge', (x, z) => gorge(x, z) > 0.5],
-  ['The Greyhorn Peaks', (x, z) => alpine(x, z) > 0.55],
-  ['Heather Highlands', (x, z) => rockyRaw(x, z) > 0.5],
-  ['The Elder Grove', (x, z) => elder(x, z) > 0.55],
-  ['Pinewatch Forest', (x, z) => conifer(x, z) > 0.6],
-  ['Stitchwort Meadows', (x, z) => Math.hypot(x - START.x, z - START.z) < 130],
-  ['Whisperwood', () => true],
+  ['The Mistfen', (x, z) => marshW(x, z) > 0.55],
+  ['Glassmere', (x, z) => Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 25],
+  ['Silverfall Vale', (x, z) => gorge(x, z) > 0.5],
+  ['Frostgap Pass', (x, z) => alpine(x, z) > 0.55],
+  ['Highwatch Heights', (x, z) => rockyRaw(x, z) > 0.5],
+  ['The Old Wood', (x, z) => elder(x, z) > 0.55],
+  ['Pinewatch', (x, z) => conifer(x, z) > 0.6],
+  ['Greenhollow', (x, z) => Math.hypot(x - START.x, z - START.z) < 130],
+  ['The Long Road', () => true],
 ];
 const regionAt = (x, z) => REGIONS.find(([, f]) => f(x, z))[0];
 // surface level of any water here (or -Infinity)

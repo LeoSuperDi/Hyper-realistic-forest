@@ -10,7 +10,7 @@ const Challenges = {
     const fp = RIVER.pts.find((q) => q.s > RIVER.fallS + 40);
     const lakeFar = { x: LAKE.x + Math.cos(0.35) * (LAKE.r + 6), z: LAKE.z + Math.sin(0.35) * (LAKE.r + 6) };
     return [
-      { id: 'summit', name: 'Before the Sun Goes Down', text: 'Stand by the cairn on Greyhorn Summit within six hours.', post: { x: S.cairn.x - 60, z: S.cairn.z + 120 },
+      { id: 'summit', name: 'Before the Sun Goes Down', text: 'Stand by the cairn on Frostgap Summit within six hours.', post: { x: S.cairn.x - 60, z: S.cairn.z + 120 },
         start(c) { c.deadline = DayNight.total + 6; }, check: () => near(S.cairn, 8), fail: (c) => DayNight.total > c.deadline },
       { id: 'tower', name: 'Watchtower Run', text: 'From the Standing Stones, reach the top of the Old Watchtower in four minutes.', post: { x: S.circle.x + 12, z: S.circle.z + 4 },
         start(c) { c.t0 = performance.now(); }, check: () => near(S.tower, 4) && player.pos.y > S.tower.top - 0.5, fail: (c) => performance.now() - c.t0 > 240000, timer: (c) => 240 - (performance.now() - c.t0) / 1000 },
@@ -24,7 +24,7 @@ const Challenges = {
         start(c) { c.ok = false; }, spot(c, a) { if (a.key === 'heron' && DayNight.hour > 3 && DayNight.hour < 8) c.ok = true; }, check: (c) => c.ok },
       { id: 'forage', name: 'Forager', text: 'Gather five chanterelles for the long walk.', post: { x: START.x + 30, z: START.z - 12 },
         check: () => (Inventory.items.chanterelle || 0) >= 5 },
-      { id: 'deep', name: 'Light in the Deep', text: 'Reach the heart of Hollow Hill at night, by lantern light.', post: { x: CAVES[0].entrance.x + 6, z: CAVES[0].entrance.z - 6 },
+      { id: 'deep', name: 'Light in the Deep', text: 'Reach the heart of the Deepdelve at night, by lantern light.', post: { x: CAVES[0].entrance.x + 6, z: CAVES[0].entrance.z - 6 },
         check: () => player.lantern && (DayNight.hour > 20 || DayNight.hour < 5) && Math.hypot(player.pos.x - CAVES[0].room.c.x, player.pos.z - CAVES[0].room.c.z) < CAVES[0].room.r && player.inCave },
       { id: 'noon', name: 'Noon at the Stones', text: 'Stand on the altar stone at midday.', post: { x: S.circle.x - 12, z: S.circle.z - 6 },
         check: () => near(S.circle, 1.4) && player.pos.y > height(S.circle.x, S.circle.z) + 0.3 && DayNight.hour > 11.5 && DayNight.hour < 12.5 },

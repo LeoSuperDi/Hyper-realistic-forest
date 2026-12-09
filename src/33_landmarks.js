@@ -16,23 +16,23 @@ function bestSpot(cx, cz, rad, score, n = 900, seed = 1) {
 }
 function computeSites() {
   const flat = (x, z) => groundNormal(x, z).y;
-  SITES.camp = { name: 'Your Camp', x: START.x, z: START.z, r: 14 };
+  SITES.camp = { name: 'Greenhollow Camp', x: START.x, z: START.z, r: 14 };
   const t = bestSpot(-215, -185, 90, (x, z) => height(x, z) + flat(x, z) * 30 - (flat(x, z) < 0.8 ? 99 : 0), 1500, 3);
-  SITES.tower = { name: 'The Old Watchtower', ...t, r: 12 };
-  SITES.elder = { name: 'The Elder Tree', x: 60, z: 60, r: 16 };
+  SITES.tower = { name: 'The Black Spire', ...t, r: 12 };
+  SITES.elder = { name: 'The Heart of the Old Wood', x: 60, z: 60, r: 16 };
   const c = bestSpot(-215, 75, 70, (x, z) => height(x, z) - (flat(x, z) < 0.9 ? 99 : 0), 1200, 4);
   SITES.circle = { name: 'The Standing Stones', ...c, r: 15 };
   const ca = Math.PI + 0.35;
   SITES.cabin = { name: 'The Lakeside Cabin', x: LAKE.x + Math.cos(ca) * (LAKE.r + 20), z: LAKE.z + Math.sin(ca) * (LAKE.r + 20), r: 12 };
   const k = bestSpot(260, -430, 160, (x, z) => height(x, z) - (alpine(x, z) < 0.7 ? 999 : 0), 3000, 5);
-  SITES.cairn = { name: 'Greyhorn Summit', ...k, r: 6 };
+  SITES.cairn = { name: 'Frostgap Summit', ...k, r: 6 };
   const bq = RIVER.pts.find((q) => q.s > RIVER.fallS + 150);
   SITES.bridge = { name: 'The Old Bridge', x: bq.x, z: bq.z, r: 4, q: bq };
   SITES.island = { name: 'Heron Island', x: MARSH.x, z: MARSH.z, r: 9 };
-  SITES.falls = { name: 'Kingfisher Falls', x: RIVER.fall.x, z: RIVER.fall.z, r: 0 };
-  SITES.hollow = { name: 'Hollow Hill Cave', x: CAVES[0].entrance.x, z: CAVES[0].entrance.z, r: 0 };
-  SITES.fallcave = { name: 'The Cave Behind the Falls', x: CAVES[1].entrance.x, z: CAVES[1].entrance.z, r: 0 };
-  SITES.sink = { name: 'The Sinkhole', x: SINKHOLES[0].x, z: SINKHOLES[0].z, r: 0 };
+  SITES.falls = { name: 'Silverfall', x: RIVER.fall.x, z: RIVER.fall.z, r: 0 };
+  SITES.hollow = { name: 'The Deepdelve Door', x: CAVES[0].entrance.x, z: CAVES[0].entrance.z, r: 0 };
+  SITES.fallcave = { name: 'The Cave Behind Silverfall', x: CAVES[1].entrance.x, z: CAVES[1].entrance.z, r: 0 };
+  SITES.sink = { name: 'The Deepdelve', x: SINKHOLES[0].x, z: SINKHOLES[0].z, r: 0 };
   SITES.lake = { name: 'Glassmere Lake', x: LAKE.x, z: LAKE.z, r: 0, far: LAKE.r + 30 };
   for (const k2 in SITES) if (SITES[k2].r) CLEARINGS.push({ x: SITES[k2].x, z: SITES[k2].z, r: SITES[k2].r });
   // the view from camp: an open meadow slope falling away to the east
