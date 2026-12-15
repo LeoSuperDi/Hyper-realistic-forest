@@ -30,6 +30,7 @@ function setupInput() {
       try { localStorage.setItem('ww-sens', player.sens); } catch (_) {}
       toast(`Mouse sensitivity ${player.sens.toFixed(2)}  <span class="k">[</span> <span class="k">]</span>`, 1400);
     }
+    if (e.code === 'KeyP') Post.toggleGrade();
     if (e.code === 'KeyG') { QUALITY.auto = false; applyQuality((QUALITY.level + 1) % 3, true); }
     if (e.code === 'Space') { e.preventDefault(); Cutscene.skip(); Intro.skip(); }
   });
