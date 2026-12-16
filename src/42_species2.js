@@ -228,6 +228,7 @@ function hauntsFor2(H, placed, farEnough) {
     H.heron = near(MARSH.x - 30, MARSH.z + 30, 120, (x, z) => { const w = waterAt(x, z), d = w - height(x, z); return d > 0.05 && d < 0.45 ? 5 + marshW(x, z) : -9; }, 19);
     H.heron.y = Math.max(H.heron.y, waterAt(H.heron.x, H.heron.z) - 0.3);
     H.mallard = new V3(LAKE.x - 40, LAKE.level, LAKE.z + 10);
+    for (const k of Snap.CAST) if (!H[k]) H[k] = new V3(START.x, height(START.x, START.z), START.z);   // Ghost.place() moves every spirit onto the ride
     return;
   }
   const near = (cx, cz, rad, score, seed) => { const p = bestSpot(cx, cz, rad, score, 2500, seed); return p ? new V3(p.x, height(p.x, p.z), p.z) : new V3(cx, height(cx, cz), cz); };

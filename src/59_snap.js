@@ -7,7 +7,7 @@ const SNAP = true;
 const _rc = new V3(), _rn = new V3(), SNAP_ACT = { flee: 1, walk: 0.8, alert: 0.9, graze: 0.7, idle: 0.45, fly: 1, curl: 0.5 };
 const Snap = {
   speed: 3.2, v: 3.2, t: 0, film: 24, FILM: 24, shots: [], best: {}, total: 0, done: false, results: false, zoom: 0, zoomWant: 0, pend: false, relYaw: 0, y0: 0, cand: null, ct: 0, lockedOn: null,
-  CAST: ['deer', 'rabbit', 'fox', 'roedeer', 'squirrel', 'boar', 'hedgehog', 'badger', 'marten', 'bear', 'heron', 'mallard'],
+  CAST: ['deer', 'rabbit', 'fox', 'roedeer', 'squirrel', 'boar', 'hedgehog', 'badger', 'marten', 'bear', 'heron', 'mallard', 'wolf', 'lynx', 'ibex', 'marmot'],
   init() {
     this.curve = Sites.plan(); this.L = Sites.L; Sites.build();
     try { this.album = JSON.parse(localStorage.getItem('wf-album') || '{}'); this.hi = +localStorage.getItem('wf-hi') || 0; } catch (_) { this.album = {}; this.hi = 0; }
