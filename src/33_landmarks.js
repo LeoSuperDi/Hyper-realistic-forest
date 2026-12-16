@@ -218,8 +218,10 @@ function updateCampfires(t) {
 }
 
 function buildLandmarks() {
+  // the ride never leaves the pond valley: skip what lies beyond sight (~400 m)
+  const vis = (s) => !SNAP || Math.hypot(s.x - POND.x, s.z - POND.z) < 400;
   buildTower(SITES.tower); buildElder(SITES.elder); buildCircle(SITES.circle); buildCabin(SITES.cabin);
-  buildCairn(SITES.cairn); buildBridge(SITES.bridge); buildBoardwalk(SITES.island);
+  if (vis(SITES.cairn)) buildCairn(SITES.cairn); if (vis(SITES.bridge)) buildBridge(SITES.bridge); buildBoardwalk(SITES.island);
   buildCampfire(START.x + 2, START.z + 3, true);
   buildCampfire(SITES.tower.x + 9, SITES.tower.z + 4, false);
   const cd = SITES.cabin.door; buildCampfire(cd.x + 3, cd.z + 2, false);

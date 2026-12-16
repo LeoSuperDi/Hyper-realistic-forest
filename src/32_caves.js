@@ -5,6 +5,7 @@
 // ============================================================================
 const GLSL_HEIGHT = () => `uniform sampler2D hgTex; float landH(vec2 p){ return texture2D(hgTex, (p + ${HALF.toFixed(1)}) / ${WORLD.toFixed(1)} + 0.5 / ${HG.n.toFixed(1)}).r; }`;
 function makeCaves(tex) {
+  if (SNAP) return; // both cave systems are far from the pond; their mouths are masked out of the terrain instead (see caveUniforms)
   for (const c of CAVES) {
     const pts = c.segs.flatMap((s) => [s.a, s.b]).concat([c.room.c]);
     const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];

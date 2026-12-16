@@ -41,8 +41,8 @@ function fbm(x, y, oct = 5) {
 function pnoise(x, y, px, py) {
   const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
   const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-  const m = (a, p) => ((a % p) + p) % p;
-  const x0 = m(xi, px), x1 = m(xi + 1, px), y0 = m(yi, py), y1 = m(yi + 1, py);
+  let x0 = xi % px, y0 = yi % py; if (x0 < 0) x0 += px; if (y0 < 0) y0 += py;
+  let x1 = x0 + 1, y1 = y0 + 1; if (x1 >= px) x1 -= px; if (y1 >= py) y1 -= py;
   const a = hash2(x0, y0), b = hash2(x1, y0), c = hash2(x0, y1), d = hash2(x1, y1);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
@@ -68,7 +68,9 @@ const MARSH = { x: -240, z: 300, r: 190, level: 0 };
 const pathZ = (x) => 30 * Math.sin(x * 0.007) + 12 * Math.sin(x * 0.021 + 1.3) + 4 * Math.sin(x * 0.06 + 0.4);
 const pathDist = (x, z) => Math.abs(z - pathZ(x)) / Math.sqrt(1 + Math.pow(0.21 * Math.cos(x * 0.007) + 0.252 * Math.cos(x * 0.021 + 1.3) + 0.24 * Math.cos(x * 0.06 + 0.4), 2));
 // domain-warped region coordinates so borders wander naturally
-const warp = (x, z) => [x + (fbm(x * 0.004 + 3, z * 0.004 - 7, 3) - 0.5) * 140, z + (fbm(x * 0.004 - 11, z * 0.004 + 5, 3) - 0.5) * 140];
+// (single-entry memo: alpine/conifer/marshW/rocky are usually asked about the same point back to back; callers only destructure the result)
+let _wx = NaN, _wz = NaN, _wr = null;
+const warp = (x, z) => { if (x === _wx && z === _wz) return _wr; _wx = x; _wz = z; return (_wr = [x + (fbm(x * 0.004 + 3, z * 0.004 - 7, 3) - 0.5) * 140, z + (fbm(x * 0.004 - 11, z * 0.004 + 5, 3) - 0.5) * 140]); };
 const alpine = (x, z) => { const [, wz] = warp(x, z); return smoothstep(-250, -350, wz); };
 const conifer = (x, z) => { const [, wz] = warp(x, z); return smoothstep(-40, -150, wz); };
 const marshW = (x, z) => { const [wx, wz] = warp(x, z); return smoothstep(MARSH.r, MARSH.r * 0.55, Math.hypot(wx - MARSH.x, wz - MARSH.z)); };
@@ -133,6 +135,7 @@ function buildRiver() {
   const f = RIVER.pts.find((r) => r.s >= fallS);
   RIVER.fall = { x: f.x, z: f.z, top: f.L, bottom: f.L - 15 };
   for (const [i, q] of RIVER.pts.entries()) { const k = `${Math.floor(q.x / 24)},${Math.floor(q.z / 24)}`; if (!RIVER.grid.has(k)) RIVER.grid.set(k, []); RIVER.grid.get(k).push(i); }
+  riverGridBuild();
   LAKE.level = RIVER.pts[RIVER.pts.length - 1].L - 0.15;
   MARSH.level = landHeight(MARSH.x, MARSH.z) - 0.6;
   POND.level = landHeight(POND.x, POND.z) - 0.8;
@@ -143,12 +146,22 @@ function buildRiver() {
   for (const c of CAVES) buildCaveShape(c);
 }
 // nearest river sample: {d, q, i}
+// (cell lookups go through a flat array instead of string-keyed Map lookups: same cells, same result, ~10x cheaper)
+const RG = { o: 40, n: 81, a: null };
+function riverGridBuild() {
+  RG.a = new Array(RG.n * RG.n).fill(null);
+  for (const [k, v] of RIVER.grid) { const [i, j] = k.split(',').map(Number); if (i + RG.o >= 0 && j + RG.o >= 0 && i + RG.o < RG.n && j + RG.o < RG.n) RG.a[(i + RG.o) * RG.n + j + RG.o] = v; }
+}
 function riverNear(x, z) {
   let best = null, bd = 1e9;
-  const cx = Math.floor(x / 24), cz = Math.floor(z / 24);
-  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
-    const l = RIVER.grid.get(`${cx + i},${cz + j}`); if (!l) continue;
-    for (const k of l) { const q = RIVER.pts[k], d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < bd) { bd = d; best = k; } }
+  const cx = Math.floor(x / 24), cz = Math.floor(z / 24), o = RG.o, n = RG.n, A = RG.a;
+  for (let i = -1; i <= 1; i++) {
+    const ci = cx + i + o; if (ci < 0 || ci >= n) continue;
+    for (let j = -1; j <= 1; j++) {
+      const cj = cz + j + o; if (cj < 0 || cj >= n) continue;
+      const l = A[ci * n + cj]; if (!l) continue;
+      for (let m = 0; m < l.length; m++) { const k = l[m], q = RIVER.pts[k], d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < bd) { bd = d; best = k; } }
+    }
   }
   return best === null ? null : { d: Math.sqrt(bd), q: RIVER.pts[best], i: best };
 }
@@ -288,7 +301,7 @@ function stillAt(B, x, z) {
   const i = Math.round((x - M.x0) / M.st), j = Math.round((z - M.z0) / M.st);
   return i >= 0 && j >= 0 && i < M.n && j < M.n && M.m[j * M.n + i] === 1;
 }
-const wetAt = (x, z, m = 0.3) => height(x, z) < waterAt(x, z) + m;
+const wetAt = (x, z, m = 0.3) => { const w = waterAt(x, z); return w !== -Infinity && height(x, z) < w + m; }; // no water here: skip the (costly) height()
 
 // GLSL twin of the functions the shaders need
 const GLSL_WORLD = /* glsl */`

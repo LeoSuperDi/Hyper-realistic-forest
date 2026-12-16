@@ -3,57 +3,98 @@
 // ============================================================================
 let started = false;
 const TEX = {};
+window.__bootT = []; let _tk = performance.now();
+function tk(n) { const t = performance.now(); window.__bootT.push([n, +(t - _tk).toFixed(0)]); _tk = t; }
 async function boot() {
-  setupRenderer();
+  window.__bootT.push(['bootStartAt', +performance.now().toFixed(0)]);
+  const BT = window.__bootT, T0 = performance.now();
+  setupRenderer(); tk('setupRenderer');
   await progress('Growing bark…');
   const tex = TEX; Object.assign(tex, { oak: barkOak(), birch: barkBirch(), pine: barkPine(), rock: rockTexture() });
+  tk('tex.bark+rock');
   await progress('Scattering leaf litter…');
   tex.ground = groundLitter();
+  tk('tex.ground');
   await progress('Drawing leaves, needles and fronds…');
   tex.atlas = foliageAtlas();
+  tk('tex.atlas');
   tex.water = waterNormals();
+  tk('tex.water');
   makeMaterials(tex);
+  tk('makeMaterials');
   await progress('Shaping the land…');
   buildRiver();
+  tk('buildRiver');
   bakeHeightGrid();
+  tk('bakeHeightGrid');
   buildStillWater();
+  tk('buildStillWater');
   bakeWorldMap();
+  tk('bakeWorldMap');
   scene.add(makeSky());
+  tk('scene.add');
   makeEnvironment();
+  tk('makeEnvironment');
   makeTerrain(tex);
+  tk('makeTerrain');
   makeWater(tex);
+  tk('makeWater');
   makeCaves(tex);
+  tk('makeCaves');
   await progress('Growing the forest…');
   computeSites();
+  tk('computeSites');
   populate(tex);
+  tk('populate');
   buildLandmarks();
+  tk('buildLandmarks');
   makeGrass();
+  tk('makeGrass');
   await progress('Littering the forest floor…');
   makeClutter();
+  tk('makeClutter');
   makeMotes();
+  tk('makeMotes');
   await progress('Waking the animals…');
   spawnAnimals();
+  tk('spawnAnimals');
   SecretStone.init();
+  tk('SecretStone.init');
   Adventure.init();
+  tk('Adventure.init');
 
   makeBinoculars();
+  tk('makeBinoculars');
   Lantern.init();
-  scatterPicks();
+  tk('Lantern.init');
+  if (!SNAP) scatterPicks(); // forageables and cave crystals: not part of the photo ride
+  tk('scatterPicks');
   placeCampGear();
+  tk('placeCampGear');
   setupSleepSpots();
+  tk('setupSleepSpots');
   Challenges.init();
+  tk('Challenges.init');
   Combat.init();
-  Loot.load(); Combat.refreshStats(); window.Loot = Loot; window.Modal = Modal; if (!CALM) { Journey.init(); HudX.init(); } Calm.init(); Snap.init();
+  tk('Combat.init');
+  Loot.load(); Combat.refreshStats(); window.Loot = Loot; window.Modal = Modal; if (!CALM) { Journey.init(); HudX.init(); } Calm.init(); Snap.init(); tk('init-misc');
+  tk('Loot.load');
   window.Sleep_choose = (i) => Sleep.choose(i); window.Sleep_cancel = () => { Sleep.hide(); if (started) renderer.domElement.requestPointerLock(); };
   await (document.fonts ? document.fonts.ready : Promise.resolve());
   Notebook.init();
+  tk('Notebook.init');
   Post.init();
+  tk('Post.init');
   applyQuality(1);
+  tk('applyQuality');
   DayNight.update(0, true);
+  tk('DayNight.update');
   setupInput();
+  tk('setupInput');
   addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); Post.resize(); });
-  await progress('');
-  $('loading').classList.add('done');
+  tk('addEventListener');
+  await progress(''); tk('final'); BT.push(['TOTAL', +(performance.now() - T0).toFixed(0)]);
+  $('loading').classList.add('done'); window.__doneAt = performance.now();
   $('start').classList.add('ready');
   const go = () => {
     renderer.domElement.requestPointerLock();
@@ -70,6 +111,7 @@ let last = performance.now(), frame = 0;
 const frustum = new THREE.Frustum(), pvm = new THREE.Matrix4();
 function loop(now) {
   requestAnimationFrame(loop);
+  const _f0 = performance.now();
   const rawMs = now - last;
   const dt = Math.min(0.08, rawMs / 1000); last = now; frame++;
   // keep it smooth: adapt resolution, and pick a quality level once we know the machine
@@ -121,7 +163,8 @@ function loop(now) {
   water.material.normalMap.offset.set(U.time.value * 0.004, U.time.value * 0.0025);
   Audio_.update();
   Post.dt = dt; Post.render(); if (Snap.pend) Snap.grab();
+  if (frame <= 4) window.__bootT.push(['frame' + frame + ' (programs ' + renderer.info.programs.length + ')', +(performance.now() - _f0).toFixed(0)]);
   if (pendingCapture) { (pendingCapture === 'cookie' ? Notebook.cookie : Notebook.data[pendingCapture]).sketch = captureSketch(); pendingCapture = null; Notebook.refresh(); }
 }
-window.__wd = { Snap, Audio_, Calm, Journey, Bosses, Loot, Modal, Combat, Sparks, regionAt: (x, z) => regionAt(x, z), caveFloorAt, height, POND, HG, Guide, Challenges, buildAnimal, scene: () => scene, Inventory, Satchel, Sleep, Tutorial, INTERACTS, SITES, Discovery, Lantern, DayNight, TEX, RIVER, CAVES, LAKE, MARSH, START, QUALITY, applyQuality, Intro, Adventure, Robin, Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
+window.__wd = { renderer: () => renderer, FIELDS, HG, WM, TREES, OB, Snap, Audio_, Calm, Journey, Bosses, Loot, Modal, Combat, Sparks, regionAt: (x, z) => regionAt(x, z), caveFloorAt, height, POND, HG, Guide, Challenges, buildAnimal, scene: () => scene, Inventory, Satchel, Sleep, Tutorial, INTERACTS, SITES, Discovery, Lantern, DayNight, TEX, RIVER, CAVES, LAKE, MARSH, START, QUALITY, applyQuality, Intro, Adventure, Robin, Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
 boot().catch((e) => { $('loadmsg').textContent = 'Error: ' + e.message; console.error(e); });

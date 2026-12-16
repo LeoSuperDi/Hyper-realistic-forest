@@ -8,9 +8,29 @@
 
 // ---- fast height/normal lookups from a pre-baked grid (matches the terrain mesh)
 const HG = { n: 561, cell: WORLD / 560, data: null };
+// Lattice helper for the baked maps: the ride only ever sees the pond valley up close, so out there (beyond
+// SNAP_NEAR) the field is evaluated on every `S`th node only and bilinearly filled in between; near the pond
+// every node is evaluated exactly as before. evalNode(i, j, out, o) writes the C channels of node (i, j) at out[o].
+const SNAP_NEAR = 400;
+function bakeLattice(N, S, nearFn, evalNode, C, out) {
+  const idx = []; for (let i = 0; i < N; i += S) idx.push(i); if (idx[idx.length - 1] !== N - 1) idx.push(N - 1);
+  const lo = new Int32Array(N), hi = new Int32Array(N), isL = new Uint8Array(N);
+  for (let k = 0, i = 0; i < N; i++) { while (idx[k + 1] !== undefined && idx[k + 1] <= i) k++; lo[i] = idx[k]; hi[i] = idx[Math.min(k + (idx[k] === i ? 0 : 1), idx.length - 1)]; isL[i] = idx[k] === i ? 1 : 0; }
+  for (const i of idx) for (const j of idx) evalNode(i, j, out, (i * N + j) * C);
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    if (isL[i] && isL[j]) continue;
+    const o = (i * N + j) * C;
+    if (nearFn(i, j)) { evalNode(i, j, out, o); continue; }
+    const i0 = lo[i], i1 = hi[i], j0 = lo[j], j1 = hi[j], v = i1 === i0 ? 0 : (i - i0) / (i1 - i0), u = j1 === j0 ? 0 : (j - j0) / (j1 - j0);
+    const a = (i0 * N + j0) * C, b = (i0 * N + j1) * C, c = (i1 * N + j0) * C, d = (i1 * N + j1) * C;
+    for (let k = 0; k < C; k++) out[o + k] = (out[a + k] * (1 - u) + out[b + k] * u) * (1 - v) + (out[c + k] * (1 - u) + out[d + k] * u) * v;
+  }
+}
 function bakeHeightGrid() {
   HG.data = new Float32Array(HG.n * HG.n);
-  for (let i = 0; i < HG.n; i++) for (let j = 0; j < HG.n; j++) HG.data[i * HG.n + j] = height(-HALF + j * HG.cell, -HALF + i * HG.cell);
+  const nearR2 = SNAP_NEAR * SNAP_NEAR;
+  if (SNAP) bakeLattice(HG.n, 4, (i, j) => (-HALF + j * HG.cell - POND.x) ** 2 + (-HALF + i * HG.cell - POND.z) ** 2 < nearR2, (i, j, d, o) => { d[o] = height(-HALF + j * HG.cell, -HALF + i * HG.cell); }, 1, HG.data);
+  else for (let i = 0; i < HG.n; i++) for (let j = 0; j < HG.n; j++) HG.data[i * HG.n + j] = height(-HALF + j * HG.cell, -HALF + i * HG.cell);
   HG.tex = new THREE.DataTexture(HG.data, HG.n, HG.n, THREE.RedFormat, THREE.FloatType);
   HG.tex.magFilter = HG.tex.minFilter = THREE.LinearFilter; HG.tex.needsUpdate = true;
 }
@@ -33,27 +53,30 @@ function wm(arr, N, x, z, ch) {
   return arr[(i * N + j) * 4 + ch] / 255;
 }
 function bakeWorldMap() {
-  const N = 384, d = new Uint8Array(N * N * 4);
-  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-    const x = -HALF + (j + 0.5) / N * WORLD, z = -HALF + (i + 0.5) / N * WORLD, o = (i * N + j) * 4;
+  const N = 384, d = new Uint8Array(N * N * 4), nearR2 = SNAP_NEAR * SNAP_NEAR;
+  const tx = (j, N) => -HALF + (j + 0.5) / N * WORLD;
+  const isNear = (N) => (i, j) => (tx(j, N) - POND.x) ** 2 + (tx(i, N) - POND.z) ** 2 < nearR2;
+  const bake = (N, out, fn) => {
+    const node = (i, j, o2, o) => fn(tx(j, N), tx(i, N), o2, o);
+    if (SNAP) bakeLattice(N, 4, isNear(N), node, 4, out);
+    else for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) node(i, j, out, (i * N + j) * 4);
+  };
+  bake(N, d, (x, z, d, o) => {
     d[o] = biome(x, z) * 255; d[o + 1] = density(x, z) * 255; d[o + 2] = meadow(x, z) * 255;
     d[o + 3] = smoothstep(0.5, 0.68, fbm(x * 0.05 + 13, z * 0.05 - 4, 3)) * 255;
-  }
+  });
   worldMap = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); WM.a = d; WM.n = N;
   worldMap.magFilter = worldMap.minFilter = THREE.LinearFilter; worldMap.needsUpdate = true;
   const d2 = new Uint8Array(N * N * 4);
-  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-    const x = -HALF + (j + 0.5) / N * WORLD, z = -HALF + (i + 0.5) / N * WORLD, o = (i * N + j) * 4;
-    d2[o] = rockyRaw(x, z) * 255; d2[o + 1] = oldgrowth(x, z) * 255; d2[o + 2] = marshW(x, z) * 255; d2[o + 3] = alpine(x, z) * 255;
-  }
+  bake(N, d2, (x, z, d2, o) => { d2[o] = rockyRaw(x, z) * 255; d2[o + 1] = oldgrowth(x, z) * 255; d2[o + 2] = marshW(x, z) * 255; d2[o + 3] = alpine(x, z) * 255; });
   worldMap2 = new THREE.DataTexture(d2, N, N, THREE.RGBAFormat);
   const M3 = 512, d3 = new Uint8Array(M3 * M3 * 4);
-  for (let i = 0; i < M3; i++) for (let j = 0; j < M3; j++) {
-    const x = -HALF + (j + 0.5) / M3 * WORLD, z = -HALF + (i + 0.5) / M3 * WORLD, o = (i * M3 + j) * 4, r = riverNear(x, z);
+  bake(M3, d3, (x, z, d3, o) => {
+    const r = riverNear(x, z);
     if (r) { d3[o] = smoothstep(r.q.w + 5, r.q.w, r.d) * 255; d3[o + 1] = smoothstep(r.q.w + 2, r.q.w * 0.8, r.d) * 255; }
     const wa = waterAt(x, z); if (wa > -Infinity) d3[o + 2] = smoothstep(1.2, -0.2, heightFast(x, z) - wa) * 255;
     d3[o + 3] = 255;
-  }
+  });
   worldMap3 = new THREE.DataTexture(d3, M3, M3, THREE.RGBAFormat); WM.c = d3; WM.cn = M3; WM.b = d2;
   worldMap3.magFilter = worldMap3.minFilter = THREE.LinearFilter; worldMap3.needsUpdate = true;
   worldMap2.magFilter = worldMap2.minFilter = THREE.LinearFilter; worldMap2.needsUpdate = true;
