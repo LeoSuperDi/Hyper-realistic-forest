@@ -24,6 +24,15 @@
   .card h3 { margin: 0 0 4px; font-family: Cinzel, serif; font-size: 13px; letter-spacing: .28em; color: #e8c47a; font-weight: 500; }
   .card .k { margin-right: 6px; }
   .btn { margin-top: 38px; padding: 15px 52px; font-family: Cinzel, serif; font-size: 20px; letter-spacing: .3em; color: #1a1208; background: linear-gradient(180deg, #f3d791, #c99a45); border-radius: 3px; box-shadow: 0 0 0 1px rgba(255,236,180,.5), 0 8px 34px rgba(232,170,70,.35); animation: glow 2.6s ease-in-out infinite; }
+  #start { justify-content: safe center; overflow: auto; padding: 4vh 0; box-sizing: border-box; }
+  #start::before { content: ''; position: fixed; inset: clamp(10px, 3vmin, 30px); pointer-events: none; opacity: .55;
+    --c: rgba(246,236,210,.8); background: linear-gradient(var(--c), var(--c)) 0 0 / 34px 1.5px no-repeat, linear-gradient(var(--c), var(--c)) 0 0 / 1.5px 34px no-repeat, linear-gradient(var(--c), var(--c)) 100% 0 / 34px 1.5px no-repeat, linear-gradient(var(--c), var(--c)) 100% 0 / 1.5px 34px no-repeat, linear-gradient(var(--c), var(--c)) 0 100% / 34px 1.5px no-repeat, linear-gradient(var(--c), var(--c)) 0 100% / 1.5px 34px no-repeat, linear-gradient(var(--c), var(--c)) 100% 100% / 34px 1.5px no-repeat, linear-gradient(var(--c), var(--c)) 100% 100% / 1.5px 34px no-repeat; }
+  #start h1 { font-size: clamp(38px, 9vw, 96px); letter-spacing: .2em; padding-left: .2em; line-height: 1.05; }
+  #start .sub { font-size: clamp(18px, 2.4vw, 26px); letter-spacing: .06em; }
+  .card { background: linear-gradient(180deg, rgba(26,21,12,.62), rgba(14,12,8,.58)); box-shadow: 0 10px 34px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,236,180,.08); text-shadow: 0 1px 6px rgba(0,0,0,.8); }
+  .card h3 { padding-bottom: 6px; margin-bottom: 8px; border-bottom: 1px solid rgba(232,196,122,.2); }
+  @media (max-width: 720px) { .cards { margin-top: 20px; gap: 10px; } .card { min-width: 0; width: min(420px, 86vw); padding: 10px 16px 8px; font-size: 16px; line-height: 1.6; } .btn { margin-top: 24px; padding: 13px 34px; font-size: 17px; letter-spacing: .22em; } .fine { font-size: 14px; } .orn { margin: 8px 0 6px; } }
+  @media (max-height: 640px) { .cards { margin-top: 16px; gap: 10px; } .card { font-size: 15px; line-height: 1.55; padding: 8px 14px 6px; min-width: 170px; } .btn { margin-top: 18px; padding: 11px 36px; font-size: 17px; } .fine { margin-top: 10px; } }
   @keyframes glow { 50% { box-shadow: 0 0 0 1px rgba(255,236,180,.7), 0 8px 48px rgba(232,170,70,.6); } }
   #start:hover .btn { filter: brightness(1.08); }
   .fine { margin-top: 16px; font-size: 15px; font-style: italic; opacity: .6; }

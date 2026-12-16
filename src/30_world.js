@@ -135,18 +135,48 @@ function makeSky() {
           float md = dot(d, moonDir);
           col += vec3(0.9, 0.92, 1.0) * (smoothstep(0.9996, 0.99975, md) * 6.0 + pow(max(md, 0.0), 80.0) * 0.25) * night;
         }
-        // clouds catch the light of the hour
-        vec2 cp = d.xz / max(d.y, 0.08) * 1.6 + vec2(time * 0.004, 0.0);
+        // sun glow: a wide warm halo that swells as the sun sinks, and a bright band along the horizon under it
+        float low = smoothstep(0.55, 0.0, sunDir.y);
+        col += sunCol * up * (pow(sd, 2.5) * 0.07 * (0.5 + low) + pow(sd, 5.0) * smoothstep(0.4, 0.0, d.y) * low * 0.55);
+        // clouds: lit on the sun side, grey-blue underneath, silver edges
         float dayK = smoothstep(0.12, 0.5, sunDir.y);
-        float cl = smoothstep(mix(0.45, 0.62, dayK), mix(0.85, 0.95, dayK), fbm2(cp)) * smoothstep(0.0, 0.25, d.y) * mix(1.0, 0.65, dayK);
-        vec3 cloudC = mix(skyH * 1.1, vec3(1.0, 0.97, 0.92), smoothstep(0.0, 0.4, sunDir.y)) * (0.9 + pow(sd, 4.0) * 1.2 * up);
-        col = mix(col, cloudC * (1.0 - night * 0.85), cl * 0.6);
+        if (d.y > 0.0) {
+          vec2 cp = d.xz / (d.y + 0.14) * 1.25 + vec2(time * 0.004, time * 0.0011);
+          float c0 = fbm2(cp);
+          float cov = mix(0.5, 0.58, dayK);
+          float cl = smoothstep(cov, cov + mix(0.3, 0.26, dayK), c0) * smoothstep(0.0, 0.2, d.y) * mix(1.0, 0.8, dayK);
+          if (cl > 0.003) {
+            float c1 = fbm2(cp + normalize(sunDir.xz + 1e-4) * 0.16);
+            float lit = clamp(0.55 + (c0 - c1) * 4.5, 0.0, 1.0);
+            vec3 lightC = mix(skyH * 1.15, vec3(1.0, 0.97, 0.9), smoothstep(0.0, 0.4, sunDir.y)) + sunCol * pow(sd, 4.0) * 0.5 * up;
+            vec3 darkC = mix(skyH, skyZ, 0.5) * 0.85 + vec3(0.04, 0.045, 0.06);
+            vec3 cloudC = mix(darkC, lightC, lit) * (1.0 - night * 0.85);
+            cloudC += sunCol * up * pow(sd, 10.0) * (1.0 - cl) * 0.9;
+            col = mix(col, cloudC, cl * 0.78);
+          }
+          // high thin cirrus streaks
+          float ci = vnoise2(vec2(d.x, d.z) / (d.y + 0.3) * vec2(1.2, 6.0) + vec2(time * 0.003, 3.0));
+          col = mix(col, mix(skyH, vec3(1.0), 0.55) * (1.0 - night * 0.85), smoothstep(0.55, 0.9, ci) * 0.16 * smoothstep(0.1, 0.5, d.y) * (1.0 - night));
+        }
         col = mix(col, fogC * 1.05 + sunCol * pow(sd, 5.0) * 0.2 * up, smoothstep(0.28, -0.02, d.y));
+        // far ridgelines: three hazy silhouettes, paler (more haze) the further they sit
+        if (d.y < 0.16 && d.y > -0.03) {
+          float az = atan(d.x, d.z);
+          for (int i = 0; i < 3; i++) {   // i = 0 farthest and palest, 2 nearest
+            float fi = float(i), k = fi * 0.5;
+            float rh = 0.04 - k * 0.014 + 0.04 * vnoise2(vec2(az * (2.2 + fi * 1.3) + fi * 11.7, fi * 3.1)) + 0.016 * vnoise2(vec2(az * (9.0 + fi * 4.0), fi * 7.0));
+            float inside = smoothstep(rh, rh - 0.004, d.y);
+            vec3 mc = mix(fogC, skyZ * 0.9 + fogC * 0.15, 0.5);
+            mc = mix(mc, fogC * 1.04, 0.66 - k * 0.42 + smoothstep(rh * 0.5, -0.02, d.y) * 0.3);
+            col = mix(col, mc, inside * (0.55 + k * 0.3));
+          }
+        }
+        col += (h13(floor(d * 1400.0)) - 0.5) / 128.0;
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
   const m = new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 16), mat);
-  m.frustumCulled = false; m.renderOrder = -1;
+  m.frustumCulled = false; m.renderOrder = 9999; // drawn last among opaques: depth-tested at the far plane, so covered pixels skip the sky shader
   return m;
 }
 
@@ -365,9 +395,9 @@ function waterMaterial(tex, color, opacity, flow) {
   const n = tex.water;
   const m = new THREE.MeshStandardMaterial({ color, roughness: 0.05, metalness: 0.0, normalMap: n, normalScale: new THREE.Vector2(0.4, 0.4), envMapIntensity: 1.3, transparent: true, opacity, vertexColors: !!flow, depthWrite: false });
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = U.time;
-    sh.vertexShader = 'varying vec3 vWPw;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWPw = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = 'uniform float uTime; varying vec3 vWPw;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', flow ? `
+    sh.uniforms.uTime = U.time; sh.uniforms.wSkyH = U.skyH; sh.uniforms.wSkyZ = U.skyZ; sh.uniforms.wSunDir = U.sunDir; sh.uniforms.wSunCol = U.sunCol;
+    sh.vertexShader = 'varying vec3 vWPw;\n' + (flow ? '' : 'attribute float aDepth; varying float vDep;\n') + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWPw = (modelMatrix * vec4(transformed, 1.0)).xyz;' + (flow ? '' : ' vDep = aDepth;'));
+    sh.fragmentShader = 'uniform float uTime; uniform vec3 wSkyH, wSkyZ, wSunDir, wSunCol; varying vec3 vWPw;\n' + (flow ? '' : 'varying float vDep;\n') + sh.fragmentShader.replace('#include <normal_fragment_maps>', flow ? `
       vec2 fuv = vNormalMapUv;
       float spd = 0.35 + vColor.g * 1.8;
       vec3 n1 = texture2D(normalMap, fuv * vec2(1.0, 1.0) + vec2(0.0, -uTime * spd)).xyz * 2.0 - 1.0;
@@ -377,28 +407,56 @@ function waterMaterial(tex, color, opacity, flow) {
       vec2 fuv = vWPw.xz * 0.06;
       vec3 n1 = texture2D(normalMap, fuv + vec2(uTime * 0.012, uTime * 0.008)).xyz * 2.0 - 1.0;
       vec3 n2 = texture2D(normalMap, fuv * 1.9 + vec2(-uTime * 0.009, uTime * 0.014)).xyz * 2.0 - 1.0;
-      vec3 mapN = normalize(n1 + n2); mapN.xy *= normalScale;
+      vec3 n3 = texture2D(normalMap, fuv * 0.37 + vec2(uTime * 0.004, -uTime * 0.005)).xyz * 2.0 - 1.0;
+      vec3 mapN = normalize(n1 + n2 + n3 * 0.8); mapN.xy *= normalScale;
       normal = normalize(tbn * mapN);`).replace('#include <color_fragment>', flow ? `#include <color_fragment>
       { float foam = vColor.g; float fn = texture2D(normalMap, vNormalMapUv * 2.0 + vec2(0.0, -uTime * (0.6 + foam * 2.5))).r;
         diffuseColor.rgb = mix(diffuse, vec3(0.92, 0.95, 0.96), clamp(foam * (0.55 + fn), 0.0, 1.0));
-        diffuseColor.a = mix(opacity, 0.92, foam); }` : '#include <color_fragment>');
+        diffuseColor.a = mix(opacity, 0.92, foam); }` : `#include <color_fragment>
+      // still water: depth baked per vertex. clear green shallows, soft shore fade, a thin broken foam line
+      float wEdgeN = texture2D(normalMap, vWPw.xz * 0.21 + vec2(uTime * 0.02, 0.0)).r - 0.5;
+      float wD = vDep + wEdgeN * 0.16;
+      float wSh = smoothstep(0.0, 1.6, vDep);
+      diffuseColor.rgb = mix(vec3(0.16, 0.24, 0.15), diffuseColor.rgb, 0.3 + 0.7 * wSh);
+      float wFoam = smoothstep(-0.04, 0.03, wD) * (1.0 - smoothstep(0.03, 0.2, wD)) * (0.55 + 0.45 * sin(uTime * 0.7 + vWPw.x * 0.9 + vWPw.z * 0.7));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.86, 0.8), wFoam * 0.4);
+      diffuseColor.a = opacity * (0.5 + 0.5 * wSh) * smoothstep(-0.03, 0.22, wD);
+      diffuseColor.a = max(diffuseColor.a, wFoam * 0.5);`).replace('#include <opaque_fragment>', flow ? '#include <opaque_fragment>' : `
+      {
+        // cheap mirror: fresnel mix of the sky's own colours, a dark bank/tree band near the horizon, sun glitter
+        vec3 vdir = normalize(vViewPosition); float fr = 1.0 - clamp(dot(vdir, normal), 0.0, 1.0);
+        float fres = fr * fr * fr * (0.35 + 0.65 * fr);
+        vec3 rw = normalize((vec4(reflect(-vdir, normal), 0.0) * viewMatrix).xyz);
+        float ry = max(rw.y, 0.0);
+        vec3 skyR = mix(wSkyH, wSkyZ, pow(ry, 0.5));
+        vec3 bank = wSkyH * vec3(0.2, 0.3, 0.17) * (0.7 + 0.5 * texture2D(normalMap, vWPw.xz * 0.31).r);
+        skyR = mix(skyR, bank, smoothstep(0.2, 0.01, ry) * 0.55);
+        float sd = max(dot(rw, wSunDir), 0.0); float up = smoothstep(-0.05, 0.1, wSunDir.y);
+        vec3 gl = wSunCol * up * (pow(sd, 90.0) * 3.0 + pow(sd, 14.0) * 0.25);
+        outgoingLight = mix(outgoingLight, skyR, fres * 0.75) + gl * (0.4 + 0.6 * fr);
+        diffuseColor.a = max(diffuseColor.a, fres * 0.85 * smoothstep(0.02, 0.6, wD));
+      }
+      #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'water' + (flow ? 'f' : 's') + color.getHexString();
+  m.customProgramCacheKey = () => 'water2' + (flow ? 'f' : 's') + color.getHexString();
   waterMats.push(m);
   return m;
 }
 function makeWater(tex) {
   // surface built only over the cells of each basin's own mask
   const still = (B, color, op) => {
-    const M = B.mask, h = M.st / 2, pos = [], uv = [], nrm = [], idx = [];
+    const M = B.mask, h = M.st / 2, pos = [], uv = [], nrm = [], idx = [], dep = [];
     for (let j = 0; j < M.n; j++) for (let i = 0; i < M.n; i++) {
       if (!M.m[j * M.n + i]) continue;
       const x = M.x0 + i * M.st, z = M.z0 + j * M.st, k = pos.length / 3;
-      for (const [dx, dz] of [[-h, -h], [h, -h], [h, h], [-h, h]]) { pos.push(x + dx, B.level, z + dz); uv.push((x + dx) * 0.05, (z + dz) * 0.05); nrm.push(0, 1, 0); }
+      const has = (ii, jj) => ii >= 0 && jj >= 0 && ii < M.n && jj < M.n && M.m[jj * M.n + ii];
+      for (const [dx, dz] of [[-h, -h], [h, -h], [h, h], [-h, h]]) {
+        const sx = dx > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1, rim = !(has(i + sx, j) && has(i, j + sz) && has(i + sx, j + sz));
+        pos.push(x + dx, B.level, z + dz); uv.push((x + dx) * 0.05, (z + dz) * 0.05); nrm.push(0, 1, 0); dep.push(Math.min(B.level - height(x + dx, z + dz), rim ? 0.01 : 9)); }
       idx.push(k, k + 2, k + 1, k, k + 3, k + 2);
     }
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('aDepth', new THREE.Float32BufferAttribute(dep, 1));
     g.setIndex(idx); g.computeBoundingSphere();
     const w = new THREE.Mesh(g, waterMaterial(tex, color, op, false));
     w.receiveShadow = true; w.renderOrder = 2; scene.add(w); return w;
