@@ -80,7 +80,7 @@ function fadePatch(mat, R, key) {
 // ---------------------------------------------------------------- clutter geometry
 function leafClusterGeo(seed, n = 9) {
   const g = new Geo(), rng = mulberry32(seed);
-  const pal = [[0.4, 0.3, 0.21], [0.47, 0.36, 0.25], [0.33, 0.25, 0.18], [0.52, 0.42, 0.3], [0.26, 0.2, 0.15], [0.44, 0.38, 0.29], [0.36, 0.31, 0.24], [0.3, 0.28, 0.22]];
+  const pal = [[0.5, 0.42, 0.28], [0.56, 0.48, 0.32], [0.44, 0.4, 0.26], [0.62, 0.54, 0.38], [0.38, 0.34, 0.23], [0.46, 0.44, 0.28], [0.42, 0.41, 0.25], [0.52, 0.4, 0.27]];
   for (let k = 0; k < n; k++) {
     const cx = (rng() - 0.5) * 0.7, cz = (rng() - 0.5) * 0.7, rot = rng() * TAU;
     const L = 0.07 + rng() * 0.09, W = L * (0.3 + rng() * 0.22), curl = 0.2 + rng() * 0.6, lift = rng() * 0.012;
@@ -143,11 +143,11 @@ function mossGeo(seed) {
   const geo = new THREE.IcosahedronGeometry(1, 3), p = geo.attributes.position, cols = [];
   for (let i = 0; i < p.count; i++) {
     const v = new V3().fromBufferAttribute(p, i);
-    const bump = 1 + 0.3 * (noise3(v.x * 3 + seed, v.y * 3, v.z * 3) - 0.5) * 2 + 0.12 * (noise3(v.x * 14, v.y * 14, v.z * 14) - 0.5) * 2;
+    const bump = 1 + 0.3 * (noise3(v.x * 3 + seed, v.y * 3, v.z * 3) - 0.5) * 2 + 0.05 * (noise3(v.x * 8, v.y * 8, v.z * 8) - 0.5) * 2;
     v.multiplyScalar(bump); v.y = Math.max(v.y, -0.1) * 0.6; v.x *= 1.25;
     p.setXYZ(i, v.x, v.y, v.z);
     const t = noise3(v.x * 9, v.y * 9 + seed, v.z * 9);
-    cols.push(...srgb(lerp3([0.1, 0.16, 0.03], [0.34, 0.44, 0.1], t * (0.5 + v.y * 1.5))));
+    cols.push(...srgb(lerp3([0.16, 0.24, 0.055], [0.3, 0.4, 0.11], t * (0.5 + v.y * 1.2))));
   }
   geo.computeVertexNormals(); geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
   return geo;
@@ -233,9 +233,9 @@ function makeClutter() {
   };
   // prob(x, z, ctx) -> 0..1 ; ctx has path, pond, dens, conifer, meadow, moss
   T('leaves', leafClusterGeo(3), std(0.8, THREE.DoubleSide), { R: 24, cell: 0.85, cap: 3200, s: [0.8, 1.3], flat: true,
-    prob: (c) => 0.95 * (1 - c.meadow * 0.55) * (1 - c.conifer * 0.75) * (1 - c.rocky * 0.9) * (c.path < 0.6 ? 0.55 : 1) * (c.pond < 3 ? 0.2 : 1) });
+    prob: (c) => 0.7 * (1 - c.meadow * 0.7) * (1 - c.conifer * 0.75) * (1 - c.rocky * 0.9) * (c.path < 0.6 ? 0.55 : 1) * (c.pond < 3 ? 0.2 : 1) });
   T('leaves2', leafClusterGeo(11, 7), std(0.8, THREE.DoubleSide), { R: 24, cell: 1.1, cap: 2000, s: [0.8, 1.2], flat: true,
-    prob: (c) => 0.8 * (1 - c.meadow * 0.5) * (1 - c.rocky * 0.9) * (c.path < 0.5 ? 0.6 : 1) * (c.pond < 3 ? 0.2 : 1) });
+    prob: (c) => 0.6 * (1 - c.meadow * 0.6) * (1 - c.rocky * 0.9) * (c.path < 0.5 ? 0.6 : 1) * (c.pond < 3 ? 0.2 : 1) });
   T('pebbles', pebbleGeo(1), std(0.75), { R: 20, cell: 0.6, cap: 3000, s: [0.018, 0.06], color: [0.55, 1.0],
     prob: (c) => 0.12 + c.rocky * 0.7 + (c.path < 1.6 ? 0.55 : 0) + (c.pond < 4 && c.pond > -1 ? 0.6 : 0) });
   T('stones', makeRock(77, 1, 0.6, 3), stonePatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), TEX, 1.6, 0.05), { R: 40, cell: 3.2, cap: 700, s: [0.08, 0.32], shadow: true, sink: 0.35, tilt: 0.3,
@@ -247,7 +247,7 @@ function makeClutter() {
   T('branches', branchGeo(4), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), { R: 50, cell: 7, cap: 300, s: [0.8, 1.5], shadow: true,
     prob: (c) => (c.path < 2.5 ? 0 : 0.3 * c.dens + 0.05 + c.og * 0.3) * (1 - c.rocky * 0.7) });
   T('moss', mossGeo(2), std(1.0), { R: 32, cell: 1.6, cap: 1500, s: [0.12, 0.45], pile: 0.06, color: [0.8, 1.2],
-    prob: (c) => c.moss * 0.85 + (c.pond < 6 && c.pond > 0 ? 0.3 : 0) });
+    prob: (c) => c.moss * 0.7 + (c.pond < 6 && c.pond > 0 ? 0.1 : 0) });
   T('cones', coneGeo(), std(0.8), { R: 18, cell: 0.9, cap: 1600, s: [0.8, 1.3], color: [0.8, 1.15],
     prob: (c) => c.conifer * 0.55 * (c.path < 1 ? 0.3 : 1) });
   T('chips', chipGeo(), std(0.85), { R: 18, cell: 1.6, cap: 900, s: [0.7, 1.6], color: [0.8, 1.2],
