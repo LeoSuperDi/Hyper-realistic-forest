@@ -164,7 +164,7 @@ function loop(now) {
   if (!CALM) Tutorial.update(); pm('misc');
   Combat.update(dt); Bosses.update(Combat.hitstop > 0 ? dt * 0.12 : dt); if (!CALM) { Journey.update(dt); HudX.update(dt); } Calm.update(dt); Snap.update(dt); Ghost.update(dt); Sites.update(dt); pm('snap');
   updateCampfires(U.time.value);
-  motes.visible = !player.inCave && U.night.value > 0.05;
+  motes.visible = !SNAP && !player.inCave && U.night.value > 0.05;
   motes.material.uniforms.shadowMap.value = sun.shadow.map ? sun.shadow.map.texture : null;
   motes.material.uniforms.shadowMatrix.value.copy(sun.shadow.matrix);
   water.material.normalMap.offset.set(U.time.value * 0.004, U.time.value * 0.0025);

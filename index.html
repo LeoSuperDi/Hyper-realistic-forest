@@ -7117,7 +7117,7 @@ const Story = {
   letterCard(L, secs = 16) { this.letter.innerHTML = `<h3>${L.t.toUpperCase()}</h3>${L.text}<div class="fr">— ${L.from || 'Ilse'}</div>`; this.letter.classList.add('show'); clearTimeout(this._lt); this._lt = setTimeout(() => this.letter.classList.remove('show'), secs * 1000); },
   onRide() {
     this.save.rides++; this.store();
-    if (!this.save.letters.includes(-1)) { this.save.letters.push(-1); this.store(); this.letterCard(this.INTRO, 20); } else { const c = this.CH[this.save.ch]; if (c) this.letterCard({ t: 'Chapter ' + (this.save.ch + 1) + ': ' + c.t, text: c.goals.map((g) => '• ' + g.txt).join('<br>'), from: 'the lens' }, 7); }
+    if (!this.save.letters.includes(-1)) { this.save.letters.push(-1); this.store(); const w = setInterval(() => { if (started) { clearInterval(w); setTimeout(() => this.intro(), 500); } }, 300); } else { const c = this.CH[this.save.ch]; if (c) this.letterCard({ t: 'Chapter ' + (this.save.ch + 1) + ': ' + c.t, text: c.goals.map((g) => '• ' + g.txt).join('<br>'), from: 'the lens' }, 7); }
     this.hud();
   },
   record(r) {
@@ -7147,6 +7147,45 @@ const Story = {
     if (!e) { el.innerHTML = `<div><h3>${def && def.stag ? 'A legend' : 'Not yet seen'}</h3><i>${def && def.stag ? 'Find every clue, then look for it where the road begins.' : 'Found near ' + Ghost.SITES[(def || cl).site] + '. Raise the lens and look.'}</i></div>`; return; }
     el.innerHTML = `<img src="${e.img}"><div><h3>${e.name}</h3><span style="color:${t ? t.c : '#ffe9a8'}">${t ? t.n : 'Clue'}</span> · ${Ghost.SITES[e.site]} · ${'★'.repeat(e.stars)}${'☆'.repeat(4 - e.stars)} · ${e.pts.toLocaleString()} pts<br><i>“${e.epi || ''}”</i></div>`;
   },
+  // ---------------------------------------------------------------- the old map + story intro
+  mapSvg() {
+    const pts = []; for (let i = 0; i <= 140; i++) pts.push(Sites.curve.getPointAt(i / 140));
+    const all = [...pts, ...Object.values(Sites.S).filter((q) => q && q.p).map((q) => q.p)], x0 = Math.min(...all.map((q) => q.x)) - 30, x1 = Math.max(...all.map((q) => q.x)) + 30, z0 = Math.min(...all.map((q) => q.z)) - 30, z1 = Math.max(...all.map((q) => q.z)) + 30;
+    const W = 640, H = Math.round(W * (z1 - z0) / (x1 - x0)), X = (x) => ((x - x0) / (x1 - x0) * W).toFixed(1), Z = (z) => ((z - z0) / (z1 - z0) * H).toFixed(1);
+    const path = pts.map((q, i) => (i ? 'L' : 'M') + X(q.x) + ' ' + Z(q.z)).join(' ') + 'Z';
+    const mark = (k, label, draw) => { const q = Sites.S[k]; if (!q || !q.p) return ''; const x = X(q.p.x), z = Z(q.p.z); return `<g transform="translate(${x} ${z})">${draw}<text y="34" text-anchor="middle" class="ml">${label}</text></g>`; };
+    const trees = []; const rr = mulberry32(5); for (let i = 0; i < 70; i++) { const a = rr() * TAU, d = 40 + rr() * 260, x = POND.x + Math.cos(a) * d, z = POND.z + Math.sin(a) * d; if (x < x0 + 6 || x > x1 - 6 || z < z0 + 6 || z > z1 - 6) continue; trees.push(`<path d="M${X(x)} ${+Z(z) - 9} l6 12 h-12z" fill="#5b4a2a" opacity=".35"/>`); }
+    const start = pts[0];
+    return `<svg viewBox="0 0 ${W} ${H}" style="display:block;margin:0 auto;max-height:54vh;width:auto;max-width:100%"><defs><filter id="rough"><feTurbulence baseFrequency=".035" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="3"/></filter></defs>
+      <g filter="url(#rough)" font-family="Caveat, cursive">${trees.join('')}
+      <ellipse cx="${X(POND.x)}" cy="${Z(POND.z)}" rx="${(POND.r / (x1 - x0) * W).toFixed(1)}" ry="${(POND.r / (z1 - z0) * H).toFixed(1)}" fill="#7d9aa0" opacity=".55" stroke="#4d6a72" stroke-width="2"/>
+      <text x="${X(POND.x)}" y="${Z(POND.z) + 4}" text-anchor="middle" class="ml" fill="#2d4a52">Orchard Pond</text>
+      <path d="${path}" fill="none" stroke="#7a2d1c" stroke-width="2.4" stroke-dasharray="7 6" stroke-linecap="round"/>
+      ${mark('house', 'Marrow House', '<path d="M-13 8 v-14 l13-10 l13 10 v14z" fill="#3a2a16"/><rect x="-3" y="0" width="6" height="8" fill="#e9d9a8"/>')}
+      ${mark('grave', 'Hollow Rest', '<path d="M-3 12 v-24 M-10 -5 h14" stroke="#3a2a16" stroke-width="4" fill="none" stroke-linecap="round"/>')}
+      ${mark('cave', 'The Deep Hollow', '<path d="M-16 10 q0 -26 16 -26 q16 0 16 26z" fill="#3a2a16"/><path d="M-7 10 q0 -13 7 -13 q7 0 7 13z" fill="#e9d9a8"/>')}
+      <g transform="translate(${X(start.x)} ${Z(start.z)})"><circle r="6" fill="#c0392b"/><text y="-12" text-anchor="middle" class="ml">start</text></g>
+      <g transform="translate(${W - 50} 54)"><circle r="28" fill="none" stroke="#3a2a16" stroke-width="2"/><path d="M0 -26 L6 0 L0 26 L-6 0z" fill="#3a2a16"/><text y="-32" text-anchor="middle" class="ml">N</text></g></g></svg>`;
+  },
+  intro(onlyMap) {
+    if (!this.introEl) {
+      const st = document.createElement('style');
+      st.textContent = `#glintro { position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center; background: rgba(6,8,14,.82); }
+        #glintro .pg { position: relative; width: min(760px, 94vw); max-height: 92vh; overflow: auto; padding: 30px 38px 24px; color: #3a2a16; background: radial-gradient(ellipse at 30% 20%, #f1dfae, #dcc388 70%, #c9a96a); box-shadow: 0 20px 70px #000, inset 0 0 90px rgba(120,80,20,.45); border-radius: 4px 12px 5px 9px; font-family: "Cormorant Garamond", Georgia, serif; font-size: 21px; line-height: 1.55; }
+        #glintro h2 { margin: 0 0 10px; font-family: Fredoka, Cinzel, sans-serif; font-weight: 600; letter-spacing: .12em; font-size: 22px; color: #7a2d1c; text-align: center; } #glintro .ml { font-size: 20px; font-weight: 700; fill: #3a2a16; text-anchor: middle; font-family: Caveat, cursive; }
+        #glintro .sig { text-align: right; font-style: italic; margin-top: 8px; } #glintro button { display: block; margin: 16px auto 0; padding: 10px 34px; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 17px; letter-spacing: .14em; color: #fff; background: #7a2d1c; border: 0; border-radius: 22px; cursor: pointer; } #glintro .dots { text-align: center; opacity: .5; letter-spacing: .3em; margin-top: 8px; font-size: 14px; }`;
+      document.head.appendChild(st);
+      this.introEl = document.createElement('div'); this.introEl.id = 'glintro'; document.body.appendChild(this.introEl);
+      addEventListener('keydown', (e) => { if (e.code === 'KeyM' && started && !this.open && !Snap.results) this.introEl.style.display === 'flex' ? this.endIntro() : this.intro(true); });
+    }
+    const PAGES = onlyMap ? [{ t: "The Keeper's Map", map: 1, b: 'Close' }] : [
+      { t: 'The Great Fire', x: 'Three summers ago the fire came down the valley and took the orchard, the old house and half the wood. It took the quiet, too. The animals that burned did not go. They stayed where they had been happiest, and they cannot rest.', b: 'Next' },
+      { t: 'The Lens', x: 'I am Ilse Marrow, the last Keeper. I made this lens from my mother\'s spectacles and a lantern glass. Through it you can see them. Raise it, hold one in the ring until it clears, and let it go. That is all rest is: being seen.', b: 'Next' },
+      { t: "The Keeper's Map", map: 1, x: 'My old map of the valley. The red line is the road round the pond. The house, the graveyard and the cave are where the lost things gather. Press M any time to read it again.', b: 'Begin the ride' }];
+    let i = 0; const el = this.introEl, draw = () => { const P = PAGES[i]; el.innerHTML = `<div class="pg"><h2>${P.t.toUpperCase()}</h2>${P.map ? this.mapSvg() : ''}${P.x ? `<div>${P.x}</div>` : ''}${i === 0 && !onlyMap ? '<div class="sig">— Ilse Marrow, Keeper</div>' : ''}<button>${P.b}</button><div class="dots">${PAGES.map((_, k) => (k === i ? '●' : '○')).join(' ')}</div></div>`; el.querySelector('button').onclick = () => { if (i < PAGES.length - 1) { i++; draw(); } else this.endIntro(); }; };
+    this._wasPaused = Snap.paused; Snap.paused = true; if (document.pointerLockElement) document.exitPointerLock(); el.style.display = 'flex'; draw();
+  },
+  endIntro() { this.introEl.style.display = 'none'; Snap.paused = this.open ? true : false; if (!Snap.results && started) renderer.domElement.requestPointerLock && renderer.domElement.requestPointerLock(); },
   close() { this.open = false; this.ix.style.display = 'none'; document.body.classList.remove('calmpanel'); Snap.paused = false; if (!Snap.results && started) renderer.domElement.requestPointerLock(); },
 };
 
@@ -8064,7 +8103,7 @@ function loop(now) {
   if (!CALM) Tutorial.update(); pm('misc');
   Combat.update(dt); Bosses.update(Combat.hitstop > 0 ? dt * 0.12 : dt); if (!CALM) { Journey.update(dt); HudX.update(dt); } Calm.update(dt); Snap.update(dt); Ghost.update(dt); Sites.update(dt); pm('snap');
   updateCampfires(U.time.value);
-  motes.visible = !player.inCave && U.night.value > 0.05;
+  motes.visible = !SNAP && !player.inCave && U.night.value > 0.05;
   motes.material.uniforms.shadowMap.value = sun.shadow.map ? sun.shadow.map.texture : null;
   motes.material.uniforms.shadowMatrix.value.copy(sun.shadow.matrix);
   water.material.normalMap.offset.set(U.time.value * 0.004, U.time.value * 0.0025);
