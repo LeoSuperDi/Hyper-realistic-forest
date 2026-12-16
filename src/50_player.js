@@ -9,7 +9,7 @@ const player = {
 };
 player.pos.y = height(player.pos.x, player.pos.z);
 try { const v = parseFloat(localStorage.getItem('ww-sens')); if (v > 0) player.sens = v; } catch (_) {}
-let locked = false;
+let locked = false, lockErr = false;
 
 function setupInput() {
   addEventListener('keydown', (e) => {
@@ -49,6 +49,7 @@ function setupInput() {
     const k = 0.0022 * player.sens * (camera.fov / 68);
     player.yaw -= e.movementX * k; player.pitch = clamp(player.pitch - e.movementY * k, -1.45, 1.45);
   });
+  document.addEventListener('pointerlockerror', () => { lockErr = true; $('pause').style.display = 'none'; toast('Mouse capture is blocked here, so keyboard only. Open the game in its own tab for mouse look.', 5000); });
   document.addEventListener('pointerlockchange', () => {
     locked = document.pointerLockElement === renderer.domElement;
     $('pause').style.display = locked || !started ? 'none' : 'flex';

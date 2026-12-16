@@ -71,7 +71,7 @@ const frustum = new THREE.Frustum(), pvm = new THREE.Matrix4();
 function loop(now) {
   requestAnimationFrame(loop);
   const rawMs = now - last;
-  const dt = Math.min(0.05, rawMs / 1000); last = now; frame++;
+  const dt = Math.min(0.08, rawMs / 1000); last = now; frame++;
   // keep it smooth: adapt resolution, and pick a quality level once we know the machine
   if (started && rawMs < 250) {
     QUALITY.ema = lerp(QUALITY.ema, rawMs, 0.05);
@@ -89,7 +89,7 @@ function loop(now) {
   U.time.value += dt;
   if (Intro.active) Intro.update(dt);
   else if (Cutscene.active) Cutscene.update(dt);
-  else if (started && (locked || location.hash.includes('auto'))) updatePlayer(dt);
+  else if (started && (locked || lockErr || location.hash.includes('auto'))) updatePlayer(dt);
   else updatePlayer(0);
   updateBinoculars(dt);
   Notebook.update(dt);
