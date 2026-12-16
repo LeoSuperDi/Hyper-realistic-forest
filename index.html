@@ -6572,7 +6572,7 @@ const Post = {
     });
     this.compMat = new THREE.ShaderMaterial({
       uniforms: { tColor: { value: this.rt.texture }, tVol: { value: this.vol.texture }, tAO: { value: this.ao.texture }, time: U.time, res: { value: new THREE.Vector2(w, h) },
-        binoc: { value: 0 }, lightCol: { value: new THREE.Color() }, aoAmt: { value: 0.72 }, exposure: { value: location.hash.includes('vol') ? 100 : 1.12 }, notebook: { value: 0 }, volGain: { value: 4.0 }, tDepth: { value: this.rt.depthTexture }, camNear: { value: 0.1 }, camFar: { value: 2000 }, focus: { value: 30 }, dofAmt: { value: 1 }, grade: { value: 1 } },
+        binoc: { value: 0 }, lightCol: { value: new THREE.Color() }, aoAmt: { value: 0.72 }, exposure: { value: location.hash.includes('vol') ? 100 : 1.12 }, notebook: { value: 0 }, volGain: { value: 4.0 }, tDepth: { value: this.rt.depthTexture }, camNear: { value: 0.1 }, camFar: { value: 2000 }, focus: { value: 30 }, dofAmt: { value: 0 }, grade: { value: 1 } },
       vertexShader: vs,
       fragmentShader: `
         uniform sampler2D tColor, tVol, tAO; uniform vec3 lightCol; uniform float aoAmt; uniform float time, binoc, exposure, notebook, volGain, camNear, camFar, focus, dofAmt, grade; uniform sampler2D tDepth; uniform vec2 res; varying vec2 vUv;
@@ -6605,7 +6605,7 @@ const Post = {
           } else {
             vec2 p1 = 1.0 / res, asp = vec2(res.y / res.x, 1.0), cv = uv - 0.5;
             // lens: faint colour fringing toward the corners
-            vec2 ca = cv * dot(cv, cv) * 0.010 * grade;
+            vec2 ca = cv * dot(cv, cv) * 0.0025 * grade;
             vec3 c0 = vec3(texture2D(tColor, uv + ca).r, texture2D(tColor, uv).g, texture2D(tColor, uv - ca).b);
             vec3 nb = texture2D(tColor, uv + vec2(p1.x, 0.0)).rgb + texture2D(tColor, uv - vec2(p1.x, 0.0)).rgb + texture2D(tColor, uv + vec2(0.0, p1.y)).rgb + texture2D(tColor, uv - vec2(0.0, p1.y)).rgb;
             col = max(c0 + (c0 * 4.0 - nb) * 0.22, 0.0);
@@ -6634,10 +6634,10 @@ const Post = {
             for (int i = 0; i < 14; i++) {
               float a = float(i) * 2.39996, f = (float(i) + 0.5) / 14.0, r = sqrt(f);
               vec2 d = vec2(cos(a), sin(a)) * asp;
-              b1 += max(hdr(uv + d * r * 0.012) * exposure - 0.95, 0.0);
-              b2 += max(hdr(uv + d * r * 0.05) * exposure - 0.8, 0.0);
+              b1 += min(max(hdr(uv + d * r * 0.012) * exposure - 1.3, 0.0), vec3(1.5));
+              b2 += min(max(hdr(uv + d * r * 0.05) * exposure - 1.1, 0.0), vec3(1.2));
             }
-            col += (b1 * 0.045 + b2 * 0.055) * vec3(1.0, 0.86, 0.68) * grade;
+            col += (b1 * 0.022 + b2 * 0.03) * vec3(1.0, 0.86, 0.68) * grade;
           }
           // gentle shoulder & toe: compress the brightest sun patches, lift the deep shade
           col = col / (1.0 + max(dot(col, vec3(0.333)) - 1.6, 0.0) * 0.35);
@@ -6648,14 +6648,14 @@ const Post = {
           vec3 gr = col;
           gr = mix(gr, gr * vec3(0.84, 0.98, 1.12) + vec3(0.0, 0.004, 0.014), smoothstep(0.5, 0.0, l) * 0.8);
           gr = mix(gr, gr * vec3(1.22, 1.01, 0.72), smoothstep(0.25, 0.95, l) * 0.9);
-          gr = mix(gr, gr * gr * (3.0 - 2.0 * gr), 0.55);                       // gentle S-curve
+          gr = mix(gr, gr * gr * (3.0 - 2.0 * gr), 0.3);                       // gentle S-curve
           float gl = dot(gr, vec3(0.2126, 0.7152, 0.0722));
-          gr = mix(vec3(gl), gr, 1.4);                                         // saturation
+          gr = mix(vec3(gl), gr, 1.18);                                         // saturation
           col = mix(col, gr, grade);
           vec2 v = uv - 0.5; col *= 1.0 - dot(v, v) * (0.95 + notebook * 0.6) * (0.7 + 0.3 * grade);
           col *= mask;
           col = pow(max(col, 0.0), vec3(1.0 / 2.2));
-          float gn = h12(uv * res + fract(time * 13.1)) - 0.5; col += gn * 0.03 * (1.0 - l * 0.6);  // film grain, strongest in the shade
+          float gn = h12(uv * res + floor(time * 12.0) * 0.37) - 0.5; col += gn * 0.012 * (1.0 - l * 0.6);  // film grain, strongest in the shade
           gl_FragColor = vec4(col, 1.0);
         }`,
     });
@@ -6679,13 +6679,7 @@ const Post = {
     }
     this.aoMat.uniforms.invProj.value.copy(camera.projectionMatrixInverse); this.aoMat.uniforms.projY.value = camera.projectionMatrix.elements[5];
     if (this.compMat.uniforms.aoAmt.value > 0) { this.quad.material = this.aoMat; renderer.setRenderTarget(this.ao); renderer.render(this.scene, this.cam); }
-    { // autofocus: find what the lens is pointing at, then ease the focus onto it
-      const u = this.compMat.uniforms, o = camera.position, f = new V3(0, 0, -1).applyQuaternion(camera.quaternion); let d = 120;
-      for (let t = 2; t < 120; t += t < 20 ? 1.5 : 6) { const q = o.clone().addScaledVector(f, t); if (q.y < height(q.x, q.z) + 0.3) { d = t; break; } }
-      for (const t of Combat.targets) if (t.alive && t.state && t.state !== 'dormant') { const c = t.center().sub(o), dist = c.length(); if (dist < 90 && c.normalize().dot(f) > 0.85) d = dist; }   // a boss in view takes the focus
-      this.focusD = lerp(this.focusD || 30, d, Math.min(1, (this.dt || 0.016) * 3.5)); u.focus.value = Math.max(4, this.focusD);
-      u.camNear.value = camera.near; u.camFar.value = camera.far; u.dofAmt.value = player.binoc > 0.3 ? 0 : u.grade.value;
-    }
+    { const u = this.compMat.uniforms; u.camNear.value = camera.near; u.camFar.value = camera.far; }
     this.compMat.uniforms.binoc.value = player.binoc > 0.93 ? 1 : 0;
     this.compMat.uniforms.notebook.value = Notebook.openT;
     this.quad.material = this.compMat; renderer.setRenderTarget(null); renderer.render(this.scene, this.cam);
