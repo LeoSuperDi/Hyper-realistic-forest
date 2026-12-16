@@ -67,7 +67,7 @@ function applyQuality(l, announce) {
   sun.shadow.mapSize.set(q.shadow, q.shadow);
   if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
   if (Post.volMat) Post.volMat.uniforms.steps.value = q.vol;
-  if (Post.compMat) Post.compMat.uniforms.aoAmt.value = q.ao ? 0.72 : 0;
+  if (Post.compMat) { Post.compMat.uniforms.aoAmt.value = q.ao ? 0.72 : 0; Post.compMat.uniforms.sharp.value = l >= 1 ? 1 : 0; Post.compMat.uniforms.bloomAmt.value = l >= 1 ? 1 : 0; }
   U.grassR.value = q.grassR; U.clutterScale.value = q.clutter;
   if (grass) grass.userData.last.set(1e9, 0, 1e9);
   CLUTTER.last.set(1e9, 0, 1e9);

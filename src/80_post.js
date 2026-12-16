@@ -81,11 +81,10 @@ const Post = {
     });
     this.compMat = new THREE.ShaderMaterial({
       uniforms: { tColor: { value: this.rt.texture }, tVol: { value: this.vol.texture }, tAO: { value: this.ao.texture }, time: U.time, res: { value: new THREE.Vector2(w, h) },
-        binoc: { value: 0 }, lightCol: { value: new THREE.Color() }, aoAmt: { value: 0.72 }, exposure: { value: location.hash.includes('vol') ? 100 : 1.12 }, notebook: { value: 0 }, volGain: { value: 4.0 }, tDepth: { value: this.rt.depthTexture }, camNear: { value: 0.1 }, camFar: { value: 2000 }, focus: { value: 30 }, dofAmt: { value: 0 }, grade: { value: 1 } },
+        binoc: { value: 0 }, lightCol: { value: new THREE.Color() }, aoAmt: { value: 0.72 }, exposure: { value: location.hash.includes('vol') ? 100 : 1.12 }, notebook: { value: 0 }, volGain: { value: 4.0 }, tDepth: { value: this.rt.depthTexture }, sharp: { value: 1 }, bloomAmt: { value: 1 }, grade: { value: 1 } },
       vertexShader: vs,
       fragmentShader: `
-        uniform sampler2D tColor, tVol, tAO; uniform vec3 lightCol; uniform float aoAmt; uniform float time, binoc, exposure, notebook, volGain, camNear, camFar, focus, dofAmt, grade; uniform sampler2D tDepth; uniform vec2 res; varying vec2 vUv;
-        float linD(vec2 uv){ float z = texture2D(tDepth, uv).x; return 2.0 * camNear * camFar / (camFar + camNear - (2.0 * z - 1.0) * (camFar - camNear)); }
+        uniform sampler2D tColor, tVol, tAO; uniform vec3 lightCol; uniform float aoAmt; uniform float time, binoc, exposure, notebook, volGain, sharp, bloomAmt, grade; uniform vec2 res; varying vec2 vUv;
         vec3 hdr(vec2 uv){ return texture2D(tColor, uv).rgb; }
         vec3 aces(vec3 x){ const float a=2.51,b=0.03,c=2.43,d=0.59,e=0.14; return clamp((x*(a*x+b))/(x*(c*x+d)+e),0.0,1.0); }
         float h12(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
@@ -112,25 +111,11 @@ const Post = {
             col = mix(texture2D(tColor, uv).rgb, col, binoc);
             mask = mix(1.0, mask, binoc);
           } else {
-            vec2 p1 = 1.0 / res, asp = vec2(res.y / res.x, 1.0), cv = uv - 0.5;
-            // lens: faint colour fringing toward the corners
-            vec2 ca = cv * dot(cv, cv) * 0.0025 * grade;
-            vec3 c0 = vec3(texture2D(tColor, uv + ca).r, texture2D(tColor, uv).g, texture2D(tColor, uv - ca).b);
-            vec3 nb = texture2D(tColor, uv + vec2(p1.x, 0.0)).rgb + texture2D(tColor, uv - vec2(p1.x, 0.0)).rgb + texture2D(tColor, uv + vec2(0.0, p1.y)).rgb + texture2D(tColor, uv - vec2(0.0, p1.y)).rgb;
-            col = max(c0 + (c0 * 4.0 - nb) * 0.22, 0.0);
-            // depth of field: sharp at the focus distance, creamy blur far behind it and right in front of the lens
-            float dd = linD(uv);
-            float coc = dd < 1.4 ? 0.0 : clamp(abs(1.0 - focus / dd), 0.0, 1.0) * 0.0065 * dofAmt;
-            if (coc > 0.0006) {
-              vec3 acc = vec3(0.0); float ws = 0.0;
-              for (int i = 0; i < 16; i++) {
-                float a = float(i) * 2.39996, r = sqrt((float(i) + 0.5) / 16.0) * coc;
-                vec2 suv = uv + vec2(cos(a), sin(a)) * r * asp;
-                vec3 sc = texture2D(tColor, suv).rgb; float sd = linD(suv);
-                float w = (sd > dd * 0.8 || sd > focus * 0.9 ? 1.0 : 0.15) * (1.0 + dot(sc, vec3(0.33)) * 0.6);   // bright bokeh, no halos from the near ground
-                acc += sc * w; ws += w;
-              }
-              col = mix(col, acc / ws, smoothstep(0.0006, 0.0022, coc));
+            vec2 p1 = 1.0 / res;
+            vec3 c0 = texture2D(tColor, uv).rgb; col = c0;
+            if (sharp > 0.0) {   // light sharpening so fine detail reads (skipped on Low)
+              vec3 nb = texture2D(tColor, uv + vec2(p1.x, 0.0)).rgb + texture2D(tColor, uv - vec2(p1.x, 0.0)).rgb + texture2D(tColor, uv + vec2(0.0, p1.y)).rgb + texture2D(tColor, uv - vec2(0.0, p1.y)).rgb;
+              col = max(c0 + (c0 * 4.0 - nb) * 0.22, 0.0);
             }
           }
           col *= mix(1.0, aoAt(uv), aoAmt);
@@ -138,15 +123,10 @@ const Post = {
           if (exposure > 50.0) { gl_FragColor = vec4(vec3(volAt(uv) * 8.0), 1.0); return; }
           col *= exposure;
           // bloom + halation: bright skies and sun-struck leaves glow, warm at the edges like film
-          if (binoc < 0.5) {
-            vec2 asp = vec2(res.y / res.x, 1.0); vec3 b1 = vec3(0.0), b2 = vec3(0.0);
-            for (int i = 0; i < 14; i++) {
-              float a = float(i) * 2.39996, f = (float(i) + 0.5) / 14.0, r = sqrt(f);
-              vec2 d = vec2(cos(a), sin(a)) * asp;
-              b1 += min(max(hdr(uv + d * r * 0.012) * exposure - 1.3, 0.0), vec3(1.5));
-              b2 += min(max(hdr(uv + d * r * 0.05) * exposure - 1.1, 0.0), vec3(1.2));
-            }
-            col += (b1 * 0.022 + b2 * 0.03) * vec3(1.0, 0.86, 0.68) * grade;
+          if (bloomAmt > 0.0 && binoc < 0.5) {
+            vec2 asp = vec2(res.y / res.x, 1.0); vec3 b1 = vec3(0.0);
+            for (int i = 0; i < 6; i++) { float a = float(i) * 1.047 + 0.3, r = i < 3 ? 0.014 : 0.04; b1 += min(max(hdr(uv + vec2(cos(a), sin(a)) * asp * r) * exposure - 1.2, 0.0), vec3(1.4)); }
+            col += b1 * 0.02 * vec3(1.0, 0.86, 0.68) * grade;
           }
           // gentle shoulder & toe: compress the brightest sun patches, lift the deep shade
           col = col / (1.0 + max(dot(col, vec3(0.333)) - 1.6, 0.0) * 0.35);
@@ -155,9 +135,9 @@ const Post = {
           float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
           // colour grade: teal-violet shadows, golden highlights, a touch more punch and saturation
           vec3 gr = col;
-          gr = mix(gr, gr * vec3(0.84, 0.98, 1.12) + vec3(0.0, 0.004, 0.014), smoothstep(0.5, 0.0, l) * 0.8);
+          gr = mix(gr, gr * vec3(0.92, 0.99, 1.06) + vec3(0.006, 0.008, 0.016), smoothstep(0.5, 0.0, l) * 0.6);
           gr = mix(gr, gr * vec3(1.22, 1.01, 0.72), smoothstep(0.25, 0.95, l) * 0.9);
-          gr = mix(gr, gr * gr * (3.0 - 2.0 * gr), 0.3);                       // gentle S-curve
+          gr = mix(gr, gr * gr * (3.0 - 2.0 * gr), 0.1);                       // gentle S-curve
           float gl = dot(gr, vec3(0.2126, 0.7152, 0.0722));
           gr = mix(vec3(gl), gr, 1.18);                                         // saturation
           col = mix(col, gr, grade);
@@ -188,7 +168,7 @@ const Post = {
     }
     this.aoMat.uniforms.invProj.value.copy(camera.projectionMatrixInverse); this.aoMat.uniforms.projY.value = camera.projectionMatrix.elements[5];
     if (this.compMat.uniforms.aoAmt.value > 0) { this.quad.material = this.aoMat; renderer.setRenderTarget(this.ao); renderer.render(this.scene, this.cam); }
-    { const u = this.compMat.uniforms; u.camNear.value = camera.near; u.camFar.value = camera.far; }
+    { const u = this.compMat.uniforms; }
     this.compMat.uniforms.binoc.value = player.binoc > 0.93 ? 1 : 0;
     this.compMat.uniforms.notebook.value = Notebook.openT;
     this.quad.material = this.compMat; renderer.setRenderTarget(null); renderer.render(this.scene, this.cam);
