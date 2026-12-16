@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>The Long Road — a journey in the wild</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;1,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;1,400&family=Cinzel:wght@500;700&display=swap" rel="stylesheet">
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }</script>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f0c; font-family: "Cormorant Garamond", Georgia, serif; color: #efe6d2; }
@@ -13,7 +13,20 @@
   #loading, #start, #pause { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
   #loading { background: radial-gradient(ellipse at 50% 40%, #1d2a20, #070a08 70%); z-index: 30; transition: opacity 1.2s; }
   #loading.done { opacity: 0; pointer-events: none; }
-  #start { z-index: 20; background: linear-gradient(180deg, rgba(5,8,6,.15), rgba(5,8,6,.65)); cursor: pointer; opacity: 0; transition: opacity 1.5s; }
+  #start { z-index: 20; background: radial-gradient(ellipse at 50% 45%, rgba(8,10,8,.25) 0%, rgba(5,7,6,.78) 85%), linear-gradient(180deg, rgba(5,8,6,.2), rgba(5,8,6,.7)); cursor: pointer; opacity: 0; transition: opacity 1.5s; }
+  #start h1 { font-family: Cinzel, "Cormorant Garamond", Georgia, serif; font-weight: 700; background: linear-gradient(180deg, #fff3cf 10%, #e8c47a 55%, #a8772f 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 3px 18px rgba(0,0,0,.7)); }
+  .orn { display: flex; align-items: center; gap: 14px; margin: 14px 0 10px; opacity: .8; }
+  .orn::before, .orn::after { content: ''; width: min(18vw, 190px); height: 1px; background: linear-gradient(90deg, transparent, #e8c47a); }
+  .orn::after { transform: scaleX(-1); } .orn i { width: 9px; height: 9px; transform: rotate(45deg); border: 1px solid #e8c47a; }
+  #start .sub { text-shadow: 0 2px 14px #000; }
+  .cards { display: flex; gap: 16px; margin-top: 34px; flex-wrap: wrap; justify-content: center; padding: 0 16px; }
+  .card { min-width: 210px; padding: 14px 20px 12px; text-align: left; background: rgba(14,18,13,.55); border: 1px solid rgba(232,196,122,.28); border-radius: 4px; backdrop-filter: blur(4px); font-size: 17px; line-height: 1.85; }
+  .card h3 { margin: 0 0 4px; font-family: Cinzel, serif; font-size: 13px; letter-spacing: .28em; color: #e8c47a; font-weight: 500; }
+  .card .k { margin-right: 6px; }
+  .btn { margin-top: 38px; padding: 15px 52px; font-family: Cinzel, serif; font-size: 20px; letter-spacing: .3em; color: #1a1208; background: linear-gradient(180deg, #f3d791, #c99a45); border-radius: 3px; box-shadow: 0 0 0 1px rgba(255,236,180,.5), 0 8px 34px rgba(232,170,70,.35); animation: glow 2.6s ease-in-out infinite; }
+  @keyframes glow { 50% { box-shadow: 0 0 0 1px rgba(255,236,180,.7), 0 8px 48px rgba(232,170,70,.6); } }
+  #start:hover .btn { filter: brightness(1.08); }
+  .fine { margin-top: 16px; font-size: 15px; font-style: italic; opacity: .6; }
   #start.ready { opacity: 1; }
   h1 { font-weight: 500; font-size: clamp(42px, 7vw, 92px); letter-spacing: .14em; margin: 0; text-shadow: 0 2px 30px rgba(0,0,0,.5); }
   .sub { font-style: italic; font-size: 22px; opacity: .85; margin-top: 6px; }
@@ -82,13 +95,15 @@
 <div id="loading"><h1>THE LONG ROAD</h1><div class="sub">a journey, grown in your browser</div><div id="loadmsg">Planting seeds…</div></div>
 <div id="start">
   <h1>THE LONG ROAD</h1>
+  <div class="orn"><i></i></div>
   <div class="sub">eight watchers hold the road · light the beacon · end the Eye</div>
-  <div class="keys">
-    <span class="k">W</span><span class="k">A</span><span class="k">S</span><span class="k">D</span> walk &nbsp; <span class="k">Shift</span> run &nbsp; <span class="k">C</span> crouch / sneak &nbsp; <span class="k">Left mouse</span> sword &nbsp; <span class="k">Q</span> dodge roll &nbsp; <span class="k">Space</span> jump &nbsp; push into walls to <b>climb</b> &nbsp; <span class="k">L</span> lantern<br>
-    hold <span class="k">Right mouse</span> or <span class="k">F</span> binoculars &nbsp; <span class="k">Wheel</span> zoom<br>
-    <span class="k">N</span> field notebook &nbsp; <span class="k">A</span>/<span class="k">D</span> turn pages &nbsp; hold <span class="k">Right mouse</span> to read close &nbsp; <span class="k">M</span> sound &nbsp; <span class="k">[</span> <span class="k">]</span> mouse speed &nbsp; <span class="k">G</span> graphics
+  <div class="cards">
+    <div class="card"><h3>MOVE</h3><span class="k">W</span><span class="k">A</span><span class="k">S</span><span class="k">D</span> walk<br><span class="k">Shift</span> run &nbsp;<span class="k">C</span> sneak<br><span class="k">Space</span> jump &nbsp;<span class="k">Q</span> roll<br>push into walls to <b>climb</b></div>
+    <div class="card"><h3>FIGHT</h3><span class="k">Left mouse</span> sword<br><span class="k">Q</span> dodge roll (time it!)<br><span class="k">1</span>–<span class="k">6</span> hotbar &amp; potions<br><span class="k">I</span> satchel</div>
+    <div class="card"><h3>EXPLORE</h3><span class="k">F</span> / <span class="k">Right mouse</span> binoculars<br><span class="k">L</span> lantern &nbsp;<span class="k">N</span> notebook<br><span class="k">G</span> graphics &nbsp;<span class="k">M</span> sound<br><span class="k">[</span> <span class="k">]</span> mouse speed</div>
   </div>
-  <div class="enter">CLICK TO ENTER</div>
+  <div class="btn">BEGIN THE JOURNEY</div>
+  <div class="fine">click to capture the mouse · Esc to pause</div>
 </div>
 <div id="pause">PAUSED — CLICK TO RETURN</div>
 <div id="lidT" class="lid"></div><div id="lidB" class="lid"></div><div id="bars"></div><div id="ctitle"></div><div id="skip">SPACE TO SKIP</div>
@@ -6083,6 +6098,81 @@ function buildKeep(hx, hz) {
 
 
 // ============================================================================
+//  In-play screen. Borrowed conventions from action-RPGs (Souls/Elden Ring chip-damage
+//  bars, Skyrim/Witcher compass strip, BotW "only show it when it matters" stamina,
+//  low-health vignette) with no extra per-frame GPU cost: it is all DOM + one tiny canvas.
+// ============================================================================
+const HudX = {
+  init() {
+    const st = document.createElement('style');
+    st.textContent = `
+      #stamina { display: none !important; }
+      #chud { left: 28px; bottom: 28px; width: 300px; }
+      #hptxt { font-family: Cinzel, serif; font-size: 12px; letter-spacing: .3em; opacity: .75; margin-bottom: 5px; }
+      #hpbar { position: relative; height: 12px; border-radius: 2px; background: rgba(8,6,5,.62); border: 1px solid rgba(232,196,122,.35); box-shadow: 0 2px 10px rgba(0,0,0,.5); }
+      #hpghost { position: absolute; inset: 0 auto 0 0; width: 100%; background: #e8c47a; opacity: .85; }
+      #hpfill { position: relative; background: linear-gradient(180deg, #e8584a, #9a2420); transition: none; }
+      #stbar { height: 5px; margin-top: 5px; width: 78%; border-radius: 2px; background: rgba(8,6,5,.5); border: 1px solid rgba(200,230,138,.25); opacity: 0; transition: opacity .5s; overflow: hidden; }
+      #stfill { height: 100%; width: 100%; background: linear-gradient(180deg, #d6f09a, #7ea84a); }
+      #stbar.tired #stfill { background: linear-gradient(180deg, #e8b46a, #b0642a); }
+      #gearl { font-size: 15px; margin-top: 9px; opacity: .85; }
+      #compass { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); width: min(760px, 74vw); height: 70px; pointer-events: none; z-index: 5; opacity: .92;
+        -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); }
+      #compass canvas { width: 100%; height: 100%; display: block; }
+      #lowhp { position: fixed; inset: 0; pointer-events: none; z-index: 4; opacity: 0; background: radial-gradient(ellipse at center, transparent 45%, rgba(120,10,10,.6) 100%); }
+      #bossbar { top: auto; bottom: 15%; }
+      #bossname { font-family: Cinzel, serif; font-size: 22px; letter-spacing: .3em; }
+      #bossback { position: relative; height: 14px; border-radius: 2px; border: 1px solid rgba(232,196,122,.5); background: rgba(8,6,5,.7); box-shadow: 0 0 18px rgba(0,0,0,.6); }
+      #bossghost { position: absolute; inset: 0 auto 0 0; width: 100%; background: #e8c47a; opacity: .8; }
+      #bossfill { position: relative; transition: none; }
+      #quests { top: 76px; opacity: .8; }
+      #cross { width: 3px; height: 3px; margin: -1.5px; opacity: .8; }
+    `;
+    document.head.appendChild(st);
+    const hpb = $('hpbar'); const g = document.createElement('div'); g.id = 'hpghost'; hpb.insertBefore(g, $('hpfill'));
+    const sb = document.createElement('div'); sb.id = 'stbar'; sb.innerHTML = '<div id="stfill"></div>'; hpb.after(sb);
+    const bb = $('bossback'), bg = document.createElement('div'); bg.id = 'bossghost'; bb.insertBefore(bg, $('bossfill'));
+    const c = document.createElement('div'); c.id = 'compass'; c.innerHTML = '<canvas width="1040" height="104"></canvas>'; $('hud').appendChild(c);
+    const lh = document.createElement('div'); lh.id = 'lowhp'; document.body.appendChild(lh);
+    this.cv = c.firstChild.getContext('2d'); this.gh = 100; this.bgh = 100; this.t = 0; this.ct = 0;
+    this._d = new V3();
+  },
+  update(dt) {
+    // chip damage: the gold sliver lingers, then drains (Souls style)
+    const hp = 100 * clamp(Combat.hp / Combat.maxHp, 0, 1);
+    this.gh = hp >= this.gh ? hp : Math.max(hp, this.gh - 28 * dt * (this.gh - hp > 0.2 ? 1 : 0) * (this.hold > 0 ? 0 : 1));
+    if (hp < this._hp) this.hold = 0.55; this._hp = hp; if (this.hold > 0) this.hold -= dt;
+    $('hpfill').style.width = hp + '%'; $('hpghost').style.width = this.gh + '%';
+    const bw = parseFloat($('bossfill').style.width); if (!isNaN(bw)) {
+      this.bgh = bw >= this.bgh ? bw : Math.max(bw, this.bgh - 22 * dt); if (bw < this._bw) this.bhold = 0.5; this._bw = bw; if (this.bhold > 0) { this.bhold -= dt; this.bgh = Math.max(this.bgh, this.bgh); }
+      $('bossghost').style.width = this.bgh + '%';
+    }
+    // stamina only shows when it isn't full (BotW)
+    const s = player.stamina / player.maxStamina, sb = $('stbar');
+    sb.style.opacity = s < 0.995 ? 1 : 0; $('stfill').style.width = (100 * clamp(s, 0, 1)) + '%'; sb.classList.toggle('tired', !!player.exhausted);
+    // danger: low health pulse
+    const low = Combat.hp / Combat.maxHp; this.t += dt; $('lowhp').style.opacity = (!Combat.dead && low < 0.3) ? 0.45 + 0.35 * Math.sin(this.t * 5) * (1 - low / 0.3) + (1 - low / 0.3) * 0.3 : 0;
+    this.ct -= dt; if (this.ct <= 0) { this.ct = 1 / 30; this.compass(); }
+  },
+  compass() {
+    const c = this.cv, W = 1040, H = 104, mid = W / 2, ppr = W / (Math.PI * 1.15);
+    camera.getWorldDirection(this._d); const head = Math.atan2(this._d.x, -this._d.z);
+    c.clearRect(0, 0, W, H); c.textAlign = 'center'; c.fillStyle = c.strokeStyle = '#efe6d2'; c.shadowColor = 'rgba(0,0,0,.9)'; c.shadowBlur = 6;
+    const rel = (b) => { let r = b - head; r = ((r + Math.PI) % TAU + TAU) % TAU - Math.PI; return r; };
+    for (let d = 0; d < 360; d += 15) {
+      const r = rel(d * Math.PI / 180), x = mid + r * ppr; if (Math.abs(r) > 1.0) continue;
+      const card = d % 90 === 0, mid8 = d % 45 === 0; c.lineWidth = card ? 4 : 3;
+      c.beginPath(); c.moveTo(x, H - 8); c.lineTo(x, H - (card ? 36 : mid8 ? 28 : 18)); c.stroke();
+      if (mid8) { c.font = (card ? '700 44px' : '500 30px') + ' Cinzel, serif'; c.globalAlpha = card ? 1 : 0.7; c.fillText({ 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' }[d], x, 38); c.globalAlpha = 1; }
+    }
+    const g = typeof Journey !== 'undefined' && Journey.goal && Journey.goal();
+    if (g) { const b = Math.atan2(g.at.x - player.pos.x, -(g.at.z - player.pos.z)); let r = rel(b); const off = Math.abs(r) > 1.0; r = clamp(r, -1.0, 1.0); const x = mid + r * ppr;
+      c.fillStyle = '#e8c47a'; c.shadowBlur = 10; c.beginPath(); c.moveTo(x, 52); c.lineTo(x + 12, 68); c.lineTo(x, 84); c.lineTo(x - 12, 68); c.closePath(); c.globalAlpha = off ? 0.55 : 1; c.fill(); c.globalAlpha = 1; }
+    c.fillStyle = '#e8c47a'; c.beginPath(); c.moveTo(mid, H - 6); c.lineTo(mid - 9, H); c.lineTo(mid + 9, H); c.fill();
+  },
+};
+
+// ============================================================================
 //  The field notebook: a 3D leather journal held up in front of you, with
 //  hand-lettered canvas pages, pencil "sketches" made from your binocular view,
 //  study drawings rendered from each animal's 3D model, and page turning.
@@ -6871,7 +6961,7 @@ async function boot() {
   setupSleepSpots();
   Challenges.init();
   Combat.init();
-  Loot.load(); Combat.refreshStats(); window.Loot = Loot; window.Modal = Modal; Journey.init();
+  Loot.load(); Combat.refreshStats(); window.Loot = Loot; window.Modal = Modal; Journey.init(); HudX.init();
   window.Sleep_choose = (i) => Sleep.choose(i); window.Sleep_cancel = () => { Sleep.hide(); if (started) renderer.domElement.requestPointerLock(); };
   await (document.fonts ? document.fonts.ready : Promise.resolve());
   Notebook.init();
@@ -6940,7 +7030,7 @@ function loop(now) {
   Challenges.update(dt);
   Guide.update();
   Tutorial.update();
-  Combat.update(dt); Bosses.update(Combat.hitstop > 0 ? dt * 0.12 : dt); Journey.update(dt);
+  Combat.update(dt); Bosses.update(Combat.hitstop > 0 ? dt * 0.12 : dt); Journey.update(dt); HudX.update(dt);
   updateCampfires(U.time.value);
   motes.visible = !player.inCave && U.night.value > 0.05;
   motes.material.uniforms.shadowMap.value = sun.shadow.map ? sun.shadow.map.texture : null;

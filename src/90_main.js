@@ -43,7 +43,7 @@ async function boot() {
   setupSleepSpots();
   Challenges.init();
   Combat.init();
-  Loot.load(); Combat.refreshStats(); window.Loot = Loot; window.Modal = Modal; Journey.init();
+  Loot.load(); Combat.refreshStats(); window.Loot = Loot; window.Modal = Modal; Journey.init(); HudX.init();
   window.Sleep_choose = (i) => Sleep.choose(i); window.Sleep_cancel = () => { Sleep.hide(); if (started) renderer.domElement.requestPointerLock(); };
   await (document.fonts ? document.fonts.ready : Promise.resolve());
   Notebook.init();
@@ -112,7 +112,7 @@ function loop(now) {
   Challenges.update(dt);
   Guide.update();
   Tutorial.update();
-  Combat.update(dt); Bosses.update(Combat.hitstop > 0 ? dt * 0.12 : dt); Journey.update(dt);
+  Combat.update(dt); Bosses.update(Combat.hitstop > 0 ? dt * 0.12 : dt); Journey.update(dt); HudX.update(dt);
   updateCampfires(U.time.value);
   motes.visible = !player.inCave && U.night.value > 0.05;
   motes.material.uniforms.shadowMap.value = sun.shadow.map ? sun.shadow.map.texture : null;
