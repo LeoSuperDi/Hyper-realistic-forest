@@ -84,7 +84,7 @@ function setupRenderer() {
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   document.body.prepend(renderer.domElement);
   scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(FOG_COLOR.clone(), 0.0017);
+  scene.fog = new THREE.FogExp2(FOG_COLOR.clone(), 0.0013);
   camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.05, 1200);
   scene.add(camera);
 

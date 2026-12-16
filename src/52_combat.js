@@ -76,7 +76,7 @@ const Combat = {
     mk('bossbar', '<div id="bossname"></div><div id="bossback"><div id="bossfill"></div></div>');
     mk('dmgvig', '', document.body); mk('lootcard', '<div class="lr"></div><div class="ln"></div><div class="ls"></div>', document.body); mk('modal', '<div class="box"></div>', document.body);
     // the sword in your hand: blade, guard, wrapped grip, a gloved hand and a sleeve
-    const g = new THREE.Group(), steel = new THREE.MeshStandardMaterial({ color: 0xc4c8ce, metalness: 0.78, roughness: 0.3, emissive: 0x000000, fog: false }), gold = new THREE.MeshStandardMaterial({ color: 0xa88540, metalness: 0.6, roughness: 0.5, fog: false }), leather = new THREE.MeshStandardMaterial({ color: 0x3e2716, roughness: 0.9, fog: false }), cloth = new THREE.MeshStandardMaterial({ color: 0x3f4a35, roughness: 0.95, fog: false });
+    const g = new THREE.Group(), steel = new THREE.MeshStandardMaterial({ color: 0xb9bcc0, metalness: 0.55, roughness: 0.34, envMapIntensity: 0.3, emissive: 0x000000, fog: false }), gold = new THREE.MeshStandardMaterial({ color: 0xa88540, metalness: 0.6, roughness: 0.5, fog: false }), leather = new THREE.MeshStandardMaterial({ color: 0x3e2716, roughness: 0.9, fog: false }), cloth = new THREE.MeshStandardMaterial({ color: 0x3f4a35, roughness: 0.95, fog: false });
     const bl = new THREE.Shape(); bl.moveTo(-0.03, 0); bl.lineTo(0.03, 0); bl.lineTo(0.027, 0.74); bl.lineTo(0, 0.86); bl.lineTo(-0.027, 0.74); bl.closePath();
     const bladeGeo = new THREE.ExtrudeGeometry(bl, { depth: 0.012, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 2 }); bladeGeo.translate(0, 0.05, -0.006);
     g.add(new THREE.Mesh(bladeGeo, steel));
@@ -91,7 +91,7 @@ const Combat = {
     const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.066, 0.7, 10), cloth); arm.position.set(0.1, -0.4, 0.3); arm.rotation.set(0.95, 0, -0.28); g.add(arm);
     const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.04, 10), leather); cuff.position.set(0.016, -0.13, 0.075); cuff.rotation.copy(arm.rotation); g.add(cuff);
     g.traverse((o) => { if (o.isMesh) { o.renderOrder = 11; o.frustumCulled = false; } });
-    g.userData.steel = steel; g.scale.setScalar(0.62); camera.add(g); this.sword = g; this.sx = 0; this.sy = 0; this.ly = player.yaw; this.lp = player.pitch;
+    g.userData.steel = steel; g.scale.setScalar(0.48); camera.add(g); this.sword = g; this.sx = 0; this.sy = 0; this.ly = player.yaw; this.lp = player.pitch;
     // slash trail: an arc ribbon in front of the lens that sweeps out as the blade moves
     const strip = (cx, cy, r0, r1, a0, a1) => { const N = 26, P = [], UV = [], I = []; for (let i = 0; i <= N; i++) { const u = i / N, an = lerp(a0, a1, u); for (const [k, r] of [[0, r0], [1, r1]]) { P.push(cx + Math.cos(an) * r, cy + Math.sin(an) * r, 0); UV.push(u, k); } if (i < N) { const j = i * 2; I.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); } } const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); ge.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); ge.setIndex(I); return ge; };
     this.trailGeo = [strip(0.05, -0.85, 1.12, 1.3, 2.2, 0.35), strip(0.5, -0.05, 0.75, 0.9, 1.7, -0.9)];

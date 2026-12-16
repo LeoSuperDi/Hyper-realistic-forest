@@ -52,7 +52,7 @@ const Journey = {
   },
   // ---------- the Leaping Hare Inn
   buildInn() {
-    const x = -296, z = pathZ(x) + 17, y0 = height(x, z), g = new THREE.Group(), wood = BM(0x6a4a2e, { roughness: 1 }), plaster = BM(0xd9cdb0, { roughness: 1 }), roof = BM(0x5a2f22, { roughness: 0.95 }), stone = BM(0x7a766e, { roughness: 1 });
+    const x = -296, z = pathZ(x) + 17, y0 = height(x, z), g = new THREE.Group(), wood = BM(0x4a3320, { roughness: 1 }), plaster = BM(0xa8987a, { roughness: 1 }), roof = BM(0x5a2f22, { roughness: 0.95 }), stone = BM(0x7a766e, { roughness: 1 });
     mesh(new THREE.BoxGeometry(14, 3, 10), stone, 0, -0.6, 0, g);
     mesh(new THREE.BoxGeometry(12, 4, 8), plaster, 0, 3.0, 0, g);
     for (const s of [-1, 1]) { mesh(new THREE.BoxGeometry(0.3, 4.1, 8.2), wood, s * 6.05, 3.0, 0, g); mesh(new THREE.BoxGeometry(12.2, 0.3, 0.3), wood, 0, 5.1, s * 4.05, g); }
@@ -61,6 +61,10 @@ const Journey = {
     mesh(new THREE.BoxGeometry(1.4, 4, 1.4), stone, 4, 7.5, -1.5, g);
     const door = mesh(new THREE.BoxGeometry(1.6, 2.8, 0.2), wood, 0, 2.3, 4.05, g); mesh(new THREE.BoxGeometry(2.2, 0.2, 2.6), wood, 0, 1.0, 5.2, g);
     for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(1.0, 1.0, 0.1), glow(0xffc070, 1.2), s * 3.6, 3.3, 4.05, g);
+    for (const s2 of [-1, 1]) { const fr = mesh(new THREE.BoxGeometry(1.3, 1.3, 0.08), wood, s2 * 3.6, 3.3, 4.02, g); fr.castShadow = false; mesh(new THREE.BoxGeometry(0.06, 1.3, 0.12), wood, s2 * 3.6, 3.3, 4.1, g); mesh(new THREE.BoxGeometry(1.3, 0.06, 0.12), wood, s2 * 3.6, 3.3, 4.1, g); }
+    for (const [bx, bz] of [[-5.4, 5.6], [-4.4, 6.3], [5.2, 5.6]]) mesh(new THREE.CylinderGeometry(0.42, 0.38, 0.9, 12), BM(0x5a3b22, { roughness: 1 }), bx, 0.55, bz, g);
+    mesh(new THREE.BoxGeometry(2.6, 0.2, 1.6), roof, 0, 4.7, 4.8, g).rotation.x = 0.25;
+    mesh(new THREE.SphereGeometry(0.18, 8, 6), glow(0xffb050, 2.2), 1.6, 3.9, 5.2, g);
     // the sign: a hare mid-leap
     mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.4, 6), wood, 5.2, 2.2, 6.2, g); const sg = mesh(new THREE.BoxGeometry(1.8, 1.2, 0.12), wood, 4.3, 3.3, 6.2, g);
     mesh(new THREE.SphereGeometry(0.28, 8, 6), BM(0xe8dcc0), 4.1, 3.3, 6.3, g).scale.set(1.4, 0.8, 0.6); mesh(new THREE.ConeGeometry(0.07, 0.4, 5), BM(0xe8dcc0), 4.45, 3.65, 6.3, g);
@@ -124,7 +128,7 @@ const Journey = {
     this.goalT -= dt; if (this.goalT <= 0) { this.goalT = 0.6; const g = this.goal(), el = $('goal'); if (g) { const dx = g.at.x - player.pos.x, dz = g.at.z - player.pos.z, d = Math.round(Math.hypot(dx, dz)), dir = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'][Math.round(((Math.atan2(dz, dx) + TAU) % TAU) / (TAU / 8)) % 8]; el.innerHTML = `◈ ${g.id === 'beacon' ? g.text : 'Defeat ' + g.text} — ${d} m ${dir}`; } else el.innerHTML = '◈ The Long Road is walked.'; }
     const T = U.time.value; if (this.lit) { this.flame.scale.set(1 + Math.sin(T * 11) * 0.12, 1 + Math.sin(T * 8) * 0.2, 1); this.blight.intensity = 3 + Math.sin(T * 13) * 0.5; }
     if (this.gate) { const G = this.gate; if (this.gateOpen || this.lit) G.open = Math.min(1, G.open + dt * 0.3); G.door.position.y = G.open * 18; if (G.open < 1 && !this.lit) { if (player.pos.x > G.x - 3) { player.pos.x = G.x - 3.2; player.vel.x = 0; if (!this._gt || performance.now() - this._gt > 4000) { this._gt = performance.now(); toast('<i>The Iron Gate is shut fast. Something on Highwatch could open it.</i>', 3200); } } } }
-    { const c = smoothstep(335, 380, player.pos.x); if (c > 0.001 || this._cin) { this._cin = c > 0.001; FOG_COLOR.lerp(this._ck || (this._ck = new THREE.Color(0.42, 0.11, 0.05)), c * 0.85); scene.fog.color.copy(FOG_COLOR); scene.fog.density = 0.0017 + c * 0.0026; } }
+    { const c = smoothstep(335, 380, player.pos.x); if (c > 0.001 || this._cin) { this._cin = c > 0.001; FOG_COLOR.lerp(this._ck || (this._ck = new THREE.Color(0.42, 0.11, 0.05)), c * 0.85); scene.fog.color.copy(FOG_COLOR); scene.fog.density = 0.0013 + c * 0.003; } }
     if (this.eye) this.eye.rotation.z = Math.sin(T * 0.4) * 0.15;
   },
 };
