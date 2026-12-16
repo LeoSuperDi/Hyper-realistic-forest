@@ -146,6 +146,7 @@ class Boss {
     this.alive = false; this.state = 'dead'; this.t = 0; this.tele.visible = false; Shots.clear(); this.bar(false); Audio_.victory(); Audio_.slam();
     Bosses.defeated[this.id] = true; Bosses.save(); Combat.kills++;
     toast(`<b style="letter-spacing:.2em">${this.name.toUpperCase()} FALLS</b>  ·  ${Bosses.count()} / ${Bosses.list.length}`, 5000);
+    Loot.items.potion += this.tierMin >= 2 ? 2 : 1; if (this.tierMin >= 3) Loot.items.tonic++;
     Loot.drop(this.tierMin || 0, this.gold || 60, this.winText || 'A foe of the road is gone.'); Combat.heal(40);
     if (this.onDefeat) this.onDefeat(this); if (typeof Journey !== 'undefined') Journey.check();
   }

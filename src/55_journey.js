@@ -76,6 +76,8 @@ const Journey = {
     const open = () => Bosses.defeated.rook, lock = () => { toast('<i>The innkeeper hides inside. "Not while Hargrave\'s men hold the road."</i>', 2800); };
     addInteract({ pos: new V3(tx, ty + 1.2, tz), r: 3.2, label: () => open() ? 'Play the dice table' : 'The table is empty', act: () => open() ? Loot.openDice() : lock() });
     addInteract({ pos: new V3(cx, cy + 1.2, cz), r: 3.2, label: () => open() ? 'Buy a mystery crate' : 'Crates, chained shut', act: () => open() ? Loot.openCrate() : lock() });
+    const shop = (label, cost, key, off) => addInteract({ pos: new V3(cx - 2.6 - off * 1.4, cy + 1.2, cz + 0.2), r: 3.2, label: () => open() ? `Buy ${label} (${cost} gold)` : 'Supplies, locked away', act: () => { if (!open()) return lock(); if (Combat.gold < cost) { toast('<i>Not enough gold.</i>', 1400); return; } Combat.gold -= cost; Loot.items[key]++; Loot.version++; Loot.save(); Audio_.hit(); toast(`<i>+1 ${label}</i>`, 1200); } });
+    shop('healing potion', 40, 'potion', 0); shop('tonic', 30, 'tonic', 1.2);
     buildCampfire(x - 4, z + 11, false); addInteract({ pos: new V3(x, y0 + 2.4, z + 4.2), r: 3, label: () => open() ? 'Rest at the Leaping Hare' : 'Barred door', act: () => open() ? Sleep.show('the Leaping Hare Inn') : lock() });
     Combat.respawn = { x: START.x, z: START.z };
   },

@@ -5275,16 +5275,31 @@ const Combat = {
     mk('chud', '<div id="hptxt"></div><div id="hpbar"><div id="hpfill"></div></div><div id="gearl"></div>');
     mk('bossbar', '<div id="bossname"></div><div id="bossback"><div id="bossfill"></div></div>');
     mk('dmgvig', '', document.body); mk('lootcard', '<div class="lr"></div><div class="ln"></div><div class="ls"></div>', document.body); mk('modal', '<div class="box"></div>', document.body);
-    // the sword in your hand
-    const g = new THREE.Group(), steel = new THREE.MeshStandardMaterial({ color: 0xcfd4dc, metalness: 0.9, roughness: 0.22, emissive: 0x000000, fog: false }), gold = new THREE.MeshStandardMaterial({ color: 0xb08a3a, metalness: 0.8, roughness: 0.35, fog: false }), leather = new THREE.MeshStandardMaterial({ color: 0x4a2f1c, roughness: 0.85, fog: false });
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.72, 0.012), steel); blade.position.y = 0.4; g.add(blade);
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.0354, 0.1, 4), steel); tip.rotation.y = Math.PI / 4; tip.scale.set(1, 1, 0.24); tip.position.y = 0.81; g.add(tip);
-    const fuller = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.56, 0.014), new THREE.MeshStandardMaterial({ color: 0x70767e, metalness: 0.9, roughness: 0.4, fog: false })); fuller.position.y = 0.38; g.add(fuller);
-    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.04), gold); guard.position.y = 0.03; g.add(guard);
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.17, 10), leather); grip.position.y = -0.07; g.add(grip);
-    const pom = new THREE.Mesh(new THREE.SphereGeometry(0.026, 12, 8), gold); pom.position.y = -0.17; g.add(pom);
-    g.traverse((o) => { if (o.isMesh) o.renderOrder = 11; });
-    g.userData.steel = steel; g.scale.setScalar(0.62); camera.add(g); this.sword = g; this.poseSword(0);
+    // the sword in your hand: blade, guard, wrapped grip, a gloved hand and a sleeve
+    const g = new THREE.Group(), steel = new THREE.MeshStandardMaterial({ color: 0xc4c8ce, metalness: 0.78, roughness: 0.3, emissive: 0x000000, fog: false }), gold = new THREE.MeshStandardMaterial({ color: 0xa88540, metalness: 0.6, roughness: 0.5, fog: false }), leather = new THREE.MeshStandardMaterial({ color: 0x3e2716, roughness: 0.9, fog: false }), cloth = new THREE.MeshStandardMaterial({ color: 0x3f4a35, roughness: 0.95, fog: false });
+    const bl = new THREE.Shape(); bl.moveTo(-0.03, 0); bl.lineTo(0.03, 0); bl.lineTo(0.027, 0.74); bl.lineTo(0, 0.86); bl.lineTo(-0.027, 0.74); bl.closePath();
+    const bladeGeo = new THREE.ExtrudeGeometry(bl, { depth: 0.012, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 2 }); bladeGeo.translate(0, 0.05, -0.006);
+    g.add(new THREE.Mesh(bladeGeo, steel));
+    const fuller = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.6, 0.026), new THREE.MeshStandardMaterial({ color: 0x8a9099, metalness: 0.9, roughness: 0.35, fog: false })); fuller.position.set(0, 0.42, 0); g.add(fuller);
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.032, 0.05), gold); guard.position.y = 0.04; g.add(guard);
+    for (const sx of [-1, 1]) { const q = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), gold); q.position.set(sx * 0.125, 0.04, 0); g.add(q); }
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.19, 10), leather); grip.position.y = -0.07; g.add(grip);
+    for (let i = 0; i < 5; i++) { const w = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.004, 5, 10), gold); w.rotation.x = Math.PI / 2; w.position.y = -0.14 + i * 0.04; g.add(w); }
+    const pom = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 8), gold); pom.position.y = -0.18; g.add(pom);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.043, 12, 10), leather); hand.scale.set(1.1, 1.25, 1.2); hand.position.set(0, -0.07, 0.01); g.add(hand);
+    for (let i = 0; i < 4; i++) { const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.012, 0.03, 3, 6), leather); f.rotation.z = Math.PI / 2; f.position.set(-0.002, -0.025 - i * 0.026, 0.044); g.add(f); }
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.066, 0.7, 10), cloth); arm.position.set(0.1, -0.4, 0.3); arm.rotation.set(0.95, 0, -0.28); g.add(arm);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.04, 10), leather); cuff.position.set(0.016, -0.13, 0.075); cuff.rotation.copy(arm.rotation); g.add(cuff);
+    g.traverse((o) => { if (o.isMesh) { o.renderOrder = 11; o.frustumCulled = false; } });
+    g.userData.steel = steel; g.scale.setScalar(0.62); camera.add(g); this.sword = g; this.sx = 0; this.sy = 0; this.ly = player.yaw; this.lp = player.pitch;
+    // slash trail: an arc ribbon in front of the lens that sweeps out as the blade moves
+    const strip = (cx, cy, r0, r1, a0, a1) => { const N = 26, P = [], UV = [], I = []; for (let i = 0; i <= N; i++) { const u = i / N, an = lerp(a0, a1, u); for (const [k, r] of [[0, r0], [1, r1]]) { P.push(cx + Math.cos(an) * r, cy + Math.sin(an) * r, 0); UV.push(u, k); } if (i < N) { const j = i * 2; I.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); } } const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); ge.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); ge.setIndex(I); return ge; };
+    this.trailGeo = [strip(0.05, -0.85, 1.12, 1.3, 2.2, 0.35), strip(0.5, -0.05, 0.75, 0.9, 1.7, -0.9)];
+    this.trailMat = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, uniforms: { p: { value: 0 }, fade: { value: 0 }, col: { value: new THREE.Color(0xffffff) } },
+      vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform float p, fade; uniform vec3 col; varying vec2 vU; void main(){ float a = smoothstep(p - 0.5, p, vU.x) * step(vU.x, p) * sin(vU.y * 3.14159) * fade; gl_FragColor = vec4(col * 1.6, a * 0.75); }' });
+    this.trail = new THREE.Mesh(this.trailGeo[0], this.trailMat); this.trail.position.z = -1.0; this.trail.renderOrder = 12; this.trail.frustumCulled = false; this.trail.visible = false; camera.add(this.trail);
+    this.buildHotbar();
     addEventListener('mousedown', (e) => { if (e.button === 0 && locked && this.canAct()) this.attack(); });
     addEventListener('keydown', (e) => { if (e.code === 'KeyQ' && locked && this.canAct()) this.dodge(); });
     // resting at a fire or bed: remember it as where you wake, and heal
@@ -5292,23 +5307,70 @@ const Combat = {
     const choose = Sleep.choose.bind(Sleep); Sleep.choose = (i) => { if (Sleep.open) this.heal(9999, true); choose(i); };
     this.refreshStats();
   },
+  // ---- the hotbar: your three pieces of gear and three quick items
+  buildHotbar() {
+    const st = document.createElement('style'); st.textContent = `
+      #hotbar { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; gap: 8px; pointer-events: none; z-index: 5; }
+      #hotbar .sl { position: relative; width: 58px; height: 58px; border: 2px solid rgba(239,230,210,.35); border-radius: 8px; background: linear-gradient(160deg, rgba(34,29,22,.82), rgba(14,12,10,.82)); box-shadow: 0 2px 10px rgba(0,0,0,.5), inset 0 0 12px rgba(0,0,0,.5); text-align: center; text-shadow: 0 1px 4px #000; }
+      #hotbar .sl.gap { margin-left: 14px; }
+      #hotbar .ic { font-size: 28px; line-height: 54px; filter: drop-shadow(0 1px 3px #000); }
+      #hotbar .kn { position: absolute; left: 5px; top: 2px; font-size: 12px; opacity: .7; }
+      #hotbar .ct { position: absolute; right: 5px; bottom: 2px; font-size: 15px; }
+      #hotbar .nm { position: absolute; left: -10px; right: -10px; top: -17px; font-size: 11px; letter-spacing: .08em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; }
+      #hotbar .sl.flash { animation: hbf .5s ease-out; } @keyframes hbf { 0% { transform: scale(1.18); box-shadow: 0 0 22px #fff; } 100% { transform: scale(1); } }
+      #hotbar .cdv { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.6); border-radius: 0 0 6px 6px; height: 0; }
+    `; document.head.appendChild(st); const hb = document.createElement('div'); hb.id = 'hotbar'; $('hud').appendChild(hb); this.hb = hb;
+    this.itemCd = 0; this.tonicT = 0;
+    addEventListener('keydown', (e) => {
+      if (!/^Digit[1-6]$/.test(e.code) || Satchel.open || Sleep.open || Modal.open || player.notebook || !started || this.dead) return;
+      const n = +e.code.slice(5), g = Loot.gear, say = (it, d) => toast(it ? `<span style="color:${RARITY[it.tier].c}">${it.name}</span> — ${Loot.describe(it)}` : `<i>${d}</i>`, 2600);
+      if (n === 1) say(g.weapon, 'Just a rusty blade. Bosses drop better.'); else if (n === 2) say(g.armor, 'No armor yet.'); else if (n === 3) say(g.charm, 'No charm yet. Charms raise your luck.');
+      else if (n === 4) this.useItem('potion'); else if (n === 5) this.useItem('tonic'); else if (n === 6) { Lantern.toggle(); }
+      const el = this.hb.children[n - 1]; if (el) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+    });
+  },
+  useItem(k) {
+    const I = Loot.items; if (this.itemCd > 0) return;
+    if (!I[k]) { toast(`<i>No ${k === 'potion' ? 'healing potions' : 'tonics'} left. The Leaping Hare sells them.</i>`, 2200); return; }
+    if (k === 'potion') { if (this.hp >= this.maxHp - 1) { toast('<i>I\'m not hurt.</i>', 1200); return; } this.heal(Math.round(this.maxHp * 0.55)); floatAt(player.pos.clone().add(new V3(0, 2.2, 0)), '+' + Math.round(this.maxHp * 0.55), '#7be08a', 28); Sparks.burst(player.pos.clone().add(new V3(0, 1, 0)), 0x7be08a, 24, 3); Audio_.fanfare(1); }
+    else { player.stamina = player.maxStamina; player.exhausted = false; this.tonicT = 12; floatAt(player.pos.clone().add(new V3(0, 2.2, 0)), 'SECOND WIND', '#ffe27a', 24); Sparks.burst(player.pos.clone().add(new V3(0, 1, 0)), 0xffe27a, 20, 3); Audio_.fanfare(2); }
+    I[k]--; this.itemCd = 1.0; Loot.version++; Loot.save();
+  },
+  hotbarHtml() {
+    const g = Loot.gear, I = Loot.items, slot = (n, icon, it, count, extra = '') => `<div class="sl ${extra}" style="border-color:${it ? RARITY[it.tier].c : 'rgba(239,230,210,.35)'};${it ? 'box-shadow: 0 0 12px ' + RARITY[it.tier].c + '55, inset 0 0 12px rgba(0,0,0,.5)' : ''}"><span class="kn">${n}</span><div class="ic" style="opacity:${it || count !== null ? 1 : 0.35}">${icon}</div>${count !== null ? `<span class="ct" style="color:${count ? '#fff' : '#e2584a'}">${count}</span>` : ''}</div>`;
+    return slot(1, '⚔️', g.weapon, null) + slot(2, '🛡️', g.armor, null) + slot(3, '🍀', g.charm, null) + slot(4, '🧪', null, I.potion, 'gap') + slot(5, '⚡', null, I.tonic) + slot(6, '🔦', null, null);
+  },
   canAct() { return !this.dead && !player.notebook && !Cutscene.active && !Intro.active && !Satchel.open && !Sleep.open && !Modal.open && started; },
   stats() { return (typeof Loot !== 'undefined' && Loot.stats) ? Loot.stats() : { dmg: 12, def: 0, hp: 100, luck: 0, crit: 0.05, name: 'Rusty blade', color: 0xbdbdbd }; },
   refreshStats() {
     const s = this.stats(), frac = this.maxHp ? this.hp / this.maxHp : 1; this.maxHp = s.hp; this.hp = clamp(frac * this.maxHp, 1, this.maxHp);
     const c = new THREE.Color(s.color); this.sword.userData.steel.emissive.copy(c).multiplyScalar(s.tier ? 0.12 + s.tier * 0.08 : 0);
   },
-  poseSword(u, idle = 0) {
-    const g = this.sword; if (!g) return;
-    if (u <= 0) { g.position.set(0.34 + Math.sin(idle * 1.4) * 0.004, -0.3 + Math.sin(idle * 2.1) * 0.006, -0.6); g.rotation.set(0.15, 0.1, -0.45); return; }
-    const e = 1 - Math.pow(1 - u, 2.2);
-    if (this.alt) { g.position.set(lerp(0.12, 0.05, e), lerp(0.25, -0.5, e), lerp(-0.5, -0.7, e)); g.rotation.set(lerp(-1.6, 0.5, e), lerp(0.1, 0, e), lerp(-0.3, -0.1, e)); return; }   // overhead chop on alternate swings
-    g.position.set(lerp(0.42, -0.3, e), lerp(-0.12, -0.5, e), lerp(-0.42, -0.62, e)); g.rotation.set(lerp(-0.3, -1.35, e), lerp(0.1, 0.5, e), lerp(-1.3, 0.9, e));
+  // swing keyframes: [x, y, z, rotX, rotY, rotZ]
+  SW: {
+    rest: [0.34, -0.3, -0.6, 0.15, 0.1, -0.45],
+    slash: { wind: [0.55, -0.12, -0.42, 0.5, 0.35, -1.2], hit: [-0.04, -0.34, -0.76, -0.4, -0.6, 0.7], end: [-0.3, -0.46, -0.56, -0.6, -0.8, 1.1] },
+    chop: { wind: [0.24, 0.16, -0.4, -1.2, 0.1, -0.3], hit: [0.14, -0.42, -0.84, 0.5, 0, -0.2], end: [0.2, -0.48, -0.68, 0.65, 0.05, -0.3] },
+  },
+  TSW: 0.44,
+  poseSword(t, idle = 0) {
+    const g = this.sword; if (!g) return; const R = this.SW.rest, K = this.alt ? this.SW.chop : this.SW.slash; let a, b, u;
+    const ease = (x) => 1 - Math.pow(1 - x, 2.4), acc = (x) => x * x * x;
+    if (t < 0) { a = b = R; u = 0; }
+    else if (t < 0.11) { a = R; b = K.wind; u = ease(t / 0.11); }                 // draw back
+    else if (t < 0.24) { a = K.wind; b = K.hit; u = acc((t - 0.11) / 0.13); }     // the cut
+    else if (t < 0.32) { a = K.hit; b = K.end; u = ease((t - 0.24) / 0.08); }     // follow-through
+    else { a = K.end; b = R; u = (t - 0.32) / 0.12; u = u * u * (3 - 2 * u); }    // recover
+    const m = (i) => lerp(a[i], b[i], clamp(u, 0, 1)), T = U.time.value, mv = player.moving && player.onGround && t < 0 ? 1 : 0, run = player.running ? 1 : 0, still = t < 0 ? 1 : 0.35;
+    g.position.set(m(0) + this.sx * still + Math.cos(T * (4 + run * 2)) * 0.007 * mv, m(1) + this.sy * still + Math.sin(T * (8 + run * 3)) * 0.01 * mv * (1 + run) + Math.sin(T * 1.9) * 0.004 * (1 - mv) - run * mv * 0.03, m(2));
+    g.rotation.set(m(3) + run * mv * 0.18, m(4), m(5) - run * mv * 0.1);
   },
   attack() {
-    if (this.cd > 0) return; const s = this.stats();
+    if (this.cd > 0) { this.queued = 0.22; return; } const s = this.stats();
     if (player.stamina < 7) { toast('<i>…too winded to swing.</i>', 700); return; }
-    player.stamina -= 7; player.staminaT = 0; this.cd = 0.5; this.swing = 0; this.swingHit = false; this.alt = !this.alt; Audio_.swoosh();
+    player.stamina -= 7; player.staminaT = 0; this.cd = this.TSW; this.swing = 0; this.swingHit = false; this.alt = !this.alt; this.swoosh = false;
+    const c = new THREE.Color(s.tier ? RARITY[s.tier].c : '#e8eef6'); this.trailMat.uniforms.col.value.copy(c); this.trail.geometry = this.trailGeo[this.alt ? 1 : 0];
+    if (player.onGround && !player.climbing) { const f = new V3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)); player.vel.x += f.x * 2.6; player.vel.z += f.z * 2.6; }   // a small lunge into the cut
   },
   dodge() {
     if (this.dashT > 0 || player.stamina < 16) return;
@@ -5355,8 +5417,18 @@ const Combat = {
     // swing animation and the moment the blade lands
     if (this.hitstop > 0) { this.hitstop -= dt; }
     this.cd = Math.max(0, this.cd - dt); this.iframes = Math.max(0, this.iframes - dt); this.dashT = Math.max(0, this.dashT - dt); player.dashT = this.dashT;
-    if (this.swing >= 0) { this.swing += dt; const u = this.swing / 0.34; if (!this.swingHit && u > 0.35) { this.swingHit = true; this.hitTargets(); } if (u >= 1) { this.swing = -1; this.poseSword(0); } else this.poseSword(u); }
-    else this.poseSword(0, U.time.value);
+    // sway: the blade lags a little behind your mouse
+    { let dy = player.yaw - this.ly; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); const dp = player.pitch - this.lp; this.ly = player.yaw; this.lp = player.pitch; const k = Math.min(1, dt * 9), D = Math.max(dt, 1e-3);
+      this.sx = lerp(this.sx, clamp(dy / D * 0.02, -0.07, 0.07), k); this.sy = lerp(this.sy, clamp(-dp / D * 0.02, -0.06, 0.06), k); }
+    this.queued = Math.max(0, (this.queued || 0) - dt); this.itemCd = Math.max(0, this.itemCd - dt); if (this.tonicT > 0) { this.tonicT -= dt; player.stamina = Math.min(player.maxStamina, player.stamina + 45 * dt); }
+    if (this.freeze != null) { this.swing = this.freeze; this.swingHit = true; this.cd = 0.3; }
+    if (this.swing >= 0) {
+      this.swing += this.freeze != null ? 0 : dt; const t = this.swing;
+      if (!this.swoosh && t > 0.1) { this.swoosh = true; Audio_.swoosh(1); }
+      if (!this.swingHit && t > 0.17) { this.swingHit = true; this.hitTargets(); }
+      const tu = this.trailMat.uniforms; this.trail.visible = t > 0.1 && t < 0.4; tu.p.value = clamp((t - 0.1) / 0.13, 0, 1.15); tu.fade.value = 1 - smoothstep(0.24, 0.38, t);
+      if (t >= this.TSW) { this.swing = -1; this.trail.visible = false; this.poseSword(-1); } else this.poseSword(t);
+    } else { this.poseSword(-1); if (this.queued > 0 && this.cd <= 0 && this.canAct()) { this.queued = 0; this.attack(); } }
     this.sword.visible = !player.notebook && player.binoc < 0.3 && !Cutscene.active && !Intro.active;
     // slow recovery when nothing is hurting you
     this.regenT += dt; if (this.regenT > 6 && !this.dead && this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + 1.5 * dt);
@@ -5373,7 +5445,7 @@ const Combat = {
   hud() {
     const key = Math.ceil(this.hp) + '|' + this.maxHp + '|' + this.gold + '|' + (typeof Loot !== 'undefined' ? Loot.version : 0); if (key === this._hk) return; this._hk = key;
     $('hpfill').style.width = (100 * clamp(this.hp / this.maxHp, 0, 1)) + '%'; $('hptxt').textContent = `HEALTH  ${Math.max(0, Math.ceil(this.hp))} / ${this.maxHp}`;
-    if (typeof Loot !== 'undefined') $('gearl').innerHTML = Loot.hudHtml();
+    if (typeof Loot !== 'undefined') { $('gearl').innerHTML = Loot.hudHtml(); this.hb.innerHTML = this.hotbarHtml(); }
   },
 };
 
@@ -5543,6 +5615,7 @@ class Boss {
     this.alive = false; this.state = 'dead'; this.t = 0; this.tele.visible = false; Shots.clear(); this.bar(false); Audio_.victory(); Audio_.slam();
     Bosses.defeated[this.id] = true; Bosses.save(); Combat.kills++;
     toast(`<b style="letter-spacing:.2em">${this.name.toUpperCase()} FALLS</b>  ·  ${Bosses.count()} / ${Bosses.list.length}`, 5000);
+    Loot.items.potion += this.tierMin >= 2 ? 2 : 1; if (this.tierMin >= 3) Loot.items.tonic++;
     Loot.drop(this.tierMin || 0, this.gold || 60, this.winText || 'A foe of the road is gone.'); Combat.heal(40);
     if (this.onDefeat) this.onDefeat(this); if (typeof Journey !== 'undefined') Journey.check();
   }
@@ -5628,9 +5701,9 @@ const GEAR_NAMES = {
   charm: ['Hare\'s-foot', 'Four-leaf Clover', 'Raven Feather', 'Moonstone Ring', 'Starlit Locket', 'Heart of Fortune'],
 };
 const Loot = {
-  version: 0, gear: { weapon: null, armor: null, charm: null },
-  load() { try { const s = JSON.parse(localStorage.getItem('lr-save') || 'null'); if (s) { this.gear = s.gear; Combat.gold = s.gold || 0; } } catch (_) {} },
-  save() { try { localStorage.setItem('lr-save', JSON.stringify({ gear: this.gear, gold: Combat.gold })); } catch (_) {} },
+  version: 0, gear: { weapon: null, armor: null, charm: null }, items: { potion: 2, tonic: 1 },
+  load() { try { const s = JSON.parse(localStorage.getItem('lr-save') || 'null'); if (s) { this.gear = s.gear; Combat.gold = s.gold || 0; if (s.items) this.items = s.items; } } catch (_) {} },
+  save() { try { localStorage.setItem('lr-save', JSON.stringify({ gear: this.gear, gold: Combat.gold, items: this.items })); } catch (_) {} },
   luck() { return (this.gear.charm ? this.gear.charm.luck : 0); },
   stats() {
     const w = this.gear.weapon, a = this.gear.armor, c = this.gear.charm;
@@ -5675,10 +5748,7 @@ const Loot = {
     Combat.gold += gold; this.version++; if (label) toast(`<i>${label}</i>  +${gold} gold`, 3000);
     setTimeout(() => this.grant(this.make(this.rollTier(minTier))), 900);
   },
-  hudHtml() {
-    const g = this.gear, nm = (it, d) => it ? `<span style="color:${RARITY[it.tier].c}">${it.name}</span>` : `<span style="opacity:.55">${d}</span>`;
-    return `${nm(g.weapon, 'Rusty Blade')} · ${nm(g.armor, 'No armor')}<br>${nm(g.charm, 'No charm')} · Luck ${this.luck().toFixed(1)}<br><span style="color:#f2d27a">◆ ${Combat.gold} gold</span>`;
-  },
+  hudHtml() { return `Luck ${this.luck().toFixed(1)} &nbsp;·&nbsp; <span style="color:#f2d27a">◆ ${Combat.gold} gold</span>`; },
   oddsTable(minTier = 0) {
     const o = this.odds(this.luck(), minTier);
     return RARITY.map((r, i) => `<span style="color:${r.c}">${r.n}</span> ${(o[i] * 100).toFixed(o[i] < 0.05 ? 2 : 1)}%`).join(' &nbsp;·&nbsp; ');
@@ -5799,6 +5869,8 @@ const Journey = {
     const open = () => Bosses.defeated.rook, lock = () => { toast('<i>The innkeeper hides inside. "Not while Hargrave\'s men hold the road."</i>', 2800); };
     addInteract({ pos: new V3(tx, ty + 1.2, tz), r: 3.2, label: () => open() ? 'Play the dice table' : 'The table is empty', act: () => open() ? Loot.openDice() : lock() });
     addInteract({ pos: new V3(cx, cy + 1.2, cz), r: 3.2, label: () => open() ? 'Buy a mystery crate' : 'Crates, chained shut', act: () => open() ? Loot.openCrate() : lock() });
+    const shop = (label, cost, key, off) => addInteract({ pos: new V3(cx - 2.6 - off * 1.4, cy + 1.2, cz + 0.2), r: 3.2, label: () => open() ? `Buy ${label} (${cost} gold)` : 'Supplies, locked away', act: () => { if (!open()) return lock(); if (Combat.gold < cost) { toast('<i>Not enough gold.</i>', 1400); return; } Combat.gold -= cost; Loot.items[key]++; Loot.version++; Loot.save(); Audio_.hit(); toast(`<i>+1 ${label}</i>`, 1200); } });
+    shop('healing potion', 40, 'potion', 0); shop('tonic', 30, 'tonic', 1.2);
     buildCampfire(x - 4, z + 11, false); addInteract({ pos: new V3(x, y0 + 2.4, z + 4.2), r: 3, label: () => open() ? 'Rest at the Leaping Hare' : 'Barred door', act: () => open() ? Sleep.show('the Leaping Hare Inn') : lock() });
     Combat.respawn = { x: START.x, z: START.z };
   },

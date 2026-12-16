@@ -12,9 +12,9 @@ const GEAR_NAMES = {
   charm: ['Hare\'s-foot', 'Four-leaf Clover', 'Raven Feather', 'Moonstone Ring', 'Starlit Locket', 'Heart of Fortune'],
 };
 const Loot = {
-  version: 0, gear: { weapon: null, armor: null, charm: null },
-  load() { try { const s = JSON.parse(localStorage.getItem('lr-save') || 'null'); if (s) { this.gear = s.gear; Combat.gold = s.gold || 0; } } catch (_) {} },
-  save() { try { localStorage.setItem('lr-save', JSON.stringify({ gear: this.gear, gold: Combat.gold })); } catch (_) {} },
+  version: 0, gear: { weapon: null, armor: null, charm: null }, items: { potion: 2, tonic: 1 },
+  load() { try { const s = JSON.parse(localStorage.getItem('lr-save') || 'null'); if (s) { this.gear = s.gear; Combat.gold = s.gold || 0; if (s.items) this.items = s.items; } } catch (_) {} },
+  save() { try { localStorage.setItem('lr-save', JSON.stringify({ gear: this.gear, gold: Combat.gold, items: this.items })); } catch (_) {} },
   luck() { return (this.gear.charm ? this.gear.charm.luck : 0); },
   stats() {
     const w = this.gear.weapon, a = this.gear.armor, c = this.gear.charm;
@@ -59,10 +59,7 @@ const Loot = {
     Combat.gold += gold; this.version++; if (label) toast(`<i>${label}</i>  +${gold} gold`, 3000);
     setTimeout(() => this.grant(this.make(this.rollTier(minTier))), 900);
   },
-  hudHtml() {
-    const g = this.gear, nm = (it, d) => it ? `<span style="color:${RARITY[it.tier].c}">${it.name}</span>` : `<span style="opacity:.55">${d}</span>`;
-    return `${nm(g.weapon, 'Rusty Blade')} · ${nm(g.armor, 'No armor')}<br>${nm(g.charm, 'No charm')} · Luck ${this.luck().toFixed(1)}<br><span style="color:#f2d27a">◆ ${Combat.gold} gold</span>`;
-  },
+  hudHtml() { return `Luck ${this.luck().toFixed(1)} &nbsp;·&nbsp; <span style="color:#f2d27a">◆ ${Combat.gold} gold</span>`; },
   oddsTable(minTier = 0) {
     const o = this.odds(this.luck(), minTier);
     return RARITY.map((r, i) => `<span style="color:${r.c}">${r.n}</span> ${(o[i] * 100).toFixed(o[i] < 0.05 ? 2 : 1)}%`).join(' &nbsp;·&nbsp; ');
