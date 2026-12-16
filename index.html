@@ -748,18 +748,37 @@ function foliageAtlas(S = 1024) {
   // dilate colour into transparent texels so mip-maps don't get dark halos
   const d = ctx.getImageData(0, 0, S, S).data;
   const out = new Uint8Array(S * S * 4);
+  // soften the alpha edge (two 3x3 box passes, per tile so tiles don't bleed) so the cut-out
+  // resolves to a clean ~2px anti-aliased edge instead of a crunchy stipple
+  let A = new Float32Array(S * S), B = new Float32Array(S * S);
+  for (let i = 0; i < S * S; i++) A[i] = d[i * 4 + 3];
+  for (let pass = 0; pass < 2; pass++) {
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const tx = x < T ? 0 : T, ty = y < T ? 0 : T; let sum = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = Math.min(tx + T - 1, Math.max(tx, x + dx)), yy = Math.min(ty + T - 1, Math.max(ty, y + dy));
+        sum += A[yy * S + xx];
+      }
+      B[y * S + x] = sum / 9;
+    }
+    const t = A; A = B; B = t;
+  }
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const i = (y * S + x) * 4, o = ((S - 1 - y) * S + x) * 4;
-    const a = d[i + 3];
-    if (a > 8) { out[o] = d[i]; out[o + 1] = d[i + 1]; out[o + 2] = d[i + 2]; }
-    else { out[o] = 40; out[o + 1] = 62; out[o + 2] = 22; }
-    out[o + 3] = a;
+    const a = A[y * S + x];
+    if (d[i + 3] > 8) { out[o] = d[i]; out[o + 1] = d[i + 1]; out[o + 2] = d[i + 2]; }
+    else {
+      // halo texel: borrow the colour of nearby opaque texels so the soft edge isn't dark-fringed
+      let r = 0, g = 0, b = 0, n = 0;
+      if (a > 1) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= S || yy >= S) continue;
+        const k = (yy * S + xx) * 4; if (d[k + 3] > 8) { r += d[k]; g += d[k + 1]; b += d[k + 2]; n++; }
+      }
+      if (n) { out[o] = r / n; out[o + 1] = g / n; out[o + 2] = b / n; } else { out[o] = 52; out[o + 1] = 76; out[o + 2] = 28; }
+    }
+    out[o + 3] = Math.round(a);
   }
-  const hd = hx.getImageData(0, 0, S, S).data, hgt = new Float32Array(S * S);
-  for (let i = 0; i < S * S; i++) hgt[i] = hd[i * 4] / 255;
-  const tex = dataTex(out, S, S, true);
-  tex.userData.normal = heightToNormal(hgt, S, S, 3.0);
-  return tex;
+  return dataTex(out, S, S, true);
 }
 // atlas tile uv rects (u0,v0,u1,v1) with v up
 const TILE = [[0, 0.5, 0.5, 1], [0.5, 0.5, 1, 1], [0, 0, 0.5, 0.5], [0.5, 0, 1, 0.5]];
@@ -928,7 +947,14 @@ function growTree(seed, P, height, radius, opts) {
     const nf = depth > 0 ? null : (p, a) => 0.07 * (vnoise(p.x * 2 + Math.cos(a) * 1.5 + seed, p.z * 2 + Math.sin(a) * 1.5 + p.y * 0.6) - 0.5) * 2
       + Math.pow(Math.max(0, 1.3 - p.y), 2) * (0.55 + 0.45 * Math.cos(a * 5 + seed));
     const radial = Math.max(4, opts.radial - depth * 3);
-    const colFn = depth === 0 && opts.trunkCol ? opts.trunkCol : null;
+    const barkCol = (p, n) => {
+      const g = 1 - smoothstep(0, 1.6, p.y), mossy = smoothstep(0.35, 0.8, vnoise(p.x * 3 + seed, p.z * 3 + p.y * 1.2));
+      const v = 0.82 + 0.3 * vnoise(p.x * 2.3 + 5, p.y * 1.1 + p.z * 2.3 + seed);
+      const sh = depth === 0 ? 1 : 0.88 + 0.12 * Math.min(1, p.y / (height * 0.9));
+      const m = g * mossy * 0.55 + (depth === 0 ? 0 : 0.12 * mossy);         // moss creeps up the trunk base, lichen on limbs
+      return [v * sh * (1 - 0.3 * m) * (1 - 0.35 * g), v * sh * (1 + 0.1 * m) * (1 - 0.35 * g), v * sh * (1 - 0.35 * m) * (1 - 0.4 * g)];
+    };
+    const colFn = depth === 0 && opts.trunkCol ? opts.trunkCol : barkCol;
     if (depth <= 2) addTube(wood, pts, rads, radial, Math.max(1, Math.round(radius * 9)), opts.vScale, nf, colFn);
     if (depth <= 1) addTube(woodLow, pts, rads, Math.max(4, radial - 2), Math.max(1, Math.round(radius * 9)), opts.vScale, nf, colFn);
     if (depth >= maxDepth) { tips.push([pts[pts.length - 1], d.clone()]); return; }
@@ -959,8 +985,10 @@ function growTree(seed, P, height, radius, opts) {
   const colFn = (p) => {
     const d = p.distanceTo(ctr) / crownR;
     const ao = clamp(0.35 + 0.75 * d * d + 0.25 * (p.y - ctr.y) / crownR, 0.3, 1.15);
-    const hue = 0.92 + 0.16 * vnoise(p.x * 0.4 + seed, p.z * 0.4);
-    return [ao * hue, ao * (0.95 + 0.1 * hue), ao * 0.95];
+    const hue = 0.9 + 0.2 * vnoise(p.x * 0.4 + seed, p.z * 0.4 + p.y * 0.3);
+    const clump = vnoise(p.x * 1.7 + 11 + seed, p.z * 1.7 + p.y * 1.3);          // per-twig clump tint: some warmer/yellower, some bluer-green
+    const wm = clamp((clump - 0.5) * 2.2, -0.6, 0.6), sun = clamp((p.y - ctr.y) / crownR, -1, 1) * 0.5 + 0.5;
+    return [ao * hue * (1 + 0.16 * wm + 0.05 * sun), ao * (0.95 + 0.1 * hue) * (1 - 0.03 * Math.abs(wm)), ao * 0.95 * (1 - 0.2 * wm)];
   };
   tips.forEach(([pos, d], idx) => {
     for (let k = 0; k < opts.perTip; k++) {
@@ -989,7 +1017,7 @@ function makeOak(seed) {
 }
 function makeBirch(seed) {
   const r = mulberry32(seed);
-  const trunkCol = (p) => { const k = p.y < 1.2 ? lerp(0.45, 1, smoothstep(0, 1.2, p.y + (vnoise(p.x * 9, p.z * 9) - 0.5))) : 1; return [k, k, k]; };
+  const trunkCol = (p) => { const k = (p.y < 1.2 ? lerp(0.45, 1, smoothstep(0, 1.2, p.y + (vnoise(p.x * 9, p.z * 9) - 0.5))) : 1) * (0.74 + 0.14 * vnoise(p.x * 2 + 3, p.y * 0.7 + p.z * 2)); return [k * 1.02, k, k * 0.94]; };
   return growTree(seed, BIRCH, 13 + r() * 4, 0.17 + r() * 0.06, { radial: 10, segs: 12, vScale: 0.6, perTip: 2, spread: 0.6, leafSize: 1.6, droop: 0.45, tile: TILE[1], trunkCol });
 }
 function makeSnag(seed) {
@@ -1006,8 +1034,9 @@ function makeSpruce(seed) {
   const pts = [], rads = [];
   for (let i = 0; i <= 14; i++) { pts.push(new V3(0.03 * Math.sin(i + seed), -0.4 + H * i / 14, 0.03 * Math.cos(i * 1.3))); rads.push(r0 * (1 - 0.95 * i / 14) + 0.01); }
   const flare = (p, a) => Math.pow(Math.max(0, 1.1 - p.y), 2) * (0.5 + 0.45 * Math.cos(a * 6 + seed)) + 0.05 * (vnoise(p.y * 3, a * 2) - 0.5);
-  addTube(wood, pts, rads, 10, 3, 0.5, flare);
-  addTube(woodLow, pts, rads, 6, 3, 0.5, flare);
+  const pineCol = (p) => { const g = 1 - smoothstep(0, 1.4, p.y), v = (0.8 + 0.3 * vnoise(p.x * 3, p.y * 0.8 + p.z * 3 + seed)) * (1 - 0.35 * g); return [v, v * (1 + 0.06 * g), v * (1 - 0.1 * g)]; };
+  addTube(wood, pts, rads, 10, 3, 0.5, flare, pineCol);
+  addTube(woodLow, pts, rads, 6, 3, 0.5, flare, pineCol);
   const tile = TILE[2];
   const colFn = (p) => {
     const t = clamp(p.y / H, 0, 1);
@@ -1056,14 +1085,15 @@ function makeSpruce(seed) {
 function makeBush(seed) {
   const rng = mulberry32(seed), g = new Geo(), w = new Geo();
   const ctr = new V3(0, 0.7, 0);
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 20; i++) {
     const d = randUnit(rng).add(new V3(0, 1.4, 0)).normalize(), L = 0.8 + rng() * 0.8;
     addTube(w, [new V3(), d.clone().multiplyScalar(L * 0.5).addScaledVector(randUnit(rng), 0.08), d.clone().multiplyScalar(L)], [0.02, 0.012, 0.006], 4, 1, 0.5);
     for (let k = 0; k < 2; k++) {
-      const c = d.clone().multiplyScalar(L * (0.5 + rng() * 0.5)), up = d.clone().addScaledVector(randUnit(rng), 0.5).normalize();
-      addCard(g, c.addScaledVector(up, -0.3), randUnit(rng), up, 1.0 + rng() * 0.3, 1.0, TILE[0], 0.2, 2,
+      const c = d.clone().multiplyScalar(L * (0.45 + rng() * 0.55)), up = d.clone().addScaledVector(randUnit(rng), 0.55).normalize();
+      const sz = 0.78 + rng() * 0.26, tint = rng();
+      addCard(g, c.addScaledVector(up, -0.22), randUnit(rng), up, sz, sz, TILE[0], 0.22, 2,
         (p) => p.clone().sub(ctr).normalize().add(new V3(0, 0.4, 0)).normalize(),
-        (p) => { const a = clamp(0.4 + p.distanceTo(ctr) * 0.6, 0.4, 1.1); return [a, a, a]; });
+        (p) => { const a = clamp(0.4 + p.distanceTo(ctr) * 0.5, 0.4, 1.0); return [a * (0.82 + 0.3 * tint), a * (0.9 - 0.05 * tint), a * (0.8 - 0.12 * tint)]; });
     }
   }
   return { wood: w.build(), leaves: g.build() };
@@ -1429,7 +1459,7 @@ const DayNight = {
 };
 
 // ---------------------------------------------------------------- materials
-function windPatch(mat, { flutter = 0, sway = 1, translucent = false, grassy = false } = {}) {
+function windPatch(mat, { flutter = 0, sway = 1, translucent = false, grassy = false, cover = false } = {}) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = U.time;
     sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -1445,8 +1475,16 @@ function windPatch(mat, { flutter = 0, sway = 1, translucent = false, grassy = f
         transformed.x += sw; transformed.z += sw * 0.6;
         transformed += objectNormal * sin(uTime * 5.0 + position.x * 3.1 + position.z * 2.7 + position.y * 1.7 + ip.x) * ${(0.04 * flutter).toFixed(4)} * gust;
       }`);
+    if (cover) {
+      // true alpha-to-coverage: texture alpha (mip-averaged at range) becomes MSAA coverage, so distant foliage thins
+      // smoothly instead of flipping between solid and gone around a hard threshold (the crunchy stipple)
+      sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', 'diffuseColor.a = smoothstep(0.12, 0.7, diffuseColor.a); if (diffuseColor.a < 0.03) discard;');
+    }
     if (translucent) {
       sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
+      // leaf cards are thin double-sided sheets: push the shadow lookup out along the (crown) normal
+      // so they don't shadow themselves in blocky acne patterns
+      sh.vertexShader = sh.vertexShader.replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replace(/shadowWorldNormal \* (\w+)\[ i \]\.shadowNormalBias/g, 'shadowWorldNormal * ($1[ i ].shadowNormalBias + 0.14)'));
       sh.vertexShader = 'varying vec3 vIP;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
           vIP = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
@@ -1469,17 +1507,24 @@ function windPatch(mat, { flutter = 0, sway = 1, translucent = false, grassy = f
       }`);
     }
   };
-  mat.customProgramCacheKey = () => `wind${flutter}${sway}${translucent}${grassy}`;
+  mat.customProgramCacheKey = () => `wind${flutter}${sway}${translucent}${grassy}${cover}`;
   return mat;
 }
 
 const MATS = {};
 function makeMaterials(tex) {
-  // waxy leaves with real surface relief (cupping, midrib, veins) instead of flat paper
-  const leafN = tex.atlas.userData.normal, ns = new THREE.Vector2(1.6, 1.6);
-  MATS.leaves = windPatch(new THREE.MeshStandardMaterial({ map: tex.atlas, normalMap: leafN, normalScale: ns, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true, roughness: 0.5, alphaToCoverage: true }), { flutter: 1, translucent: true });
-  MATS.leavesLow = windPatch(new THREE.MeshStandardMaterial({ map: tex.atlas, normalMap: leafN, normalScale: ns, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true, roughness: 0.55, alphaToCoverage: true }), { flutter: 0, translucent: true });
-  MATS.fern = windPatch(new THREE.MeshStandardMaterial({ map: tex.atlas, normalMap: leafN, normalScale: ns, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true, roughness: 0.45, alphaToCoverage: true }), { flutter: 0.4, sway: 0, translucent: true });
+  // leaves: no per-texel normal map (its high-frequency veins sparkled and crawled under MSAA/post and
+  // cost a texture fetch); the smooth crown normals give a soft painterly shading instead
+  const leafMat = (rough, o) => windPatch(new THREE.MeshStandardMaterial({ map: tex.atlas, side: THREE.DoubleSide, vertexColors: true, roughness: rough, alphaToCoverage: true }), Object.assign({ cover: true }, o));
+  MATS.leaves = leafMat(0.62, { flutter: 1, translucent: true });
+  MATS.leavesLow = leafMat(0.65, { flutter: 0, translucent: true });
+  MATS.fern = leafMat(0.55, { flutter: 0.4, sway: 0, translucent: true });
+  // shadow caster for foliage: sample the atlas a couple of mips blurrier so leaf shadows are soft clumps,
+  // not a texel-scale stipple (the shadow map is ~7cm/texel, far coarser than the leaf detail)
+  const leafDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex.atlas, alphaTest: 0.4 });
+  leafDepth.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', 'vec4 sampledDiffuseColor = texture2D( map, vMapUv, 2.5 ); diffuseColor *= sampledDiffuseColor;'); };
+  leafDepth.customProgramCacheKey = () => 'leafdepth';
+  MATS.leaves.userData.depth = MATS.leavesLow.userData.depth = MATS.fern.userData.depth = leafDepth;
   MATS.oak = windPatch(new THREE.MeshStandardMaterial({ map: tex.oak.map, normalMap: tex.oak.normalMap, normalScale: new THREE.Vector2(1.4, 1.4), roughness: 0.95, vertexColors: true }));
   MATS.birch = windPatch(new THREE.MeshStandardMaterial({ map: tex.birch.map, normalMap: tex.birch.normalMap, roughness: 0.8, vertexColors: true }));
   MATS.pine = windPatch(new THREE.MeshStandardMaterial({ map: tex.pine.map, normalMap: tex.pine.normalMap, normalScale: new THREE.Vector2(1.5, 1.5), roughness: 0.95, vertexColors: true }));
@@ -1703,6 +1748,7 @@ class Field {
       L.meshes = L.parts.map(([g, mat, cast]) => {
         const im = new THREE.InstancedMesh(g, mat, Math.max(1, this.n));
         im.count = 0; im.frustumCulled = false; im.castShadow = !!cast; im.receiveShadow = true;
+        if (cast && mat.userData.depth) im.customDepthMaterial = mat.userData.depth;
         im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         scene.add(im); return im;
       });
@@ -1896,9 +1942,10 @@ function populate(tex) {
   for (let k = 0; k < 14; k++) {
     const r = mulberry32(k + 300), x = (r() - 0.5) * 0.8, z = (r() - 0.5) * 0.8, h = 1.2 + r() * 0.8;
     const tip = new V3(x + (r() - 0.5) * 0.15, h, z + (r() - 0.5) * 0.15);
-    addTube(reed, [new V3(x, 0, z), new V3(x, h * 0.6, z), tip], [0.008, 0.006, 0.004], 4, 1, 1, null, () => [0.32, 0.4, 0.16], false);
+    const gr = (y, k) => { const t = clamp(y / h, 0, 1), v = 0.85 + 0.3 * r(); return [lerp(0.14, 0.3, t) * v * k, lerp(0.21, 0.4, t) * v * k, lerp(0.07, 0.14, t) * v * k]; };
+    addTube(reed, [new V3(x, 0, z), new V3(x, h * 0.6, z), tip], [0.008, 0.006, 0.004], 4, 1, 1, null, (p) => gr(p.y, 1), false);
     if (k % 2 === 0) addTube(reed, [tip.clone().add(new V3(0, -0.28, 0)), tip.clone().add(new V3(0, -0.06, 0))], [0.022, 0.022], 6, 1, 1, null, () => [0.27, 0.16, 0.08], true);
-    else { const d = new V3(r() - 0.5, 1.6, r() - 0.5).normalize(); addCard(reed, new V3(x, 0, z), new V3(d.z, 0, -d.x).normalize(), d, 0.03, h * 0.9, [0.5, 0.5, 0.5, 0.5], 0.4, 3, null, [0.3, 0.42, 0.14]); }
+    else { const d = new V3(r() - 0.5, 1.6, r() - 0.5).normalize(); addCard(reed, new V3(x, 0, z), new V3(d.z, 0, -d.x).normalize(), d, 0.045, h * 0.9, [0.5, 0.5, 0.5, 0.5], 0.4, 3, null, (p) => gr(p.y, 0.95)); }
   }
   const rg = reed.build();
   const reedF = new Field([{ parts: [[rg, windPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), { sway: 3 }), false]], dist: 140 }], 1.5);

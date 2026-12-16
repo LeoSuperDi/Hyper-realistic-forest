@@ -305,18 +305,37 @@ function foliageAtlas(S = 1024) {
   // dilate colour into transparent texels so mip-maps don't get dark halos
   const d = ctx.getImageData(0, 0, S, S).data;
   const out = new Uint8Array(S * S * 4);
+  // soften the alpha edge (two 3x3 box passes, per tile so tiles don't bleed) so the cut-out
+  // resolves to a clean ~2px anti-aliased edge instead of a crunchy stipple
+  let A = new Float32Array(S * S), B = new Float32Array(S * S);
+  for (let i = 0; i < S * S; i++) A[i] = d[i * 4 + 3];
+  for (let pass = 0; pass < 2; pass++) {
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const tx = x < T ? 0 : T, ty = y < T ? 0 : T; let sum = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = Math.min(tx + T - 1, Math.max(tx, x + dx)), yy = Math.min(ty + T - 1, Math.max(ty, y + dy));
+        sum += A[yy * S + xx];
+      }
+      B[y * S + x] = sum / 9;
+    }
+    const t = A; A = B; B = t;
+  }
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const i = (y * S + x) * 4, o = ((S - 1 - y) * S + x) * 4;
-    const a = d[i + 3];
-    if (a > 8) { out[o] = d[i]; out[o + 1] = d[i + 1]; out[o + 2] = d[i + 2]; }
-    else { out[o] = 40; out[o + 1] = 62; out[o + 2] = 22; }
-    out[o + 3] = a;
+    const a = A[y * S + x];
+    if (d[i + 3] > 8) { out[o] = d[i]; out[o + 1] = d[i + 1]; out[o + 2] = d[i + 2]; }
+    else {
+      // halo texel: borrow the colour of nearby opaque texels so the soft edge isn't dark-fringed
+      let r = 0, g = 0, b = 0, n = 0;
+      if (a > 1) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= S || yy >= S) continue;
+        const k = (yy * S + xx) * 4; if (d[k + 3] > 8) { r += d[k]; g += d[k + 1]; b += d[k + 2]; n++; }
+      }
+      if (n) { out[o] = r / n; out[o + 1] = g / n; out[o + 2] = b / n; } else { out[o] = 52; out[o + 1] = 76; out[o + 2] = 28; }
+    }
+    out[o + 3] = Math.round(a);
   }
-  const hd = hx.getImageData(0, 0, S, S).data, hgt = new Float32Array(S * S);
-  for (let i = 0; i < S * S; i++) hgt[i] = hd[i * 4] / 255;
-  const tex = dataTex(out, S, S, true);
-  tex.userData.normal = heightToNormal(hgt, S, S, 3.0);
-  return tex;
+  return dataTex(out, S, S, true);
 }
 // atlas tile uv rects (u0,v0,u1,v1) with v up
 const TILE = [[0, 0.5, 0.5, 1], [0.5, 0.5, 1, 1], [0, 0, 0.5, 0.5], [0.5, 0, 1, 0.5]];

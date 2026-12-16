@@ -113,7 +113,14 @@ function growTree(seed, P, height, radius, opts) {
     const nf = depth > 0 ? null : (p, a) => 0.07 * (vnoise(p.x * 2 + Math.cos(a) * 1.5 + seed, p.z * 2 + Math.sin(a) * 1.5 + p.y * 0.6) - 0.5) * 2
       + Math.pow(Math.max(0, 1.3 - p.y), 2) * (0.55 + 0.45 * Math.cos(a * 5 + seed));
     const radial = Math.max(4, opts.radial - depth * 3);
-    const colFn = depth === 0 && opts.trunkCol ? opts.trunkCol : null;
+    const barkCol = (p, n) => {
+      const g = 1 - smoothstep(0, 1.6, p.y), mossy = smoothstep(0.35, 0.8, vnoise(p.x * 3 + seed, p.z * 3 + p.y * 1.2));
+      const v = 0.82 + 0.3 * vnoise(p.x * 2.3 + 5, p.y * 1.1 + p.z * 2.3 + seed);
+      const sh = depth === 0 ? 1 : 0.88 + 0.12 * Math.min(1, p.y / (height * 0.9));
+      const m = g * mossy * 0.55 + (depth === 0 ? 0 : 0.12 * mossy);         // moss creeps up the trunk base, lichen on limbs
+      return [v * sh * (1 - 0.3 * m) * (1 - 0.35 * g), v * sh * (1 + 0.1 * m) * (1 - 0.35 * g), v * sh * (1 - 0.35 * m) * (1 - 0.4 * g)];
+    };
+    const colFn = depth === 0 && opts.trunkCol ? opts.trunkCol : barkCol;
     if (depth <= 2) addTube(wood, pts, rads, radial, Math.max(1, Math.round(radius * 9)), opts.vScale, nf, colFn);
     if (depth <= 1) addTube(woodLow, pts, rads, Math.max(4, radial - 2), Math.max(1, Math.round(radius * 9)), opts.vScale, nf, colFn);
     if (depth >= maxDepth) { tips.push([pts[pts.length - 1], d.clone()]); return; }
@@ -144,8 +151,10 @@ function growTree(seed, P, height, radius, opts) {
   const colFn = (p) => {
     const d = p.distanceTo(ctr) / crownR;
     const ao = clamp(0.35 + 0.75 * d * d + 0.25 * (p.y - ctr.y) / crownR, 0.3, 1.15);
-    const hue = 0.92 + 0.16 * vnoise(p.x * 0.4 + seed, p.z * 0.4);
-    return [ao * hue, ao * (0.95 + 0.1 * hue), ao * 0.95];
+    const hue = 0.9 + 0.2 * vnoise(p.x * 0.4 + seed, p.z * 0.4 + p.y * 0.3);
+    const clump = vnoise(p.x * 1.7 + 11 + seed, p.z * 1.7 + p.y * 1.3);          // per-twig clump tint: some warmer/yellower, some bluer-green
+    const wm = clamp((clump - 0.5) * 2.2, -0.6, 0.6), sun = clamp((p.y - ctr.y) / crownR, -1, 1) * 0.5 + 0.5;
+    return [ao * hue * (1 + 0.16 * wm + 0.05 * sun), ao * (0.95 + 0.1 * hue) * (1 - 0.03 * Math.abs(wm)), ao * 0.95 * (1 - 0.2 * wm)];
   };
   tips.forEach(([pos, d], idx) => {
     for (let k = 0; k < opts.perTip; k++) {
@@ -174,7 +183,7 @@ function makeOak(seed) {
 }
 function makeBirch(seed) {
   const r = mulberry32(seed);
-  const trunkCol = (p) => { const k = p.y < 1.2 ? lerp(0.45, 1, smoothstep(0, 1.2, p.y + (vnoise(p.x * 9, p.z * 9) - 0.5))) : 1; return [k, k, k]; };
+  const trunkCol = (p) => { const k = (p.y < 1.2 ? lerp(0.45, 1, smoothstep(0, 1.2, p.y + (vnoise(p.x * 9, p.z * 9) - 0.5))) : 1) * (0.74 + 0.14 * vnoise(p.x * 2 + 3, p.y * 0.7 + p.z * 2)); return [k * 1.02, k, k * 0.94]; };
   return growTree(seed, BIRCH, 13 + r() * 4, 0.17 + r() * 0.06, { radial: 10, segs: 12, vScale: 0.6, perTip: 2, spread: 0.6, leafSize: 1.6, droop: 0.45, tile: TILE[1], trunkCol });
 }
 function makeSnag(seed) {
@@ -191,8 +200,9 @@ function makeSpruce(seed) {
   const pts = [], rads = [];
   for (let i = 0; i <= 14; i++) { pts.push(new V3(0.03 * Math.sin(i + seed), -0.4 + H * i / 14, 0.03 * Math.cos(i * 1.3))); rads.push(r0 * (1 - 0.95 * i / 14) + 0.01); }
   const flare = (p, a) => Math.pow(Math.max(0, 1.1 - p.y), 2) * (0.5 + 0.45 * Math.cos(a * 6 + seed)) + 0.05 * (vnoise(p.y * 3, a * 2) - 0.5);
-  addTube(wood, pts, rads, 10, 3, 0.5, flare);
-  addTube(woodLow, pts, rads, 6, 3, 0.5, flare);
+  const pineCol = (p) => { const g = 1 - smoothstep(0, 1.4, p.y), v = (0.8 + 0.3 * vnoise(p.x * 3, p.y * 0.8 + p.z * 3 + seed)) * (1 - 0.35 * g); return [v, v * (1 + 0.06 * g), v * (1 - 0.1 * g)]; };
+  addTube(wood, pts, rads, 10, 3, 0.5, flare, pineCol);
+  addTube(woodLow, pts, rads, 6, 3, 0.5, flare, pineCol);
   const tile = TILE[2];
   const colFn = (p) => {
     const t = clamp(p.y / H, 0, 1);
@@ -241,14 +251,15 @@ function makeSpruce(seed) {
 function makeBush(seed) {
   const rng = mulberry32(seed), g = new Geo(), w = new Geo();
   const ctr = new V3(0, 0.7, 0);
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 20; i++) {
     const d = randUnit(rng).add(new V3(0, 1.4, 0)).normalize(), L = 0.8 + rng() * 0.8;
     addTube(w, [new V3(), d.clone().multiplyScalar(L * 0.5).addScaledVector(randUnit(rng), 0.08), d.clone().multiplyScalar(L)], [0.02, 0.012, 0.006], 4, 1, 0.5);
     for (let k = 0; k < 2; k++) {
-      const c = d.clone().multiplyScalar(L * (0.5 + rng() * 0.5)), up = d.clone().addScaledVector(randUnit(rng), 0.5).normalize();
-      addCard(g, c.addScaledVector(up, -0.3), randUnit(rng), up, 1.0 + rng() * 0.3, 1.0, TILE[0], 0.2, 2,
+      const c = d.clone().multiplyScalar(L * (0.45 + rng() * 0.55)), up = d.clone().addScaledVector(randUnit(rng), 0.55).normalize();
+      const sz = 0.78 + rng() * 0.26, tint = rng();
+      addCard(g, c.addScaledVector(up, -0.22), randUnit(rng), up, sz, sz, TILE[0], 0.22, 2,
         (p) => p.clone().sub(ctr).normalize().add(new V3(0, 0.4, 0)).normalize(),
-        (p) => { const a = clamp(0.4 + p.distanceTo(ctr) * 0.6, 0.4, 1.1); return [a, a, a]; });
+        (p) => { const a = clamp(0.4 + p.distanceTo(ctr) * 0.5, 0.4, 1.0); return [a * (0.82 + 0.3 * tint), a * (0.9 - 0.05 * tint), a * (0.8 - 0.12 * tint)]; });
     }
   }
   return { wood: w.build(), leaves: g.build() };
