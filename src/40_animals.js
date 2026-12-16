@@ -80,8 +80,8 @@ function blobChain(pts, radii, side, colFn, segs = 20, sub = 6) {
   const geo = g.build(true);
   return geo;
 }
-function sphereGeo(c, r, col, sq = [1, 1, 1]) {
-  const geo = new THREE.SphereGeometry(r, 12, 8);
+function sphereGeo(c, r, col, sq = [1, 1, 1], ws = 12, hs = 8) {
+  const geo = new THREE.SphereGeometry(r, ws, hs);
   geo.scale(...sq); geo.translate(c.x, c.y, c.z);
   const cols = []; for (let i = 0; i < geo.attributes.position.count; i++) cols.push(...col);
   geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
@@ -104,7 +104,22 @@ function furMaterial(scale) {
   m.userData.isFur = true;
   return m;
 }
-const EYE_MAT = new THREE.MeshStandardMaterial({ color: 0x050403, roughness: 0.04, metalness: 0.1, envMapIntensity: 2 });
+const EYE_MAT = new THREE.MeshStandardMaterial({ color: 0x0b0604, roughness: 0.03, metalness: 0.15, envMapIntensity: 2.5 });
+const EYE_VMAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.03, metalness: 0.15, envMapIntensity: 2.5 });
+const GLINT_MAT = new THREE.MeshBasicMaterial({ color: 0xfff6e4, fog: false });
+// a tiny catch-light on the upper front of the eye (sg = which side of the head): makes photos feel alive
+function eyeGlint(c, r, sg) { return sphereGeo(new V3(c.x + sg * r * 0.5, c.y + r * 0.55, c.z + r * 0.62), r * 0.34, [1, 1, 1], [1, 1, 1], 6, 4); }
+// the eye itself: dark pupil, a warm amber-brown iris ring, dark sclera/rim — reads at a distance far better than a black bead
+function eyeGeo(c, r, sg) {
+  const g = sphereGeo(c, r, [0, 0, 0]), p = g.attributes.position, col = g.attributes.color, ax = new V3(sg * 0.72, 0.12, 0.68).normalize();
+  const pup = srgb([0.015, 0.01, 0.008]), iris = srgb([0.34, 0.19, 0.07]), rim = srgb([0.05, 0.035, 0.03]);
+  for (let i = 0; i < p.count; i++) {
+    const d = new V3(p.getX(i) - c.x, p.getY(i) - c.y, p.getZ(i) - c.z).normalize().dot(ax);
+    const k = d > 0.9 ? pup : d > 0.5 ? lerp3(iris, pup, sm(0.66, 0.9, d)) : lerp3(rim, iris, sm(0.3, 0.55, d));
+    col.setXYZ(i, k[0], k[1], k[2]);
+  }
+  return g;
+}
 const HORN_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
 
 function buildQuadruped(key, spec) {
@@ -136,8 +151,8 @@ function buildQuadruped(key, spec) {
     const pts = [0, 0.35, 0.7, 1].map((t) => base.clone().addScaledVector(d, L * t));
     addH(curl(blobChain(pts, spec.floppy ? [[w * 0.6, w * 0.35], [w, w * 0.35], [w * 1.05, w * 0.32], [w * 0.7, w * 0.25]] : [[w * 0.7, w * 0.25], [w, w * 0.2], [w * 0.7, w * 0.16], [w * 0.1, w * 0.06]], new V3(1, 0, 0), col('ear'), 12, 3)), mat);
   }
-  if (spec.eyes) { const [f, u, s, r] = spec.eyes; for (const sg of [1, -1]) addH(sphereGeo(P3(f, u, s * sg), r, [1, 1, 1]), EYE_MAT); }
-  if (spec.nose) { const [f, u, r] = spec.nose; addH(sphereGeo(P3(f, u), r, [0.02, 0.018, 0.015], [1.2, 0.7, 0.9]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3 })); }
+  if (spec.eyes) { const [f, u, s, r0] = spec.eyes, r = r0 * 1.2; for (const sg of [1, -1]) { const c = P3(f, u, s * sg); addH(eyeGeo(c, r, sg), EYE_VMAT); addH(eyeGlint(c, r, sg), GLINT_MAT).castShadow = false; } }
+  if (spec.nose) { const [f, u, r] = spec.nose; addH(sphereGeo(P3(f, u), r, [0.02, 0.018, 0.015], [1.2, 0.7, 0.9], 8, 5), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3 })); }
   if (spec.antlers) addH(spec.antlers(), HORN_MAT);
   if (spec.tusks) addH(spec.tusks(), new THREE.MeshStandardMaterial({ color: 0xd8ceb0, roughness: 0.4 }));
   parts.legs = [];
@@ -479,6 +494,7 @@ function stepAnimal(a, dt, dx, dz, dist, pp) {
     if (a.key === 'owl') { updateOwl(a, dt, dist, detect, pp); return; }
     if (a.sp.type) { updateSpecial(a, dt, dist, detect, pp); return; }
     if (a.state !== 'flee' && a.state !== 'climb' && dist < detect * 0.55) {
+      a.curious = false;
       if (a.key === 'squirrel') { a.tree = nearestTree(a.pos.x, a.pos.z); a.state = a.tree ? 'toTree' : 'flee'; }
       else if (a.key === 'hedgehog') { a.state = 'curl'; a.timer = 6; }
       else if (a.key === 'bear' && dist > 8) { a.state = 'alert'; a.timer = 3; }
@@ -490,7 +506,8 @@ function stepAnimal(a, dt, dx, dz, dist, pp) {
     switch (a.state) {
       case 'idle': case 'graze':
         if (a.timer <= 0) {
-          if (r() < 0.55) { a.state = 'walk'; const ang = r() * TAU, d = 4 + r() * 18; a.target = new V3(a.home.x + Math.cos(ang) * d, 0, a.home.z + Math.sin(ang) * d); a.timer = 15; }
+          if (a.snap && dist < 34 && r() < 0.35) { a.state = 'alert'; a.curious = true; a.timer = 2.2 + r() * 2.2; }
+          else if (r() < 0.55) { a.state = 'walk'; const ang = r() * TAU, d = 4 + r() * 18; a.target = new V3(a.home.x + Math.cos(ang) * d, 0, a.home.z + Math.sin(ang) * d); a.timer = 15; }
           else { a.state = r() < 0.6 ? 'graze' : 'idle'; a.timer = 3 + r() * 6; }
         }
         break;
@@ -502,8 +519,9 @@ function stepAnimal(a, dt, dx, dz, dist, pp) {
         break;
       }
       case 'alert':
-        a.heading = turnTo(a.heading, Math.atan2(-dx, -dz), dt * 3);
-        if (a.timer <= 0) { a.state = dist < detect * 0.8 ? 'flee' : 'idle'; a.timer = a.state === 'flee' ? 6 : 2; if (a.key === 'bear') { a.state = 'walk'; a.target = new V3(a.pos.x + dx * 2, 0, a.pos.z + dz * 2); a.timer = 20; } }
+        a.heading = turnTo(a.heading, Math.atan2(-dx, -dz), dt * (a.curious ? 0.9 : 3));
+        if (a.curious && a.timer <= 0) { a.curious = false; a.state = r() < 0.5 ? 'graze' : 'idle'; a.timer = 3 + r() * 5; }
+        else if (a.timer <= 0) { a.state = dist < detect * 0.8 ? 'flee' : 'idle'; a.timer = a.state === 'flee' ? 6 : 2; if (a.key === 'bear') { a.state = 'walk'; a.target = new V3(a.pos.x + dx * 2, 0, a.pos.z + dz * 2); a.timer = 20; } }
         break;
       case 'flee':
         want = sp.run;
@@ -540,7 +558,8 @@ function stepAnimal(a, dt, dx, dz, dist, pp) {
       }
       const nl = Math.hypot(hx, hz); hx /= nl; hz /= nl;
       let nx = a.pos.x + hx * a.speed * dt, nz = a.pos.z + hz * a.speed * dt;
-      if (Math.hypot(nx - POND.x, nz - POND.z) < POND.r - 1 || Math.abs(nx) > PLAY || Math.abs(nz) > PLAY) { a.heading += Math.PI * 0.5; nx = a.pos.x; nz = a.pos.z; }
+      const wet = height(nx, nz) < waterAt(nx, nz) - 0.12 && height(a.pos.x, a.pos.z) >= waterAt(a.pos.x, a.pos.z) - 0.12; // land animals don't wade in
+      if (wet || Math.hypot(nx - POND.x, nz - POND.z) < POND.r - 1 || Math.abs(nx) > PLAY || Math.abs(nz) > PLAY) { a.heading += Math.PI * 0.5; nx = a.pos.x; nz = a.pos.z; if (wet && a.state === 'walk') { a.state = 'idle'; a.timer = 2 + r() * 3; } }
       a.pos.x = nx; a.pos.z = nz;
     }
     if (a._kx !== a.pos.x || a._kz !== a.pos.z) { a._kx = a.pos.x; a._kz = a.pos.z; a._gy = height(a.pos.x, a.pos.z); a._gn = null; }
@@ -578,8 +597,23 @@ function animateQuadruped(a, dt, gy) {
   if (a.state === 'curl') pitch = 0.6;
   a.headPitch = lerp(a.headPitch, pitch + Math.sin(a.phase * 2) * 0.04 * moving, clamp(dt * 3, 0, 1));
   P.head.rotation.x = a.headPitch;
-  P.head.rotation.y = Math.sin(performance.now() * 0.0007 + a.phase) * 0.15 * (a.state === 'idle' ? 1 : 0.2);
-  if (P.tail) P.tail.rotation.y = Math.sin(performance.now() * 0.006 + a.phase) * (a.key === 'fox' || a.key === 'wolf' ? 0.15 : 0.35);
+  // head: wanders on its own when relaxed, swings round to look at the player when alert or curious
+  const now = performance.now(), still = moving < 0.2 ? 1 : 0.25;
+  let hy = (Math.sin(now * 0.0007 + a.phase) * 0.14 + Math.sin(now * 0.0017 + a.phase * 2.3) * 0.08) * (a.state === 'graze' ? 0.4 : still);
+  if (a.state === 'alert') { const tp = player.pos, w = Math.atan2(tp.x - a.pos.x, tp.z - a.pos.z) - a.heading; hy = clamp(Math.atan2(Math.sin(w), Math.cos(w)), -1.0, 1.0); }
+  a.headYaw = lerp(a.headYaw || 0, hy, clamp(dt * 4, 0, 1));
+  P.head.rotation.y = a.headYaw;
+  P.head.rotation.z = a.state === 'alert' ? Math.sin(now * 0.0011 + a.phase) * 0.05 : 0;
+  if (P.tail) P.tail.rotation.y = Math.sin(now * 0.006 + a.phase) * (a.key === 'fox' || a.key === 'wolf' ? 0.15 : 0.35);
+  // breathing: the ribcage swells a touch, a little faster on small animals
+  if (P.body) { const b = Math.sin(now * 0.001 * (3.2 - Math.min(sp.size, 1.6) * 1.3) + a.phase) * 0.012; P.body.scale.set(1 + b, 1 + b * 0.8, 1); }
+  // ears: twitch now and then, swivel forward when listening
+  if (P.ears) for (let i = 0; i < P.ears.length; i++) {
+    const e = P.ears[i], g = Math.sin(now * 0.00085 * (1 + i * 0.41) + a.phase * (3 + i)), k = g > 0.95 ? (g - 0.95) / 0.05 : 0, tw = k * Math.sin(now * 0.045 + i * 2);
+    const listen = a.state === 'alert' ? 1 : 0;
+    e.rotation.x = lerp(e.rotation.x, listen * 0.28 - tw * 0.3, clamp(dt * 12, 0, 1));
+    e.rotation.z = lerp(e.rotation.z, (e.userData.s || 1) * (listen * 0.12 + tw * 0.18), clamp(dt * 12, 0, 1));
+  }
   // climbing squirrels cling to the trunk
   a.root.position.set(a.pos.x, gy + bob + a.climb, a.pos.z);
   if (a.state === 'climb') { a.root.rotation.set(-Math.PI / 2 * (a.climb > 0.2 ? 1 : 0), 0, 0); a.root.rotation.y = Math.atan2(a.tree.x - a.pos.x, a.tree.z - a.pos.z); a.root.rotation.order = 'YXZ'; }
