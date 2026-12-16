@@ -134,8 +134,7 @@ function buildRiver() {
   RIVER.fallS = fallS; RIVER.total = total;
   const f = RIVER.pts.find((r) => r.s >= fallS);
   RIVER.fall = { x: f.x, z: f.z, top: f.L, bottom: f.L - 15 };
-  for (const [i, q] of RIVER.pts.entries()) { const k = `${Math.floor(q.x / 24)},${Math.floor(q.z / 24)}`; if (!RIVER.grid.has(k)) RIVER.grid.set(k, []); RIVER.grid.get(k).push(i); }
-  riverGridBuild();
+  for (const [i, q] of RIVER.pts.entries()) { const k = rvKey(Math.floor(q.x / 24), Math.floor(q.z / 24)); if (!RIVER.grid.has(k)) RIVER.grid.set(k, []); RIVER.grid.get(k).push(i); }
   LAKE.level = RIVER.pts[RIVER.pts.length - 1].L - 0.15;
   MARSH.level = landHeight(MARSH.x, MARSH.z) - 0.6;
   POND.level = landHeight(POND.x, POND.z) - 0.8;
@@ -146,24 +145,17 @@ function buildRiver() {
   for (const c of CAVES) buildCaveShape(c);
 }
 // nearest river sample: {d, q, i}
-// (cell lookups go through a flat array instead of string-keyed Map lookups: same cells, same result, ~10x cheaper)
-const RG = { o: 40, n: 81, a: null };
-function riverGridBuild() {
-  RG.a = new Array(RG.n * RG.n).fill(null);
-  for (const [k, v] of RIVER.grid) { const [i, j] = k.split(',').map(Number); if (i + RG.o >= 0 && j + RG.o >= 0 && i + RG.o < RG.n && j + RG.o < RG.n) RG.a[(i + RG.o) * RG.n + j + RG.o] = v; }
-}
+const rvKey = (cx, cz) => (cx + 4096) * 8192 + (cz + 4096);
+const _rvOut = { d: 0, q: null, i: 0 };   // shared result: every caller reads it straight away (no allocation in height())
 function riverNear(x, z) {
-  let best = null, bd = 1e9;
-  const cx = Math.floor(x / 24), cz = Math.floor(z / 24), o = RG.o, n = RG.n, A = RG.a;
-  for (let i = -1; i <= 1; i++) {
-    const ci = cx + i + o; if (ci < 0 || ci >= n) continue;
-    for (let j = -1; j <= 1; j++) {
-      const cj = cz + j + o; if (cj < 0 || cj >= n) continue;
-      const l = A[ci * n + cj]; if (!l) continue;
-      for (let m = 0; m < l.length; m++) { const k = l[m], q = RIVER.pts[k], d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < bd) { bd = d; best = k; } }
-    }
+  let best = -1, bd = 1e9;
+  const cx = Math.floor(x / 24), cz = Math.floor(z / 24), pts = RIVER.pts;
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+    const l = RIVER.grid.get(rvKey(cx + i, cz + j)); if (!l) continue;
+    for (let n = 0; n < l.length; n++) { const k = l[n], q = pts[k], dx = q.x - x, dz = q.z - z, d = dx * dx + dz * dz; if (d < bd) { bd = d; best = k; } }
   }
-  return best === null ? null : { d: Math.sqrt(bd), q: RIVER.pts[best], i: best };
+  if (best < 0) return null;
+  _rvOut.d = Math.sqrt(bd); _rvOut.q = pts[best]; _rvOut.i = best; return _rvOut;
 }
 const gorge = (x, z) => { const r = riverNear(x, z); return r && r.q.s > RIVER.fallS - 4 && r.q.s < RIVER.total * 0.78 ? smoothstep(60, 20, r.d) : 0; };
 

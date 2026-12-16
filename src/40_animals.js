@@ -407,7 +407,7 @@ function addFurShells(root, key) {
   for (const o of furry) {
     // faces carry short fur so eyes, nose and muzzle stay readable
     const n = o.parent && o.parent.name === 'head' && o.name !== 'ear' ? Math.ceil(SHELL_N * 0.45) : SHELL_N;
-    for (let i = 1; i <= n; i++) { const s = new THREE.Mesh(o.geometry, shellMat(key, i)); s.receiveShadow = true; o.add(s); out.push(s); }
+    for (let i = 1; i <= n; i++) { const s = new THREE.Mesh(o.geometry, shellMat(key, i)); s.receiveShadow = true; s.matrixAutoUpdate = false; o.add(s); out.push(s); }
   }
   return out;
 }
@@ -449,26 +449,35 @@ function nearestTree(x, z) {
 }
 
 function updateAnimals(dt, player) {
-  const pp = player.pos;
+  const pp = player.pos, FR = ++updateAnimals.frame;
   updateAnimals.builtThisFrame = false;
-  for (const a of ANIMALS) {
+  for (let i = 0; i < ANIMALS.length; i++) {
+    const a = ANIMALS[i];
     const dx = a.pos.x - pp.x, dz = a.pos.z - pp.z, dist = Math.hypot(dx, dz);
     // built only once you come near (keeps loading quick)
     if (!a.built) { if (dist < 240 && !updateAnimals.builtThisFrame) { updateAnimals.builtThisFrame = true; buildInto(a); } else continue; }
     a.awake = isActive(a.sp, DayNight.hour) || a.frozen || a.snap;
     a.root.visible = dist < 260 && a.awake;
     if (!a.awake) continue;
+    // far-off animals are a few pixels: think and animate them every 3rd frame with the accumulated time
+    let step = dt;
+    if (dist > 80 && !a.frozen && !a.snap) { a.dtAcc = (a.dtAcc || 0) + dt; if ((FR + i) % 3 !== 0) continue; step = a.dtAcc; a.dtAcc = 0; }
+    stepAnimal(a, step, dx, dz, dist, pp);
+  }
+}
+updateAnimals.frame = 0;
+function stepAnimal(a, dt, dx, dz, dist, pp) {
     const showFur = (dist < 38 || a.frozen) && QSET[QUALITY.level].fur;
     if (a.shells && a.shells[0] && a.shells[0].visible !== showFur) for (const sh of a.shells) sh.visible = showFur;
-    if (dist > 300) continue;
+    if (dist > 300) return;
     const sp = a.sp, r = a.rng;
     // how noticeable is the player?
     const noise = player.running ? 1.7 : player.crouch ? 0.45 : player.moving ? 1.0 : 0.7;
     const detect = sp.wary * noise * (a.calm ? 0.3 : 1.3);
     a.timer -= dt;
-    if (a.frozen) { a.speed = 0; animateQuadrupedOrOwl(a, dt); continue; }
-    if (a.key === 'owl') { updateOwl(a, dt, dist, detect, pp); continue; }
-    if (a.sp.type) { updateSpecial(a, dt, dist, detect, pp); continue; }
+    if (a.frozen) { a.speed = 0; animateQuadrupedOrOwl(a, dt); return; }
+    if (a.key === 'owl') { updateOwl(a, dt, dist, detect, pp); return; }
+    if (a.sp.type) { updateSpecial(a, dt, dist, detect, pp); return; }
     if (a.state !== 'flee' && a.state !== 'climb' && dist < detect * 0.55) {
       if (a.key === 'squirrel') { a.tree = nearestTree(a.pos.x, a.pos.z); a.state = a.tree ? 'toTree' : 'flee'; }
       else if (a.key === 'hedgehog') { a.state = 'curl'; a.timer = 6; }
@@ -534,9 +543,8 @@ function updateAnimals(dt, player) {
       if (Math.hypot(nx - POND.x, nz - POND.z) < POND.r - 1 || Math.abs(nx) > PLAY || Math.abs(nz) > PLAY) { a.heading += Math.PI * 0.5; nx = a.pos.x; nz = a.pos.z; }
       a.pos.x = nx; a.pos.z = nz;
     }
-    const gy = height(a.pos.x, a.pos.z);
-    animateQuadruped(a, dt, gy);
-  }
+    if (a._kx !== a.pos.x || a._kz !== a.pos.z) { a._kx = a.pos.x; a._kz = a.pos.z; a._gy = height(a.pos.x, a.pos.z); a._gn = null; }
+    animateQuadruped(a, dt, a._gy);
 }
 function animateQuadrupedOrOwl(a, dt) {
   if (a.key === 'owl' || a.sp.type) { a.root.position.copy(a.pos); return; }
@@ -577,7 +585,7 @@ function animateQuadruped(a, dt, gy) {
   if (a.state === 'climb') { a.root.rotation.set(-Math.PI / 2 * (a.climb > 0.2 ? 1 : 0), 0, 0); a.root.rotation.y = Math.atan2(a.tree.x - a.pos.x, a.tree.z - a.pos.z); a.root.rotation.order = 'YXZ'; }
   else {
     // align to slope
-    const n = groundNormal(a.pos.x, a.pos.z), fx = Math.sin(a.heading), fz = Math.cos(a.heading);
+    const n = a._gn && a._kx === a.pos.x && a._kz === a.pos.z ? a._gn : (a._gn = groundNormal(a.pos.x, a.pos.z)), fx = Math.sin(a.heading), fz = Math.cos(a.heading);
     a.root.rotation.order = 'YXZ';
     a.root.rotation.set(-Math.atan2(n.x * fx + n.z * fz, n.y) * 0.8, a.heading, 0);
   }

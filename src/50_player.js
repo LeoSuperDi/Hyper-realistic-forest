@@ -253,9 +253,11 @@ function makeBinoculars() {
   binocModel = g;
 }
 const spotState = { target: null, progress: 0 };
+// write an element's opacity only when it changes (style writes every frame dirty the page for nothing)
+function setOp(el, v) { if (el._op !== v) { el._op = v; el.style.opacity = v; } }
 function updateBinoculars(dt) {
   const p = player;
-  if (Cutscene.active || Intro.active) { binocModel.visible = false; $('binoc').style.opacity = 0; $('spot').style.opacity = 0; return; }
+  if (Cutscene.active || Intro.active) { binocModel.visible = false; setOp($('binoc'), 0); setOp($('spot'), 0); return; }
   const want = p.binocHeld && !p.notebook && p.hasBinoc ? 1 : 0;
   p.binoc = clamp(p.binoc + (want ? dt * 2.6 : -dt * 3.5), 0, 1);
   const e = p.binoc * p.binoc * (3 - 2 * p.binoc);
@@ -264,10 +266,10 @@ function updateBinoculars(dt) {
   binocModel.rotation.set(0.6 * (1 - e), -0.3 * (1 - e), 0.25 * (1 - e));
   const fov = lerp(68, 68 / p.zoom, smoothstep(0.85, 1, p.binoc));
   if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
-  $('binoc').style.opacity = p.binoc > 0.93 ? 1 : 0;
+  setOp($('binoc'), p.binoc > 0.93 ? 1 : 0);
   // spotting
   const ui = $('spot');
-  if (p.binoc < 0.95) { ui.style.opacity = 0; spotState.progress = 0; return; }
+  if (p.binoc < 0.95) { setOp(ui, 0); spotState.progress = 0; return; }
   const fwd = new V3(0, 0, -1).applyQuaternion(camera.quaternion);
   let best = null, bestAng = 1e9;
   for (const a of ANIMALS) {
@@ -280,7 +282,7 @@ function updateBinoculars(dt) {
     if (ang < thr && ang < bestAng && !lineBlocked(camera.position, c)) { best = a; bestAng = ang; }
   }
   if (best !== spotState.target) { spotState.target = best; spotState.progress = 0; }
-  ui.style.opacity = 1;
+  setOp(ui, 1);
   const ring = $('spotring');
   if (best) {
     const d = best.root.position.distanceTo(camera.position);

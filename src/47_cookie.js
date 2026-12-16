@@ -27,9 +27,10 @@ const SecretStone = {
   update(dt) {
     if (this.pressed) return;
     const d = Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z);
+    if (d >= 2.6) { this.near = false; if (this.capMat.emissiveIntensity !== 0) this.capMat.emissiveIntensity = 0; return; }
     const fwd = new V3(0, 0, -1).applyQuaternion(camera.quaternion);
     const to = this.pos.clone().add(new V3(0, 0.25, 0)).sub(camera.position).normalize();
-    const near = d < 2.6 && fwd.dot(to) > 0.8 && !player.notebook && !Cutscene.active;
+    const near = fwd.dot(to) > 0.8 && !player.notebook && !Cutscene.active;
     this.capMat.emissiveIntensity = near ? 0.4 + 0.3 * Math.sin(performance.now() * 0.006) : 0;
     this.near = near;
   },

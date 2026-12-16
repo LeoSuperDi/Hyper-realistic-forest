@@ -4,6 +4,7 @@
 //  how the animal is posed and how rare it is. The Warden grades your roll at the end.
 // ============================================================================
 const SNAP = true;
+const _rc = new V3(), _rn = new V3(), SNAP_ACT = { flee: 1, walk: 0.8, alert: 0.9, graze: 0.7, idle: 0.45, fly: 1, curl: 0.5 };
 const Snap = {
   speed: 3.2, v: 3.2, t: 0, film: 24, FILM: 24, shots: [], best: {}, total: 0, done: false, results: false, zoom: 0, zoomWant: 0, pend: false, relYaw: 0, y0: 0, cand: null, ct: 0, lockedOn: null,
   CAST: ['deer', 'rabbit', 'fox', 'roedeer', 'squirrel', 'boar', 'hedgehog', 'badger', 'marten', 'bear', 'heron', 'mallard'],
@@ -65,10 +66,12 @@ const Snap = {
   rate(a) {
     if (!a.ghost || !a.ghost.live || this.zoom < 0.6) return null;
     if (!a.built || !a.awake || !a.root.visible) return null;
-    const sp = a.sp, pos = a.root.position, c = new V3(pos.x, pos.y + Math.max(sp.size, 0.3) * 0.45, pos.z);
-    const to = c.clone().sub(camera.position), d = to.length(); if (d > 70 || d < 1.2) return null;
-    const ndc = c.clone().project(camera); if (ndc.z > 1 || Math.abs(ndc.x) > this.fx * 0.96 || Math.abs(ndc.y) > this.fy * 0.96) return null;
-    if (lineBlocked(camera.position, c)) return null;
+    const sp = a.sp, pos = a.root.position, cam = camera.position, c = _rc.set(pos.x, pos.y + Math.max(sp.size, 0.3) * 0.45, pos.z);
+    const ex = c.x - cam.x, ey = c.y - cam.y, ez = c.z - cam.z, d2 = ex * ex + ey * ey + ez * ez;
+    if (d2 > 4900 || d2 < 1.44) return null;                       // 70 m / 1.2 m
+    const d = Math.sqrt(d2);
+    const ndc = _rn.copy(c).project(camera); if (ndc.z > 1 || Math.abs(ndc.x) > this.fx * 0.96 || Math.abs(ndc.y) > this.fy * 0.96) return null;
+    if (lineBlocked(cam, c)) return null;
     const hh = Math.max(sp.size, 0.3) * 0.95 + 0.2, hf = hh / (2 * d * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))), size = clamp(hf / 0.42, 0, 1);
     const cen = 1 - clamp(Math.hypot(ndc.x / this.fx, ndc.y / this.fy) / 0.85, 0, 1);
     const toCam = new V3(camera.position.x - pos.x, 0, camera.position.z - pos.z).normalize(), face = Math.max(0, Math.sin(a.heading) * toCam.x + Math.cos(a.heading) * toCam.z);
@@ -110,8 +113,23 @@ const Snap = {
   update(dt) {
     this.zoom = lerp(this.zoom, this.zoomWant, clamp(dt * 6, 0, 1));
     const fov = lerp(62, 24, this.zoom * this.zoom * (3 - 2 * this.zoom)); if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
-    $('wfprog').firstChild.style.width = (this.t * 100) + '%';
-    this.ct -= dt; if (this.ct <= 0 && !this.results) { this.ct = 0.15; const r = this.scan(), tag = $('wftag'), ret = $('wfret'); this.cand = r; ret.classList.toggle('on', !!r && r.total > 30); if (r) { tag.innerHTML = `${r.name}<small style="color:${Ghost.TIERS[r.tier].c}">${Ghost.TIERS[r.tier].n} · ${Math.round(r.d)} m</small>`; tag.style.opacity = 1; } else { const ct = Ghost.clueFocus(); if (ct) { tag.innerHTML = `${ct.name}<small style="color:#ffe9a8">Clue</small>`; tag.style.opacity = 1; } else tag.style.opacity = 0; } }
+    const pw = Math.round(this.t * 1000) / 10; if (pw !== this._pw) { this._pw = pw; (this._prog || (this._prog = $('wfprog').firstChild)).style.width = pw + '%'; }
+    this.ct -= dt; if (this.ct <= 0 && !this.results) {
+      this.ct = 0.15; const r = this.scan(); this.cand = r;
+      const on = !!r && r.total > 30; if (on !== this._on) { this._on = on; (this._ret || (this._ret = $('wfret'))).classList.toggle('on', on); }
+      const tag = this._tag || (this._tag = $('wftag'));
+      if (r) { const h = `${r.name}<small style="color:${Ghost.TIERS[r.tier].c}">${Ghost.TIERS[r.tier].n} · ${Math.round(r.d)} m</small>`; if (h !== this._th) { this._th = h; tag.innerHTML = h; } if (this._to !== 1) { this._to = 1; tag.style.opacity = 1; } }
+      else { const ct = Ghost.clueFocus(); if (ct) { const h = `${ct.name}<small style="color:#ffe9a8">Clue</small>`; if (h !== this._th) { this._th = h; tag.innerHTML = h; } this._to = 1; tag.style.opacity = 1; } else if (this._to !== 0) { this._to = 0; tag.style.opacity = 0; } }
+    }
+  },
+  // camera placement for the ride (what updatePlayer(0) did every frame, minus the physics that cannot change while dt = 0)
+  cam() {
+    const p = player, bobX = Math.cos(p.stepPhase) * 0.025 * p.bob * (1 - p.binoc), bobY = Math.sin(p.stepPhase * 2) * 0.035 * p.bob * (1 - p.binoc);
+    const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);   // right vector of f = (-sin yaw, 0, -cos yaw)
+    camera.position.set(p.pos.x + rx * bobX, p.pos.y + p.eye + bobY, p.pos.z + rz * bobX);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.set(p.pitch, p.yaw, Math.cos(p.stepPhase) * 0.004 * p.bob + (p.swimming ? Math.sin(U.time.value * 1.3) * 0.02 : 0));
+    U.playerPos.value.copy(p.pos);
   },
   finish() {
     this.results = true; if (document.pointerLockElement) document.exitPointerLock(); document.body.classList.add('calmpanel'); $('wf').style.display = 'none';

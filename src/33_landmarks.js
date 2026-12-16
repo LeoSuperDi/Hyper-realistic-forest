@@ -236,7 +236,8 @@ const Discovery = {
   update(dt) {
     this.t += dt;
     const p = player.pos;
-    this.visited.add(`${Math.floor(p.x / 25)},${Math.floor(p.z / 25)}`);
+    const cx = Math.floor(p.x / 25), cz = Math.floor(p.z / 25), ck = cx * 100003 + cz;
+    if (ck !== this._ck) { this._ck = ck; this.visited.add(`${cx},${cz}`); }
     if (this.t < 0.5) return; this.t = 0;
     for (const k in SITES) {
       const s = SITES[k]; if (this.found[k]) continue;
