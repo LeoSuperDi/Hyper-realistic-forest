@@ -407,7 +407,7 @@ function addFurShells(root, key) {
   for (const o of furry) {
     // faces carry short fur so eyes, nose and muzzle stay readable
     const n = o.parent && o.parent.name === 'head' && o.name !== 'ear' ? Math.ceil(SHELL_N * 0.45) : SHELL_N;
-    for (let i = 1; i <= n; i++) { const s = new THREE.Mesh(o.geometry, shellMat(key, i)); s.receiveShadow = true; o.add(s); out.push(s); }
+    for (let i = 1; i <= n; i++) { const s = new THREE.Mesh(o.geometry, shellMat(key, i)); s.receiveShadow = true; s.userData.si = i; o.add(s); out.push(s); }
   }
   return out;
 }
@@ -458,8 +458,9 @@ function updateAnimals(dt, player) {
     a.awake = isActive(a.sp, DayNight.hour) || a.frozen || a.snap;
     a.root.visible = dist < 260 && a.awake;
     if (!a.awake) continue;
-    const showFur = (dist < 38 || a.frozen) && QSET[QUALITY.level].fur;
-    if (a.shells && a.shells[0] && a.shells[0].visible !== showFur) for (const sh of a.shells) sh.visible = showFur;
+    // fur LOD: every shell up close, every other shell at mid range (10 shells per furry mesh is the costliest thing in the scene)
+    const fq = QSET[QUALITY.level], fm = !fq.fur ? 0 : (dist < fq.furFull || a.frozen) ? 2 : dist < fq.furMax ? 1 : 0;
+    if (a.shells && a.shells[0] && a.furMode !== fm) { a.furMode = fm; for (const sh of a.shells) sh.visible = fm === 2 || (fm === 1 && sh.userData.si % 2 === 0); }
     if (dist > 300) continue;
     const sp = a.sp, r = a.rng;
     // how noticeable is the player?

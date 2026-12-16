@@ -291,6 +291,6 @@ function updateClutter(p) {
     }
     T.im.count = c;
     for (const a of [T.im.instanceMatrix, T.im.instanceColor]) { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(16, c * (a === T.im.instanceMatrix ? 16 : 3))); a.needsUpdate = true; }
-    for (const sh of T.shells) sh.count = c;
+    { const ms = QSET[QUALITY.level].piles; T.shells.forEach((sh, si) => { sh.count = (ms === 2 || (ms === 1 && si % 2 === 1)) ? c : 0; }); }   // moss pile shells: none on Low, every other on Medium
   }
 }

@@ -49,30 +49,71 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
 
 let renderer, scene, camera, sun, hemi, envTex;
 const QSET = [
-  { name: 'Low', ratio: 0.75, shadow: 1024, vol: 12, ao: 0, grassR: 15, clutter: 0.5, fur: false, shadowEvery: 2 },
-  { name: 'Medium', ratio: 1.0, shadow: 2048, vol: 20, ao: 1, grassR: 21, clutter: 0.75, fur: true, shadowEvery: 2 },
-  { name: 'High', ratio: 1.5, shadow: 4096, vol: 32, ao: 1, grassR: 27, clutter: 1.0, fur: true, shadowEvery: 1 },
+  { name: 'Low', ratio: 0.75, shadow: 1024, vol: 12, ao: 0, grassR: 15, clutter: 0.5, fur: false, shadowEvery: 3, msaa: 0, cheap: 1, furFull: 0, furMax: 0, lodNear: 0.72, piles: 0 },
+  { name: 'Medium', ratio: 1.0, shadow: 2048, vol: 20, ao: 1, grassR: 21, clutter: 0.75, fur: true, shadowEvery: 2, msaa: 4, cheap: 0, furFull: 14, furMax: 30, lodNear: 1, piles: 1 },
+  { name: 'High', ratio: 1.5, shadow: 4096, vol: 32, ao: 1, grassR: 27, clutter: 1.0, fur: true, shadowEvery: 1, msaa: 4, cheap: 0, furFull: 38, furMax: 38, lodNear: 1, piles: 2 },
 ];
-const QUALITY = { level: 1, scale: 1, maxRatio: 1, ema: 16, auto: true };
+const LODS = { near: 1 };   // scales the first (detailed) LOD distance of multi-level fields
+const QUALITY = { level: 1, scale: 1, maxRatio: 1, ema: 16, auto: !location.hash.includes('noauto') };
 U.grassR = { value: 21 }; U.clutterScale = { value: 0.75 };
 function setRenderScale(sc) {
   QUALITY.scale = sc;
   renderer.setPixelRatio(QUALITY.maxRatio * sc); renderer.setSize(innerWidth, innerHeight);
   if (Post.rt) Post.resize();
 }
-function applyQuality(l, announce) {
+function applyQuality(l, announce, scale = 1) {
   QUALITY.level = l; const q = QSET[l];
   QUALITY.maxRatio = Math.min(devicePixelRatio, q.ratio);
-  setRenderScale(1);
+  setRenderScale(scale);
   sun.shadow.mapSize.set(q.shadow, q.shadow);
   if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
   if (Post.volMat) Post.volMat.uniforms.steps.value = q.vol;
-  if (Post.compMat) { Post.compMat.uniforms.aoAmt.value = q.ao ? 0.72 : 0; Post.compMat.uniforms.sharp.value = l >= 1 ? 1 : 0; Post.compMat.uniforms.bloomAmt.value = l >= 1 ? 1 : 0; }
-  U.grassR.value = q.grassR; U.clutterScale.value = q.clutter;
+  if (Post.compMat) { const u = Post.compMat.uniforms; u.aoAmt.value = q.ao ? 0.72 : 0; u.sharp.value = l >= 1 ? 1 : 0; u.bloomAmt.value = l >= 1 ? 1 : 0; u.cheap.value = q.cheap; }
+  if (Post.rt) Post.setSamples(q.msaa);
+  U.grassR.value = q.grassR; U.clutterScale.value = q.clutter; LODS.near = q.lodNear;
   if (grass) grass.userData.last.set(1e9, 0, 1e9);
   CLUTTER.last.set(1e9, 0, 1e9);
   if (announce) toast(`Graphics: ${q.name}  <span class="k">G</span>`, 1800);
 }
+// ---- auto-quality governor: a ladder of [level, render scale] rungs, best first.
+// Steps down fast when frames are slow (two rungs when badly slow), steps back up only after a few
+// clean windows, and remembers rungs that failed (exponential back-off) so it never oscillates.
+const LADDER = [[2, 1], [1, 1], [1, 0.85], [0, 1], [0, 0.85], [0, 0.7]];
+const Gov = {
+  rung: 1, lo: 16.7, sum: 0, n: 0, skip: 90, good: 0, block: [], fails: [], upAt: 0, upTo: -1,
+  reset() { this.sum = 0; this.n = 0; this.skip = 12; this.good = 0; },
+  go(r) {
+    r = Math.max(0, Math.min(LADDER.length - 1, r)); if (r === this.rung) return;
+    const [l, sc] = LADDER[r], now = performance.now();
+    if (r < this.rung) { this.upAt = now; this.upTo = r; }
+    else {
+      // dropped soon after climbing: that rung does not hold on this machine, so back off before retrying it
+      if (this.upTo >= 0 && r > this.upTo && now - this.upAt < 10000) { const f = this.fails[this.upTo] = (this.fails[this.upTo] || 0) + 1; this.block[this.upTo] = now + 45000 * 2 ** Math.min(f - 1, 4); }
+      this.upTo = -1;
+    }
+    this.rung = r;
+    if (l !== QUALITY.level) applyQuality(l, true, sc); else setRenderScale(sc);
+    this.reset();
+  },
+  tick(ms) {
+    if (ms > 1000 || document.hidden) { this.reset(); return; }
+    ms = Math.min(ms, 250);
+    QUALITY.ema = lerp(QUALITY.ema, ms, 0.08);
+    this.lo = ms < this.lo ? lerp(this.lo, ms, 0.3) : lerp(this.lo, ms, 0.002);   // lower envelope ~ display refresh
+    if (!QUALITY.auto) { this.rung = Math.max(0, LADDER.findIndex(([l]) => l === QUALITY.level)); return; }
+    if (this.skip > 0) { this.skip--; return; }
+    this.sum += ms; this.n++;
+    if (this.n < 8 || this.sum < 500) return;
+    const avg = this.sum / this.n, slow = Math.max(19, Math.min(23, this.lo * 1.35));
+    this.sum = 0; this.n = 0;
+    if (avg > slow * 2.1) { this.go(this.rung + 2); return; }
+    if (avg > slow) { this.go(this.rung + 1); return; }
+    // fast enough: after 4 clean windows (about 2s) try one rung better, unless it failed recently
+    if (avg < Math.max(this.lo * 1.15, this.lo + 1.5) && this.rung > 0) {
+      if (++this.good >= 4 && performance.now() > (this.block[this.rung - 1] || 0)) this.go(this.rung - 1);
+    } else this.good = 0;
+  },
+};
 
 function setupRenderer() {
   renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
@@ -324,9 +365,12 @@ function makeTerrain(tex) {
       vec3 bank = mix(vec3(0.22, 0.2, 0.17), vec3(0.32, 0.3, 0.26), vnoise2(wp * 9.0)) * (0.7 + 0.4 * vnoise2(wp * 31.0));
       col = mix(col, bank, wm3.r * 0.9);
       // cliffs & steep ground become bare stratified rock (tri-planar)
-      vec3 an = abs(normalize(vWN)); an = pow(an, vec3(4.0)); an /= (an.x + an.y + an.z);
-      vec3 rk = texture2D(rockMap, vWP.zy * 0.11).rgb * an.x + texture2D(rockMap, vWP.xz * 0.11).rgb * an.y + texture2D(rockMap, vWP.xy * 0.11).rgb * an.z;
       float cliff = smoothstep(0.62, 0.42, normalize(vWN).y);
+      vec3 rk = vec3(0.0);
+      if (cliff > 0.0 || wp.x > 335.0) {   // the 3 tri-planar rock fetches only matter on steep ground (and the Cinderlands)
+        vec3 an = abs(normalize(vWN)); an = pow(an, vec3(4.0)); an /= (an.x + an.y + an.z);
+        rk = texture2D(rockMap, vWP.zy * 0.11).rgb * an.x + texture2D(rockMap, vWP.xz * 0.11).rgb * an.y + texture2D(rockMap, vWP.xy * 0.11).rgb * an.z;
+      }
       col = mix(col, rk * mix(vec3(1.0), vec3(0.85, 0.9, 0.78), moss), cliff);
       // snow on the peaks
       float snow = smoothstep(92.0, 104.0, vWP.y + (vnoise2(wp * 0.05) - 0.5) * 22.0) * smoothstep(0.45, 0.7, normalize(vWN).y);
@@ -354,8 +398,29 @@ function makeTerrain(tex) {
       roughnessFactor = mix(roughnessFactor, 0.6, snow);`);
   };
   mat.customProgramCacheKey = () => 'terrain3';
-  terrain = new THREE.Mesh(geo, mat);
-  terrain.receiveShadow = true; terrain.castShadow = false;
+  // split into 8x8 chunks that share one vertex buffer but have their own index range + bounds,
+  // so three frustum-culls them (the whole 627k-triangle land used to be drawn every frame)
+  terrain = new THREE.Group(); terrain.matrixAutoUpdate = false;
+  const CH = 8, CS = SEG / CH, gx1 = SEG + 1, srcIdx = [];
+  for (let cy = 0; cy < CH; cy++) for (let cx = 0; cx < CH; cx++) {
+    const idx = new Uint32Array(CS * CS * 6); let k = 0;
+    const box = new THREE.Box3();
+    for (let iy = cy * CS; iy < (cy + 1) * CS; iy++) for (let ix = cx * CS; ix < (cx + 1) * CS; ix++) {
+      const a = ix + gx1 * iy, b = ix + gx1 * (iy + 1), c = ix + 1 + gx1 * (iy + 1), d = ix + 1 + gx1 * iy;
+      idx[k++] = a; idx[k++] = b; idx[k++] = d; idx[k++] = b; idx[k++] = c; idx[k++] = d;
+    }
+    let y0 = 1e9, y1 = -1e9;
+    for (let iy = cy * CS; iy <= (cy + 1) * CS; iy++) for (let ix = cx * CS; ix <= (cx + 1) * CS; ix++) { const h = pos.getY(ix + gx1 * iy); if (h < y0) y0 = h; if (h > y1) y1 = h; }
+    { const i0 = cx * CS + gx1 * cy * CS, i1 = (cx + 1) * CS + gx1 * (cy + 1) * CS; box.expandByPoint(new V3(pos.getX(i0), y0 - 1, pos.getZ(i0))); box.expandByPoint(new V3(pos.getX(i1), y1 + 1, pos.getZ(i1))); }
+    // pad: the cave cut-outs and vertex shader never move vertices, but keep a margin anyway
+    box.expandByScalar(1);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', geo.attributes.position); g.setAttribute('normal', geo.attributes.normal); g.setAttribute('uv', geo.attributes.uv);
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.castShadow = false; m.matrixAutoUpdate = false;
+    terrain.add(m);
+  }
   scene.add(terrain);
 }
 
@@ -478,7 +543,7 @@ class Field {
       const o = i * 16, x = a[o + 12], y = a[o + 13], z = a[o + 14];
       const d2 = (x - cx) ** 2 + (z - cz) ** 2;
       let li = -1;
-      for (let l = 0; l < this.levels.length; l++) if (d2 < this.levels[l].dist * this.levels[l].dist) { li = l; break; }
+      for (let l = 0; l < this.levels.length; l++) { const dd = l === 0 && this.levels.length > 1 ? this.levels[0].dist * LODS.near : this.levels[l].dist; if (d2 < dd * dd) { li = l; break; } }
       if (li < 0) continue;
       const cl = U.clear.value;
       if (cl.w > 0 && this.boundR < 2 && (x - cl.x) ** 2 + (z - cl.z) ** 2 < cl.w * cl.w) continue;

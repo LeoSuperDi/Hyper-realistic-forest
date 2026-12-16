@@ -5,7 +5,7 @@
 const Post = {
   init() {
     const w = innerWidth * renderer.getPixelRatio(), h = innerHeight * renderer.getPixelRatio();
-    this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(w, h, THREE.FloatType) });
+    this.rts = {}; this.rt = this.rts[4] = this.makeRT(4, w, h);
     this.vol = new THREE.WebGLRenderTarget(Math.ceil(w / 2), Math.ceil(h / 2), { type: THREE.HalfFloatType });
     this.ao = new THREE.WebGLRenderTarget(Math.ceil(w / 2), Math.ceil(h / 2), { type: THREE.HalfFloatType });
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -81,22 +81,22 @@ const Post = {
     });
     this.compMat = new THREE.ShaderMaterial({
       uniforms: { tColor: { value: this.rt.texture }, tVol: { value: this.vol.texture }, tAO: { value: this.ao.texture }, time: U.time, res: { value: new THREE.Vector2(w, h) },
-        binoc: { value: 0 }, lightCol: { value: new THREE.Color() }, aoAmt: { value: 0.72 }, exposure: { value: location.hash.includes('vol') ? 100 : 1.12 }, notebook: { value: 0 }, volGain: { value: 4.0 }, tDepth: { value: this.rt.depthTexture }, sharp: { value: 1 }, bloomAmt: { value: 1 }, grade: { value: 1 } },
+        binoc: { value: 0 }, lightCol: { value: new THREE.Color() }, aoAmt: { value: 0.72 }, exposure: { value: location.hash.includes('vol') ? 100 : 1.12 }, notebook: { value: 0 }, volGain: { value: 4.0 }, tDepth: { value: this.rt.depthTexture }, sharp: { value: 1 }, bloomAmt: { value: 1 }, grade: { value: 1 }, cheap: { value: 0 } },
       vertexShader: vs,
       fragmentShader: `
-        uniform sampler2D tColor, tVol, tAO; uniform vec3 lightCol; uniform float aoAmt; uniform float time, binoc, exposure, notebook, volGain, sharp, bloomAmt, grade; uniform vec2 res; varying vec2 vUv;
+        uniform sampler2D tColor, tVol, tAO; uniform vec3 lightCol; uniform float aoAmt; uniform float time, binoc, exposure, notebook, volGain, sharp, bloomAmt, grade, cheap; uniform vec2 res; varying vec2 vUv;
         vec3 hdr(vec2 uv){ return texture2D(tColor, uv).rgb; }
         vec3 aces(vec3 x){ const float a=2.51,b=0.03,c=2.43,d=0.59,e=0.14; return clamp((x*(a*x+b))/(x*(c*x+d)+e),0.0,1.0); }
         float h12(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
+        // half-res buffers: bilinear taps stand in for the old 3x3 box blurs (9 fetches -> 5, or 4 on Low; 9 -> 4 for AO)
         float volAt(vec2 uv){
-          vec2 px = 2.0 / res; float s = 0.0;
-          for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) s += texture2D(tVol, uv + vec2(x, y) * px * 1.5).r;
-          return s / 9.0;
+          vec2 px = 3.0 / res;
+          float s = texture2D(tVol, uv + vec2(px.x, px.y)).r + texture2D(tVol, uv + vec2(-px.x, px.y)).r + texture2D(tVol, uv + vec2(px.x, -px.y)).r + texture2D(tVol, uv + vec2(-px.x, -px.y)).r;
+          return cheap > 0.5 ? s * 0.25 : (s + texture2D(tVol, uv).r) * 0.2;
         }
         float aoAt(vec2 uv){
-          vec2 px = 2.0 / res; float s = 0.0;
-          for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) s += texture2D(tAO, uv + vec2(x, y) * px).r;
-          return s / 9.0;
+          vec2 px = 1.0 / res;
+          return (texture2D(tAO, uv + vec2(px.x, px.y)).r + texture2D(tAO, uv + vec2(-px.x, px.y)).r + texture2D(tAO, uv + vec2(px.x, -px.y)).r + texture2D(tAO, uv + vec2(-px.x, -px.y)).r) * 0.25;
         }
         void main(){
           vec2 uv = vUv;
@@ -116,9 +116,14 @@ const Post = {
             if (sharp > 0.0) {   // light sharpening so fine detail reads (skipped on Low)
               vec3 nb = texture2D(tColor, uv + vec2(p1.x, 0.0)).rgb + texture2D(tColor, uv - vec2(p1.x, 0.0)).rgb + texture2D(tColor, uv + vec2(0.0, p1.y)).rgb + texture2D(tColor, uv - vec2(0.0, p1.y)).rgb;
               col = max(c0 + (c0 * 4.0 - nb) * 0.22, 0.0);
+            } else if (cheap > 0.5) {   // Low has no MSAA: a contrast-gated cross blur softens the stair-stepped edges instead
+              vec3 nb = texture2D(tColor, uv + vec2(p1.x, 0.0)).rgb + texture2D(tColor, uv - vec2(p1.x, 0.0)).rgb + texture2D(tColor, uv + vec2(0.0, p1.y)).rgb + texture2D(tColor, uv - vec2(0.0, p1.y)).rgb;
+              vec3 av = nb * 0.25; float l0 = dot(c0, vec3(0.333)), l1 = dot(av, vec3(0.333));
+              float ct = abs(l0 / (1.0 + l0) - l1 / (1.0 + l1));
+              col = mix(c0, (c0 + nb) * 0.2, smoothstep(0.015, 0.1, ct) * 0.85);
             }
           }
-          col *= mix(1.0, aoAt(uv), aoAmt);
+          if (aoAmt > 0.0) col *= mix(1.0, aoAt(uv), aoAmt);
           col += lightCol * volAt(uv) * volGain;
           if (exposure > 50.0) { gl_FragColor = vec4(vec3(volAt(uv) * 8.0), 1.0); return; }
           col *= exposure;
@@ -150,6 +155,16 @@ const Post = {
     });
     this.quad = new THREE.Mesh(tri, this.volMat); this.quad.frustumCulled = false;
     this.scene = new THREE.Scene(); this.scene.add(this.quad);
+  },
+  // MSAA is the single biggest fill/bandwidth cost on weak GPUs: Low runs without it (and 0.75 pixel ratio), Medium/High 4x
+  makeRT(n, w, h) { return new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: n, depthTexture: new THREE.DepthTexture(w, h, THREE.FloatType) }); },
+  // each sample count gets its own target (made lazily): re-allocating one in place crashed some drivers
+  setSamples(n) {
+    if (this.rt.samples === n) return;
+    const w = innerWidth * renderer.getPixelRatio(), h = innerHeight * renderer.getPixelRatio();
+    if (!this.rts[n]) this.rts[n] = this.makeRT(n, w, h);
+    this.rt = this.rts[n]; this.rt.setSize(w, h);
+    this.volMat.uniforms.tDepth.value = this.aoMat.uniforms.tDepth.value = this.compMat.uniforms.tDepth.value = this.rt.depthTexture; this.compMat.uniforms.tColor.value = this.rt.texture;
   },
   toggleGrade() { const u = this.compMat.uniforms; u.grade.value = u.grade.value ? 0 : 1; toast(u.grade.value ? '<i>Photo look on</i>' : '<i>Photo look off</i>', 1200); },
   resize() {
