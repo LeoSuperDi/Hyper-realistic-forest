@@ -170,8 +170,8 @@ function fbm(x, y, oct = 5) {
 function pnoise(x, y, px, py) {
   const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
   const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-  const m = (a, p) => ((a % p) + p) % p;
-  const x0 = m(xi, px), x1 = m(xi + 1, px), y0 = m(yi, py), y1 = m(yi + 1, py);
+  let x0 = xi % px, y0 = yi % py; if (x0 < 0) x0 += px; if (y0 < 0) y0 += py;
+  let x1 = x0 + 1, y1 = y0 + 1; if (x1 >= px) x1 -= px; if (y1 >= py) y1 -= py;
   const a = hash2(x0, y0), b = hash2(x1, y0), c = hash2(x0, y1), d = hash2(x1, y1);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
@@ -197,7 +197,9 @@ const MARSH = { x: -240, z: 300, r: 190, level: 0 };
 const pathZ = (x) => 30 * Math.sin(x * 0.007) + 12 * Math.sin(x * 0.021 + 1.3) + 4 * Math.sin(x * 0.06 + 0.4);
 const pathDist = (x, z) => Math.abs(z - pathZ(x)) / Math.sqrt(1 + Math.pow(0.21 * Math.cos(x * 0.007) + 0.252 * Math.cos(x * 0.021 + 1.3) + 0.24 * Math.cos(x * 0.06 + 0.4), 2));
 // domain-warped region coordinates so borders wander naturally
-const warp = (x, z) => [x + (fbm(x * 0.004 + 3, z * 0.004 - 7, 3) - 0.5) * 140, z + (fbm(x * 0.004 - 11, z * 0.004 + 5, 3) - 0.5) * 140];
+// (single-entry memo: alpine/conifer/marshW/rocky are usually asked about the same point back to back; callers only destructure the result)
+let _wx = NaN, _wz = NaN, _wr = null;
+const warp = (x, z) => { if (x === _wx && z === _wz) return _wr; _wx = x; _wz = z; return (_wr = [x + (fbm(x * 0.004 + 3, z * 0.004 - 7, 3) - 0.5) * 140, z + (fbm(x * 0.004 - 11, z * 0.004 + 5, 3) - 0.5) * 140]); };
 const alpine = (x, z) => { const [, wz] = warp(x, z); return smoothstep(-250, -350, wz); };
 const conifer = (x, z) => { const [, wz] = warp(x, z); return smoothstep(-40, -150, wz); };
 const marshW = (x, z) => { const [wx, wz] = warp(x, z); return smoothstep(MARSH.r, MARSH.r * 0.55, Math.hypot(wx - MARSH.x, wz - MARSH.z)); };
@@ -262,6 +264,7 @@ function buildRiver() {
   const f = RIVER.pts.find((r) => r.s >= fallS);
   RIVER.fall = { x: f.x, z: f.z, top: f.L, bottom: f.L - 15 };
   for (const [i, q] of RIVER.pts.entries()) { const k = `${Math.floor(q.x / 24)},${Math.floor(q.z / 24)}`; if (!RIVER.grid.has(k)) RIVER.grid.set(k, []); RIVER.grid.get(k).push(i); }
+  riverGridBuild();
   LAKE.level = RIVER.pts[RIVER.pts.length - 1].L - 0.15;
   MARSH.level = landHeight(MARSH.x, MARSH.z) - 0.6;
   POND.level = landHeight(POND.x, POND.z) - 0.8;
@@ -272,12 +275,22 @@ function buildRiver() {
   for (const c of CAVES) buildCaveShape(c);
 }
 // nearest river sample: {d, q, i}
+// (cell lookups go through a flat array instead of string-keyed Map lookups: same cells, same result, ~10x cheaper)
+const RG = { o: 40, n: 81, a: null };
+function riverGridBuild() {
+  RG.a = new Array(RG.n * RG.n).fill(null);
+  for (const [k, v] of RIVER.grid) { const [i, j] = k.split(',').map(Number); if (i + RG.o >= 0 && j + RG.o >= 0 && i + RG.o < RG.n && j + RG.o < RG.n) RG.a[(i + RG.o) * RG.n + j + RG.o] = v; }
+}
 function riverNear(x, z) {
   let best = null, bd = 1e9;
-  const cx = Math.floor(x / 24), cz = Math.floor(z / 24);
-  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
-    const l = RIVER.grid.get(`${cx + i},${cz + j}`); if (!l) continue;
-    for (const k of l) { const q = RIVER.pts[k], d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < bd) { bd = d; best = k; } }
+  const cx = Math.floor(x / 24), cz = Math.floor(z / 24), o = RG.o, n = RG.n, A = RG.a;
+  for (let i = -1; i <= 1; i++) {
+    const ci = cx + i + o; if (ci < 0 || ci >= n) continue;
+    for (let j = -1; j <= 1; j++) {
+      const cj = cz + j + o; if (cj < 0 || cj >= n) continue;
+      const l = A[ci * n + cj]; if (!l) continue;
+      for (let m = 0; m < l.length; m++) { const k = l[m], q = RIVER.pts[k], d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < bd) { bd = d; best = k; } }
+    }
   }
   return best === null ? null : { d: Math.sqrt(bd), q: RIVER.pts[best], i: best };
 }
@@ -417,7 +430,7 @@ function stillAt(B, x, z) {
   const i = Math.round((x - M.x0) / M.st), j = Math.round((z - M.z0) / M.st);
   return i >= 0 && j >= 0 && i < M.n && j < M.n && M.m[j * M.n + i] === 1;
 }
-const wetAt = (x, z, m = 0.3) => height(x, z) < waterAt(x, z) + m;
+const wetAt = (x, z, m = 0.3) => { const w = waterAt(x, z); return w !== -Infinity && height(x, z) < w + m; }; // no water here: skip the (costly) height()
 
 // GLSL twin of the functions the shaders need
 const GLSL_WORLD = /* glsl */`
@@ -449,14 +462,21 @@ function canvas(w, h) { const c = document.createElement('canvas'); c.width = w;
 
 function heightToNormal(hgt, w, h, strength) {
   const out = new Uint8Array(w * h * 4);
-  const H = (x, y) => hgt[((y + h) % h) * w + ((x + w) % w)];
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const dx = (H(x + 1, y - 1) + 2 * H(x + 1, y) + H(x + 1, y + 1)) - (H(x - 1, y - 1) + 2 * H(x - 1, y) + H(x - 1, y + 1));
-    const dy = (H(x - 1, y + 1) + 2 * H(x, y + 1) + H(x + 1, y + 1)) - (H(x - 1, y - 1) + 2 * H(x, y - 1) + H(x + 1, y - 1));
-    let nx = -dx * strength, ny = dy * strength, nz = 1;
-    const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
-    const i = ((h - 1 - y) * w + x) * 4; // flip rows: canvas top -> v = 1
-    out[i] = (nx * 0.5 + 0.5) * 255; out[i + 1] = (ny * 0.5 + 0.5) * 255; out[i + 2] = (nz * 0.5 + 0.5) * 255; out[i + 3] = 255;
+  // wrapped row / column offsets once, instead of a modulo per tap
+  const xm = new Int32Array(w), xp = new Int32Array(w), rm = new Int32Array(h), r0 = new Int32Array(h), rp = new Int32Array(h);
+  for (let x = 0; x < w; x++) { xm[x] = (x - 1 + w) % w; xp[x] = (x + 1) % w; }
+  for (let y = 0; y < h; y++) { rm[y] = ((y - 1 + h) % h) * w; r0[y] = y * w; rp[y] = ((y + 1 + h) % h) * w; }
+  for (let y = 0; y < h; y++) {
+    const a = rm[y], b = r0[y], c = rp[y];
+    for (let x = 0; x < w; x++) {
+      const l = xm[x], r = xp[x];
+      const dx = (hgt[r + a] + 2 * hgt[r + b] + hgt[r + c]) - (hgt[l + a] + 2 * hgt[l + b] + hgt[l + c]);
+      const dy = (hgt[l + c] + 2 * hgt[x + c] + hgt[r + c]) - (hgt[l + a] + 2 * hgt[x + a] + hgt[r + a]);
+      let nx = -dx * strength, ny = dy * strength, nz = 1;
+      const len = Math.hypot(nx, ny, nz); nx /= len; ny /= len; nz /= len;
+      const i = ((h - 1 - y) * w + x) * 4; // flip rows: canvas top -> v = 1
+      out[i] = (nx * 0.5 + 0.5) * 255; out[i + 1] = (ny * 0.5 + 0.5) * 255; out[i + 2] = (nz * 0.5 + 0.5) * 255; out[i + 3] = 255;
+    }
   }
   return dataTex(out, w, h, false);
 }
@@ -467,10 +487,11 @@ function dataTex(arr, w, h, srgb) {
   t.generateMipmaps = true; t.anisotropy = 8;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.needsUpdate = true;
+  t.onUpdate = () => { t.onUpdate = null; t.image.data = null; }; // pixels live on the GPU now: free the CPU copy
   return t;
 }
 // per-pixel painter -> {map, normalMap}
-function paintTexture(w, h, fn, normalStrength = 2.0) {
+function paintTexture(w, h, fn, normalStrength = 2.0, withHeight = false) {
   const col = new Uint8Array(w * h * 4), hgt = new Float32Array(w * h);
   const c = [0, 0, 0];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -479,10 +500,14 @@ function paintTexture(w, h, fn, normalStrength = 2.0) {
     const i = ((h - 1 - y) * w + x) * 4;
     col[i] = clamp(c[0], 0, 255); col[i + 1] = clamp(c[1], 0, 255); col[i + 2] = clamp(c[2], 0, 255); col[i + 3] = 255;
   }
-  const hb = new Uint8Array(w * h * 4);
-  let mn = 1e9, mx = -1e9; for (const v of hgt) { mn = Math.min(mn, v); mx = Math.max(mx, v); }
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = ((h - 1 - y) * w + x) * 4, v = (hgt[y * w + x] - mn) / (mx - mn || 1) * 255; hb[i] = hb[i + 1] = hb[i + 2] = v; hb[i + 3] = 255; }
-  return { map: dataTex(col, w, h, true), normalMap: heightToNormal(hgt, w, h, normalStrength), height: dataTex(hb, w, h, false) };
+  let height = null; // only the rock shader reads a height map
+  if (withHeight) {
+    const hb = new Uint8Array(w * h * 4);
+    let mn = 1e9, mx = -1e9; for (const v of hgt) { mn = Math.min(mn, v); mx = Math.max(mx, v); }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = ((h - 1 - y) * w + x) * 4, v = (hgt[y * w + x] - mn) / (mx - mn || 1) * 255; hb[i] = hb[i + 1] = hb[i + 2] = v; hb[i + 3] = 255; }
+    height = dataTex(hb, w, h, false);
+  }
+  return { map: dataTex(col, w, h, true), normalMap: heightToNormal(hgt, w, h, normalStrength), height };
 }
 
 // ---------------------------------------------------------------- bark
@@ -805,7 +830,7 @@ function rockTexture() {
     const dark = (0.45 + 0.55 * joint) * (0.86 + 0.14 * ledge);
     c[0] = R * dark; c[1] = G * dark; c[2] = B * dark;
     return n * 0.5 + grain * 0.25 + ledge * 0.25 - (1 - joint) * 0.9 + lich * 0.05;
-  }, 4.0);
+  }, 4.0, true);
 }
 function waterNormals() {
   const S = 256, hgt = new Float32Array(S * S);
@@ -1317,6 +1342,8 @@ function applyQuality(l, announce) {
 
 function setupRenderer() {
   renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+  // don't block on every program's compile/link status right after creating it: lets the driver build the ~60 shader programs in parallel (errors still surface in dev with #debug)
+  renderer.debug.checkShaderErrors = location.hash.includes('debug');
   renderer.setPixelRatio(1);
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = true;
@@ -1495,6 +1522,7 @@ let terrain;
 function caveUniforms() {
   const A = [], B = [], Rm = [];
   for (const c of CAVES) { for (const sgm of c.segs) { A.push(new THREE.Vector4(sgm.a.x, sgm.a.y, sgm.a.z, sgm.r)); B.push(new THREE.Vector4(sgm.b.x, sgm.b.y, sgm.b.z, 0)); } Rm.push(new THREE.Vector4(c.room.c.x, c.room.c.y, c.room.c.z, c.room.r)); }
+  if (SNAP) { A.length = 0; B.length = 0; Rm.length = 0; Rm.push(new THREE.Vector4(0, -999, 0, 0.01), new THREE.Vector4(0, -999, 0, 0.01)); } // no caves are built: nothing to cut out of the terrain
   while (A.length < 10) { A.push(new THREE.Vector4(0, -999, 0, 0.01)); B.push(new THREE.Vector4(0, -999, 0, 0)); }
   return { cA: { value: A }, cB: { value: B }, cRoom: { value: Rm } };
 }
@@ -1686,12 +1714,20 @@ function makeWater(tex) {
 }
 
 // ---------------------------------------------------------------- instanced fields with LOD + culling
+// Snap mode never leaves the pond valley, and no field draws further than 240 m from the camera: anything beyond this range of the pond is never visible
+const KEEP_R2 = 330 * 330;
+const farFromPond = (x, z) => SNAP && (x - POND.x) ** 2 + (z - POND.z) ** 2 > KEEP_R2;
 class Field {
   // levels: [{ parts: [[geometry, material, castShadow]], dist }]
-  constructor(levels, boundR) { this.levels = levels; this.boundR = boundR; this.m = []; this.n = 0; this.meshes = []; }
+  constructor(levels, boundR) { this.levels = levels; this.boundR = boundR; this.m = []; this.n = 0; this.nv = 0; this.meshes = []; }
   add(x, y, z, rotY, s, sy = s, tilt = null) {
-    const m = new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt ? tilt[0] : 0, rotY, tilt ? tilt[1] : 0)), new V3(s, sy, s));
-    this.m.push(...m.elements); this.n++;
+    this.nv++; if (farFromPond(x, z)) return;
+    // scratch objects: tens of thousands of instances are added at load, keep the garbage collector out of it
+    const S = Field._s || (Field._s = { m: new THREE.Matrix4(), p: new V3(), q: new THREE.Quaternion(), e: new THREE.Euler(), s: new V3() });
+    S.e.set(tilt ? tilt[0] : 0, rotY, tilt ? tilt[1] : 0); S.q.setFromEuler(S.e);
+    S.m.compose(S.p.set(x, y, z), S.q, S.s.set(s, sy, s));
+    const el = S.m.elements, mm = this.m; for (let k = 0; k < 16; k++) mm.push(el[k]);
+    this.n++;
   }
   finalize() {
     this.mat = new Float32Array(this.m); this.m = null;
@@ -1786,15 +1822,21 @@ function populate(tex) {
   const rootF = (list, mat, seed) => list.map((t, i) => new Field([{ parts: [[rootsGeo(seed + i, t.trunkR), mat, true]], dist: 90 }], 3));
   const roots = { oak: rootF(oaks, MATS.oak, 100), birch: rootF(birches, MATS.birch, 200), spruce: rootF(spruces, MATS.pine, 300), snag: rootF([snag], MATS.deadwood, 400) };
   for (const k in roots) roots[k].forEach((f) => FIELDS.push(f));
-  const cell = 6.2;
+  tk('pop:models'); const cell = 6.2;
   for (let gx = -HALF; gx < HALF; gx += cell) for (let gz = -HALF; gz < HALF; gz += cell) {
     const x = gx + rng() * cell, z = gz + rng() * cell;
-    const dens = density(x, z), rk = rocky(x, z), og = oldgrowth(x, z), al = alpine(x, z), mw = marshW(x, z), gz2 = gorge(x, z);
-    const y = height(x, z);
+    const dens = density(x, z);
     const cin0 = smoothstep(335, 372, x); let forced = false;       // Cinderlands: only dead snags
     if (cin0 > 0.05) { if (rng() > 0.035 * cin0 || pathDist(x, z) < 3 || cleared(x, z)) continue; forced = true; }
-    const treeline = smoothstep(92, 62, y);                       // thinning to nothing up the peaks
-    if (!forced && rng() > smoothstep(0.3, 0.55, dens + og * 0.2) * 0.95 * (1 - rk * 0.88) * (1 - mw * 0.82) * treeline * (1 - startClear(x, z))) continue;
+    let rk = 0, og = 0, al = 0, mw = 0, gz2 = 0, y = 0, treeline = 1;
+    if (!forced) {
+      // same draw as before; a cheap upper bound on the keep-probability throws most cells out before the costly terrain/biome lookups
+      const r1 = rng();
+      if (r1 > smoothstep(0.3, 0.55, dens + elder(x, z) * 0.2) * 0.95) continue;
+      rk = rocky(x, z); og = oldgrowth(x, z); mw = marshW(x, z); y = height(x, z); treeline = smoothstep(92, 62, y);
+      if (r1 > smoothstep(0.3, 0.55, dens + og * 0.2) * 0.95 * (1 - rk * 0.88) * (1 - mw * 0.82) * treeline * (1 - startClear(x, z))) continue;
+    } else { rk = rocky(x, z); og = oldgrowth(x, z); mw = marshW(x, z); y = height(x, z); treeline = smoothstep(92, 62, y); }
+    al = alpine(x, z); gz2 = gorge(x, z);
     const pdist = pathDist(x, z);
     if (pdist < 2.0 + rng() * 1.2 || cleared(x, z)) continue;
     if (wetAt(x, z, 0.35) || groundNormal(x, z).y < 0.72) continue; // not in water, not on cliffs
@@ -1811,11 +1853,12 @@ function populate(tex) {
     tf[kind][v].add(x, y, z, rot, s);
     roots[kind][v].add(x, y - 0.05, z, rot, s);
     const tr = models[kind][v].trunkR * s;
-    addObstacle(x, z, tr + 0.25, models[kind][v].height * s, kind);
-    TREES.push({ x, z, r: tr, kind, h: models[kind][v].height * s });
-    if (kind === 'snag') PERCHES.push(new V3(x, y + models.snag[0].height * s * 0.55, z));
+    const far = farFromPond(x, z);
+    if (!far) addObstacle(x, z, tr + 0.25, models[kind][v].height * s, kind);
+    TREES.push({ x, z, r: tr, kind, h: models[kind][v].height * s }); // (kept for the exact random sequence of the mushroom pass)
+    if (kind === 'snag' && !far) PERCHES.push(new V3(x, y + models.snag[0].height * s * 0.55, z));
   }
-  for (const k in tf) tf[k].forEach((f) => FIELDS.push(f));
+  for (const k in tf) tf[k].forEach((f) => FIELDS.push(f)); tk('pop:trees');
 
   // undergrowth
   const bushes = [19, 47].map(makeBush), ferns = [23, 61, 89].map(makeFern);
@@ -1825,12 +1868,15 @@ function populate(tex) {
     const x = gx + rng() * 2.4, z = gz + rng() * 2.4;
     if (x > 338 || pathDist(x, z) < 1.8 || alpine(x, z) > 0.6 || cleared(x, z) || wetAt(x, z, 0.15)) continue;
     const dens = density(x, z), fernZone = fbm(x * 0.03 + 5, z * 0.03, 3);
-    const y = height(x, z);
-    const og2 = oldgrowth(x, z), rk2 = rocky(x, z);
-    if (rng() < Math.max(smoothstep(0.45, 0.65, fernZone) * 0.75 * smoothstep(0.3, 0.5, dens), og2 * 0.8) * (1 - rk2 * 0.9)) ff[Math.floor(rng() * ff.length)].add(x, y - 0.05, z, rng() * TAU, 0.7 + rng() * 0.7);
-    else if (rng() < 0.035 * smoothstep(0.3, 0.5, dens)) bf[Math.floor(rng() * bf.length)].add(x, y, z, rng() * TAU, 0.7 + rng() * 0.8, 0.6 + rng() * 0.6);
+    const sd = smoothstep(0.3, 0.5, dens), fz = smoothstep(0.45, 0.65, fernZone) * 0.75 * sd;
+    const r1 = rng();
+    let fern = false;
+    // upper bound first (og2 <= elder, 1 - rk2*0.9 <= 1); the exact value only for the few cells that could still be ferns
+    if (r1 < Math.max(fz, elder(x, z) * 0.8)) { const og2 = oldgrowth(x, z), rk2 = rocky(x, z); fern = r1 < Math.max(fz, og2 * 0.8) * (1 - rk2 * 0.9); }
+    if (fern) ff[Math.floor(rng() * ff.length)].add(x, height(x, z) - 0.05, z, rng() * TAU, 0.7 + rng() * 0.7);
+    else if (rng() < 0.035 * sd) bf[Math.floor(rng() * bf.length)].add(x, height(x, z), z, rng() * TAU, 0.7 + rng() * 0.8, 0.6 + rng() * 0.6);
   }
-  bf.concat(ff).forEach((f) => FIELDS.push(f));
+  bf.concat(ff).forEach((f) => FIELDS.push(f)); tk('pop:undergrowth');
 
   // rocks
   const rocks = [[1, 1.3, 0.7], [2, 0.7, 0.8], [3, 2.6, 0.55], [4, 0.4, 0.9], [5, 1.6, 0.6]].map(([s, sx, sy]) => ({ g: makeRock(s, sx, sy), r: sx * 1.1 }));
@@ -1842,7 +1888,7 @@ function populate(tex) {
     if (rk < 0.2 || rng() > rk * 0.35 || wetAt(x, z, 0.1) || cleared(x, z)) continue;
     const k = rng() < 0.35 ? 2 : rng() < 0.5 ? 0 : 4, s = 0.7 + rng() * 1.3, n = groundNormal(x, z);
     rf[k].add(x, height(x, z) - 0.25 * s, z, rng() * TAU, s, s * (0.7 + rng() * 0.5), [n.z * 0.6, -n.x * 0.6]);
-    if (rocks[k].r * s > 0.7) addObstacle(x, z, rocks[k].r * s * 0.9, rocks[k].r * s * 0.9, 'rock');
+    if (rocks[k].r * s > 0.7 && !farFromPond(x, z)) addObstacle(x, z, rocks[k].r * s * 0.9, rocks[k].r * s * 0.9, 'rock');
   }
   for (let i = 0; i < 1000; i++) {
     const x = (rng() - 0.5) * WORLD * 0.92, z = (rng() - 0.5) * WORLD * 0.92;
@@ -1851,9 +1897,9 @@ function populate(tex) {
     const s = 0.6 + rng() * 0.9;
     const n = groundNormal(x, z);
     rf[k].add(x, height(x, z) - 0.15 * s, z, rng() * TAU, s, s, [n.z * 0.6, -n.x * 0.6]);
-    if (rocks[k].r * s > 0.7) addObstacle(x, z, rocks[k].r * s * 0.9, rocks[k].r * s * 0.9, 'rock');
+    if (rocks[k].r * s > 0.7 && !farFromPond(x, z)) addObstacle(x, z, rocks[k].r * s * 0.9, rocks[k].r * s * 0.9, 'rock');
   }
-  rf.forEach((f) => FIELDS.push(f));
+  rf.forEach((f) => FIELDS.push(f)); tk('pop:rocks');
 
   // fallen logs & stumps
   const logs = [37, 41, 71].map(makeLog);
@@ -1864,7 +1910,7 @@ function populate(tex) {
     const k = Math.floor(rng() * logs.length), rot = rng() * TAU;
     lf[k].add(x, height(x, z) - 0.12, z, rot, 1);
     const L = logs[k].len;
-    for (let t = -0.4; t <= 0.4; t += 0.2) addObstacle(x + Math.cos(rot) * L * t, z - Math.sin(rot) * L * t, logs[k].r + 0.2, 0.8, 'log');
+    if (!farFromPond(x, z)) for (let t = -0.4; t <= 0.4; t += 0.2) addObstacle(x + Math.cos(rot) * L * t, z - Math.sin(rot) * L * t, logs[k].r + 0.2, 0.8, 'log');
   }
   const stumps = [43, 79].map(makeStump);
   const sf = stumps.map((s) => new Field([{ parts: [[s.bark, MATS.deadwood, true], [s.top, MATS.plain, false]], dist: 180 }], 1));
@@ -1873,10 +1919,11 @@ function populate(tex) {
     if (pathDist(x, z) < 3 || wetAt(x, z, 0.3) || alpine(x, z) > 0.5 || cleared(x, z)) continue;
     const k = Math.floor(rng() * stumps.length), y = height(x, z);
     sf[k].add(x, y, z, rng() * TAU, 1);
+    if (farFromPond(x, z)) continue;
     addObstacle(x, z, stumps[k].r + 0.2, stumps[k].h, 'stump');
     PERCHES.push(new V3(x, y + stumps[k].h + 0.02, z));
   }
-  lf.concat(sf).forEach((f) => FIELDS.push(f));
+  lf.concat(sf).forEach((f) => FIELDS.push(f)); tk('pop:logs');
 
   // fungi & flowers
   const shrooms = [makeMushrooms(3, 0), makeMushrooms(5, 1), makeMushrooms(9, 0)];
@@ -1902,7 +1949,7 @@ function populate(tex) {
   }
   const rg = reed.build();
   const reedF = new Field([{ parts: [[rg, windPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), { sway: 3 }), false]], dist: 140 }], 1.5);
-  for (let i = 0; i < 26000 && reedF.n < 2400; i++) {
+  for (let i = 0; i < 26000 && reedF.nv < 2400; i++) {
     const x = (rng() - 0.5) * WORLD * 0.94, z = (rng() - 0.5) * WORLD * 0.94;
     const w = waterAt(x, z); if (w === -Infinity) continue;
     const h = height(x, z), d = h - w;
@@ -1910,7 +1957,7 @@ function populate(tex) {
     if (gorge(x, z) > 0.4) continue;
     reedF.add(x, Math.max(h, w - 0.35), z, rng() * TAU, 0.75 + rng() * 0.5);
   }
-  FIELDS.push(reedF);
+  FIELDS.push(reedF); tk('pop:flowers+reeds');
   // lily pads
   const pad = new Geo();
   const pc = pad.v(new V3(0, 0, 0), new V3(0, 1, 0), 0, 0, [0.16, 0.26, 0.07]); const ring = [];
@@ -1918,7 +1965,7 @@ function populate(tex) {
   for (let s = 0; s < 18; s++) pad.tri(pc, ring[s + 1], ring[s]);
   const padF = new Field([{ parts: [[pad.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, side: THREE.DoubleSide }), false]], dist: 120 }], 0.4);
   for (let i = 0; i < 70; i++) { const a = rng() * TAU, d = Math.sqrt(rng()) * POND.r * 0.8; padF.add(POND.x + Math.cos(a) * d, POND.level + 0.02, POND.z + Math.sin(a) * d, rng() * TAU, 0.6 + rng() * 0.8); }
-  for (let i = 0; i < 9000 && padF.n < 900; i++) {
+  for (let i = 0; i < 9000 && padF.nv < 900; i++) {
     const x = (rng() - 0.5) * WORLD * 0.94, z = (rng() - 0.5) * WORLD * 0.94;
     if (marshW(x, z) < 0.3 && Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r + 20) continue;
     const w = waterAt(x, z), d = w - height(x, z);
@@ -1927,7 +1974,7 @@ function populate(tex) {
   }
   FIELDS.push(padF);
 
-  FIELDS.forEach((f) => f.finalize());
+  tk('pop:pads'); FIELDS.forEach((f) => f.finalize()); tk('pop:finalize');
 }
 
 // ---------------------------------------------------------------- grass that follows the player
@@ -2071,6 +2118,7 @@ function refreshEnv() {
 // ============================================================================
 const GLSL_HEIGHT = () => `uniform sampler2D hgTex; float landH(vec2 p){ return texture2D(hgTex, (p + ${HALF.toFixed(1)}) / ${WORLD.toFixed(1)} + 0.5 / ${HG.n.toFixed(1)}).r; }`;
 function makeCaves(tex) {
+  if (SNAP) return; // both cave systems are far from the pond; their mouths are masked out of the terrain instead (see caveUniforms)
   for (const c of CAVES) {
     const pts = c.segs.flatMap((s) => [s.a, s.b]).concat([c.room.c]);
     const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
@@ -2355,8 +2403,10 @@ function updateCampfires(t) {
 }
 
 function buildLandmarks() {
+  // the ride never leaves the pond valley: skip what lies beyond sight (~400 m)
+  const vis = (s) => !SNAP || Math.hypot(s.x - POND.x, s.z - POND.z) < 400;
   buildTower(SITES.tower); buildElder(SITES.elder); buildCircle(SITES.circle); buildCabin(SITES.cabin);
-  buildCairn(SITES.cairn); buildBridge(SITES.bridge); buildBoardwalk(SITES.island);
+  if (vis(SITES.cairn)) buildCairn(SITES.cairn); if (vis(SITES.bridge)) buildBridge(SITES.bridge); buildBoardwalk(SITES.island);
   buildCampfire(START.x + 2, START.z + 3, true);
   buildCampfire(SITES.tower.x + 9, SITES.tower.z + 4, false);
   const cd = SITES.cabin.door; buildCampfire(cd.x + 3, cd.z + 2, false);
@@ -2398,9 +2448,29 @@ const Discovery = {
 
 // ---- fast height/normal lookups from a pre-baked grid (matches the terrain mesh)
 const HG = { n: 561, cell: WORLD / 560, data: null };
+// Lattice helper for the baked maps: the ride only ever sees the pond valley up close, so out there (beyond
+// SNAP_NEAR) the field is evaluated on every `S`th node only and bilinearly filled in between; near the pond
+// every node is evaluated exactly as before. evalNode(i, j, out, o) writes the C channels of node (i, j) at out[o].
+const SNAP_NEAR = 400;
+function bakeLattice(N, S, nearFn, evalNode, C, out) {
+  const idx = []; for (let i = 0; i < N; i += S) idx.push(i); if (idx[idx.length - 1] !== N - 1) idx.push(N - 1);
+  const lo = new Int32Array(N), hi = new Int32Array(N), isL = new Uint8Array(N);
+  for (let k = 0, i = 0; i < N; i++) { while (idx[k + 1] !== undefined && idx[k + 1] <= i) k++; lo[i] = idx[k]; hi[i] = idx[Math.min(k + (idx[k] === i ? 0 : 1), idx.length - 1)]; isL[i] = idx[k] === i ? 1 : 0; }
+  for (const i of idx) for (const j of idx) evalNode(i, j, out, (i * N + j) * C);
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    if (isL[i] && isL[j]) continue;
+    const o = (i * N + j) * C;
+    if (nearFn(i, j)) { evalNode(i, j, out, o); continue; }
+    const i0 = lo[i], i1 = hi[i], j0 = lo[j], j1 = hi[j], v = i1 === i0 ? 0 : (i - i0) / (i1 - i0), u = j1 === j0 ? 0 : (j - j0) / (j1 - j0);
+    const a = (i0 * N + j0) * C, b = (i0 * N + j1) * C, c = (i1 * N + j0) * C, d = (i1 * N + j1) * C;
+    for (let k = 0; k < C; k++) out[o + k] = (out[a + k] * (1 - u) + out[b + k] * u) * (1 - v) + (out[c + k] * (1 - u) + out[d + k] * u) * v;
+  }
+}
 function bakeHeightGrid() {
   HG.data = new Float32Array(HG.n * HG.n);
-  for (let i = 0; i < HG.n; i++) for (let j = 0; j < HG.n; j++) HG.data[i * HG.n + j] = height(-HALF + j * HG.cell, -HALF + i * HG.cell);
+  const nearR2 = SNAP_NEAR * SNAP_NEAR;
+  if (SNAP) bakeLattice(HG.n, 4, (i, j) => (-HALF + j * HG.cell - POND.x) ** 2 + (-HALF + i * HG.cell - POND.z) ** 2 < nearR2, (i, j, d, o) => { d[o] = height(-HALF + j * HG.cell, -HALF + i * HG.cell); }, 1, HG.data);
+  else for (let i = 0; i < HG.n; i++) for (let j = 0; j < HG.n; j++) HG.data[i * HG.n + j] = height(-HALF + j * HG.cell, -HALF + i * HG.cell);
   HG.tex = new THREE.DataTexture(HG.data, HG.n, HG.n, THREE.RedFormat, THREE.FloatType);
   HG.tex.magFilter = HG.tex.minFilter = THREE.LinearFilter; HG.tex.needsUpdate = true;
 }
@@ -2423,27 +2493,30 @@ function wm(arr, N, x, z, ch) {
   return arr[(i * N + j) * 4 + ch] / 255;
 }
 function bakeWorldMap() {
-  const N = 384, d = new Uint8Array(N * N * 4);
-  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-    const x = -HALF + (j + 0.5) / N * WORLD, z = -HALF + (i + 0.5) / N * WORLD, o = (i * N + j) * 4;
+  const N = 384, d = new Uint8Array(N * N * 4), nearR2 = SNAP_NEAR * SNAP_NEAR;
+  const tx = (j, N) => -HALF + (j + 0.5) / N * WORLD;
+  const isNear = (N) => (i, j) => (tx(j, N) - POND.x) ** 2 + (tx(i, N) - POND.z) ** 2 < nearR2;
+  const bake = (N, out, fn) => {
+    const node = (i, j, o2, o) => fn(tx(j, N), tx(i, N), o2, o);
+    if (SNAP) bakeLattice(N, 4, isNear(N), node, 4, out);
+    else for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) node(i, j, out, (i * N + j) * 4);
+  };
+  bake(N, d, (x, z, d, o) => {
     d[o] = biome(x, z) * 255; d[o + 1] = density(x, z) * 255; d[o + 2] = meadow(x, z) * 255;
     d[o + 3] = smoothstep(0.5, 0.68, fbm(x * 0.05 + 13, z * 0.05 - 4, 3)) * 255;
-  }
+  });
   worldMap = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); WM.a = d; WM.n = N;
   worldMap.magFilter = worldMap.minFilter = THREE.LinearFilter; worldMap.needsUpdate = true;
   const d2 = new Uint8Array(N * N * 4);
-  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-    const x = -HALF + (j + 0.5) / N * WORLD, z = -HALF + (i + 0.5) / N * WORLD, o = (i * N + j) * 4;
-    d2[o] = rockyRaw(x, z) * 255; d2[o + 1] = oldgrowth(x, z) * 255; d2[o + 2] = marshW(x, z) * 255; d2[o + 3] = alpine(x, z) * 255;
-  }
+  bake(N, d2, (x, z, d2, o) => { d2[o] = rockyRaw(x, z) * 255; d2[o + 1] = oldgrowth(x, z) * 255; d2[o + 2] = marshW(x, z) * 255; d2[o + 3] = alpine(x, z) * 255; });
   worldMap2 = new THREE.DataTexture(d2, N, N, THREE.RGBAFormat);
   const M3 = 512, d3 = new Uint8Array(M3 * M3 * 4);
-  for (let i = 0; i < M3; i++) for (let j = 0; j < M3; j++) {
-    const x = -HALF + (j + 0.5) / M3 * WORLD, z = -HALF + (i + 0.5) / M3 * WORLD, o = (i * M3 + j) * 4, r = riverNear(x, z);
+  bake(M3, d3, (x, z, d3, o) => {
+    const r = riverNear(x, z);
     if (r) { d3[o] = smoothstep(r.q.w + 5, r.q.w, r.d) * 255; d3[o + 1] = smoothstep(r.q.w + 2, r.q.w * 0.8, r.d) * 255; }
     const wa = waterAt(x, z); if (wa > -Infinity) d3[o + 2] = smoothstep(1.2, -0.2, heightFast(x, z) - wa) * 255;
     d3[o + 3] = 255;
-  }
+  });
   worldMap3 = new THREE.DataTexture(d3, M3, M3, THREE.RGBAFormat); WM.c = d3; WM.cn = M3; WM.b = d2;
   worldMap3.magFilter = worldMap3.minFilter = THREE.LinearFilter; worldMap3.needsUpdate = true;
   worldMap2.magFilter = worldMap2.minFilter = THREE.LinearFilter; worldMap2.needsUpdate = true;
@@ -3901,6 +3974,15 @@ function buildBat() {
 
 // ---------------------------------------------------------------- where they live
 function hauntsFor2(H, placed, farEnough) {
+  if (SNAP) { // only the heron, mallard, roe deer and marten of the cast need their own spots
+    const near = (cx, cz, rad, score, seed) => { const p = bestSpot(cx, cz, rad, score, 2500, seed); return p ? new V3(p.x, height(p.x, p.z), p.z) : new V3(cx, height(cx, cz), cz); };
+    H.roedeer = near(START.x + 140, START.z + 60, 120, (x, z) => meadow(x, z) * 3 - Math.abs(density(x, z) - 0.42) * 6 + (farEnough(x, z, 45) ? 0 : -9), 12);
+    H.marten = near(60, 60, 90, (x, z) => oldgrowth(x, z) * 2 + (farEnough(x, z, 30) ? 0 : -9) - (Math.hypot(x - 60, z - 60) < 20 ? 9 : 0), 18);
+    H.heron = near(MARSH.x - 30, MARSH.z + 30, 120, (x, z) => { const w = waterAt(x, z), d = w - height(x, z); return d > 0.05 && d < 0.45 ? 5 + marshW(x, z) : -9; }, 19);
+    H.heron.y = Math.max(H.heron.y, waterAt(H.heron.x, H.heron.z) - 0.3);
+    H.mallard = new V3(LAKE.x - 40, LAKE.level, LAKE.z + 10);
+    return;
+  }
   const near = (cx, cz, rad, score, seed) => { const p = bestSpot(cx, cz, rad, score, 2500, seed); return p ? new V3(p.x, height(p.x, p.z), p.z) : new V3(cx, height(cx, cz), cz); };
   const riverAt = (frac) => RIVER.pts[Math.floor(RIVER.pts.length * frac)];
   const shore = (x, z) => { const w = waterAt(x, z); return w === -Infinity ? -99 : -Math.abs(height(x, z) - w + 0.1) * 10; };
@@ -4060,7 +4142,7 @@ function findHaunts() {
   // owl: a dead snag far from the start and from the others
   const snags = PERCHES.filter((p) => p.y - height(p.x, p.z) > 2).sort((a, b) => b.distanceTo(start) - a.distanceTo(start));
   const grove = PERCHES.filter((p) => oldgrowth(p.x, p.z) > 0.3 && farEnough(p.x, p.z, 50) && p.distanceTo(start) > 100);
-  H.owl = grove.sort((a, b) => b.y - heightFast(b.x, b.z) - (a.y - heightFast(a.x, a.z)))[0] || snags.find((p) => farEnough(p.x, p.z, 60) && p.distanceTo(start) > 120) || snags[0] || PERCHES[0];
+  H.owl = grove.sort((a, b) => b.y - heightFast(b.x, b.z) - (a.y - heightFast(a.x, a.z)))[0] || snags.find((p) => farEnough(p.x, p.z, 60) && p.distanceTo(start) > 120) || snags[0] || PERCHES[0] || new V3(POND.x + 30, heightFast(POND.x + 30, POND.z), POND.z);
   hauntsFor2(H, placed, farEnough);
   return H;
 }
@@ -4068,6 +4150,7 @@ function findHaunts() {
 function spawnAnimals() {
   const H = findHaunts();
   for (const key of Object.keys(SPECIES)) {
+    if (SNAP && !Snap.CAST.includes(key)) continue; // the photo ride only ever meets its cast
     const sp = SPECIES[key], r = mulberry32(key.length * 977 + 5);
     const root = new THREE.Group(), parts = null, shells = null; root.visible = false;
     const h = H[key];
@@ -4106,6 +4189,7 @@ function makeTracks(H) {
   const n = new V3();
   for (const key of Object.keys(PRINT)) {
     const [kind, size] = PRINT[key], h = H[key];
+    if (SNAP && farFromPond(h.x, h.z)) continue; // beyond view
     // a trail from the nearest stretch of path to the haunt, plus a short loop around it
     const sx = h.x + (Math.random() < 0.5 ? -1 : 1) * 30 * (mulberry32(key.length)() + 0.5), sz = pathZ(sx);
     const legs = [[new V3(sx, 0, sz), h], [h, new V3(h.x + 14, 0, h.z - 9)]];
@@ -7559,57 +7643,98 @@ const Post = {
 // ============================================================================
 let started = false;
 const TEX = {};
+window.__bootT = []; let _tk = performance.now();
+function tk(n) { const t = performance.now(); window.__bootT.push([n, +(t - _tk).toFixed(0)]); _tk = t; }
 async function boot() {
-  setupRenderer();
+  window.__bootT.push(['bootStartAt', +performance.now().toFixed(0)]);
+  const BT = window.__bootT, T0 = performance.now();
+  setupRenderer(); tk('setupRenderer');
   await progress('Growing bark…');
   const tex = TEX; Object.assign(tex, { oak: barkOak(), birch: barkBirch(), pine: barkPine(), rock: rockTexture() });
+  tk('tex.bark+rock');
   await progress('Scattering leaf litter…');
   tex.ground = groundLitter();
+  tk('tex.ground');
   await progress('Drawing leaves, needles and fronds…');
   tex.atlas = foliageAtlas();
+  tk('tex.atlas');
   tex.water = waterNormals();
+  tk('tex.water');
   makeMaterials(tex);
+  tk('makeMaterials');
   await progress('Shaping the land…');
   buildRiver();
+  tk('buildRiver');
   bakeHeightGrid();
+  tk('bakeHeightGrid');
   buildStillWater();
+  tk('buildStillWater');
   bakeWorldMap();
+  tk('bakeWorldMap');
   scene.add(makeSky());
+  tk('scene.add');
   makeEnvironment();
+  tk('makeEnvironment');
   makeTerrain(tex);
+  tk('makeTerrain');
   makeWater(tex);
+  tk('makeWater');
   makeCaves(tex);
+  tk('makeCaves');
   await progress('Growing the forest…');
   computeSites();
+  tk('computeSites');
   populate(tex);
+  tk('populate');
   buildLandmarks();
+  tk('buildLandmarks');
   makeGrass();
+  tk('makeGrass');
   await progress('Littering the forest floor…');
   makeClutter();
+  tk('makeClutter');
   makeMotes();
+  tk('makeMotes');
   await progress('Waking the animals…');
   spawnAnimals();
+  tk('spawnAnimals');
   SecretStone.init();
+  tk('SecretStone.init');
   Adventure.init();
+  tk('Adventure.init');
 
   makeBinoculars();
+  tk('makeBinoculars');
   Lantern.init();
-  scatterPicks();
+  tk('Lantern.init');
+  if (!SNAP) scatterPicks(); // forageables and cave crystals: not part of the photo ride
+  tk('scatterPicks');
   placeCampGear();
+  tk('placeCampGear');
   setupSleepSpots();
+  tk('setupSleepSpots');
   Challenges.init();
+  tk('Challenges.init');
   Combat.init();
-  Loot.load(); Combat.refreshStats(); window.Loot = Loot; window.Modal = Modal; if (!CALM) { Journey.init(); HudX.init(); } Calm.init(); Snap.init(); Story.init(); Ghost.init(); Snap.reset();
+  tk('Combat.init');
+  Loot.load(); Combat.refreshStats(); window.Loot = Loot; window.Modal = Modal; if (!CALM) { Journey.init(); HudX.init(); } Calm.init(); Snap.init(); Story.init(); Ghost.init(); Snap.reset(); tk('init-misc');
+  tk('Loot.load');
   window.Sleep_choose = (i) => Sleep.choose(i); window.Sleep_cancel = () => { Sleep.hide(); if (started) renderer.domElement.requestPointerLock(); };
   await (document.fonts ? document.fonts.ready : Promise.resolve());
   Notebook.init();
+  tk('Notebook.init');
   Post.init();
+  tk('Post.init');
   applyQuality(1);
+  tk('applyQuality');
   DayNight.update(0, true);
+  tk('DayNight.update');
   setupInput();
+  tk('setupInput');
   addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); Post.resize(); });
-  await progress('');
-  $('loading').classList.add('done');
+  tk('addEventListener');
+  await progress(''); tk('final'); BT.push(['TOTAL', +(performance.now() - T0).toFixed(0)]);
+  $('loading').classList.add('done'); window.__doneAt = performance.now();
   $('start').classList.add('ready');
   const go = () => {
     renderer.domElement.requestPointerLock();
@@ -7626,6 +7751,7 @@ let last = performance.now(), frame = 0;
 const frustum = new THREE.Frustum(), pvm = new THREE.Matrix4();
 function loop(now) {
   requestAnimationFrame(loop);
+  const _f0 = performance.now();
   const rawMs = now - last;
   const dt = Math.min(0.08, rawMs / 1000); last = now; frame++;
   // keep it smooth: adapt resolution, and pick a quality level once we know the machine
@@ -7677,9 +7803,10 @@ function loop(now) {
   water.material.normalMap.offset.set(U.time.value * 0.004, U.time.value * 0.0025);
   Audio_.update();
   Post.dt = dt; Post.render(); if (Snap.pend) Snap.grab();
+  if (frame <= 4) window.__bootT.push(['frame' + frame + ' (programs ' + renderer.info.programs.length + ')', +(performance.now() - _f0).toFixed(0)]);
   if (pendingCapture) { (pendingCapture === 'cookie' ? Notebook.cookie : Notebook.data[pendingCapture]).sketch = captureSketch(); pendingCapture = null; Notebook.refresh(); }
 }
-window.__wd = { Story, Sites, Ghost, Snap, Audio_, Calm, Journey, Bosses, Loot, Modal, Combat, Sparks, regionAt: (x, z) => regionAt(x, z), caveFloorAt, height, POND, HG, Guide, Challenges, buildAnimal, scene: () => scene, Inventory, Satchel, Sleep, Tutorial, INTERACTS, SITES, Discovery, Lantern, DayNight, TEX, RIVER, CAVES, LAKE, MARSH, START, QUALITY, applyQuality, Intro, Adventure, Robin, Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
+window.__wd = { renderer: () => renderer, FIELDS, HG, WM, TREES, OB, Story, Sites, Ghost, Snap, Audio_, Calm, Journey, Bosses, Loot, Modal, Combat, Sparks, regionAt: (x, z) => regionAt(x, z), caveFloorAt, height, POND, HG, Guide, Challenges, buildAnimal, scene: () => scene, Inventory, Satchel, Sleep, Tutorial, INTERACTS, SITES, Discovery, Lantern, DayNight, TEX, RIVER, CAVES, LAKE, MARSH, START, QUALITY, applyQuality, Intro, Adventure, Robin, Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
 boot().catch((e) => { $('loadmsg').textContent = 'Error: ' + e.message; console.error(e); });
 
 </script>

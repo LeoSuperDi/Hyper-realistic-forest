@@ -76,6 +76,8 @@ function applyQuality(l, announce) {
 
 function setupRenderer() {
   renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+  // don't block on every program's compile/link status right after creating it: lets the driver build the ~60 shader programs in parallel (errors still surface in dev with #debug)
+  renderer.debug.checkShaderErrors = location.hash.includes('debug');
   renderer.setPixelRatio(1);
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = true;
@@ -254,6 +256,7 @@ let terrain;
 function caveUniforms() {
   const A = [], B = [], Rm = [];
   for (const c of CAVES) { for (const sgm of c.segs) { A.push(new THREE.Vector4(sgm.a.x, sgm.a.y, sgm.a.z, sgm.r)); B.push(new THREE.Vector4(sgm.b.x, sgm.b.y, sgm.b.z, 0)); } Rm.push(new THREE.Vector4(c.room.c.x, c.room.c.y, c.room.c.z, c.room.r)); }
+  if (SNAP) { A.length = 0; B.length = 0; Rm.length = 0; Rm.push(new THREE.Vector4(0, -999, 0, 0.01), new THREE.Vector4(0, -999, 0, 0.01)); } // no caves are built: nothing to cut out of the terrain
   while (A.length < 10) { A.push(new THREE.Vector4(0, -999, 0, 0.01)); B.push(new THREE.Vector4(0, -999, 0, 0)); }
   return { cA: { value: A }, cB: { value: B }, cRoom: { value: Rm } };
 }
@@ -445,12 +448,20 @@ function makeWater(tex) {
 }
 
 // ---------------------------------------------------------------- instanced fields with LOD + culling
+// Snap mode never leaves the pond valley, and no field draws further than 240 m from the camera: anything beyond this range of the pond is never visible
+const KEEP_R2 = 330 * 330;
+const farFromPond = (x, z) => SNAP && (x - POND.x) ** 2 + (z - POND.z) ** 2 > KEEP_R2;
 class Field {
   // levels: [{ parts: [[geometry, material, castShadow]], dist }]
-  constructor(levels, boundR) { this.levels = levels; this.boundR = boundR; this.m = []; this.n = 0; this.meshes = []; }
+  constructor(levels, boundR) { this.levels = levels; this.boundR = boundR; this.m = []; this.n = 0; this.nv = 0; this.meshes = []; }
   add(x, y, z, rotY, s, sy = s, tilt = null) {
-    const m = new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt ? tilt[0] : 0, rotY, tilt ? tilt[1] : 0)), new V3(s, sy, s));
-    this.m.push(...m.elements); this.n++;
+    this.nv++; if (farFromPond(x, z)) return;
+    // scratch objects: tens of thousands of instances are added at load, keep the garbage collector out of it
+    const S = Field._s || (Field._s = { m: new THREE.Matrix4(), p: new V3(), q: new THREE.Quaternion(), e: new THREE.Euler(), s: new V3() });
+    S.e.set(tilt ? tilt[0] : 0, rotY, tilt ? tilt[1] : 0); S.q.setFromEuler(S.e);
+    S.m.compose(S.p.set(x, y, z), S.q, S.s.set(s, sy, s));
+    const el = S.m.elements, mm = this.m; for (let k = 0; k < 16; k++) mm.push(el[k]);
+    this.n++;
   }
   finalize() {
     this.mat = new Float32Array(this.m); this.m = null;
@@ -545,15 +556,21 @@ function populate(tex) {
   const rootF = (list, mat, seed) => list.map((t, i) => new Field([{ parts: [[rootsGeo(seed + i, t.trunkR), mat, true]], dist: 90 }], 3));
   const roots = { oak: rootF(oaks, MATS.oak, 100), birch: rootF(birches, MATS.birch, 200), spruce: rootF(spruces, MATS.pine, 300), snag: rootF([snag], MATS.deadwood, 400) };
   for (const k in roots) roots[k].forEach((f) => FIELDS.push(f));
-  const cell = 6.2;
+  tk('pop:models'); const cell = 6.2;
   for (let gx = -HALF; gx < HALF; gx += cell) for (let gz = -HALF; gz < HALF; gz += cell) {
     const x = gx + rng() * cell, z = gz + rng() * cell;
-    const dens = density(x, z), rk = rocky(x, z), og = oldgrowth(x, z), al = alpine(x, z), mw = marshW(x, z), gz2 = gorge(x, z);
-    const y = height(x, z);
+    const dens = density(x, z);
     const cin0 = smoothstep(335, 372, x); let forced = false;       // Cinderlands: only dead snags
     if (cin0 > 0.05) { if (rng() > 0.035 * cin0 || pathDist(x, z) < 3 || cleared(x, z)) continue; forced = true; }
-    const treeline = smoothstep(92, 62, y);                       // thinning to nothing up the peaks
-    if (!forced && rng() > smoothstep(0.3, 0.55, dens + og * 0.2) * 0.95 * (1 - rk * 0.88) * (1 - mw * 0.82) * treeline * (1 - startClear(x, z))) continue;
+    let rk = 0, og = 0, al = 0, mw = 0, gz2 = 0, y = 0, treeline = 1;
+    if (!forced) {
+      // same draw as before; a cheap upper bound on the keep-probability throws most cells out before the costly terrain/biome lookups
+      const r1 = rng();
+      if (r1 > smoothstep(0.3, 0.55, dens + elder(x, z) * 0.2) * 0.95) continue;
+      rk = rocky(x, z); og = oldgrowth(x, z); mw = marshW(x, z); y = height(x, z); treeline = smoothstep(92, 62, y);
+      if (r1 > smoothstep(0.3, 0.55, dens + og * 0.2) * 0.95 * (1 - rk * 0.88) * (1 - mw * 0.82) * treeline * (1 - startClear(x, z))) continue;
+    } else { rk = rocky(x, z); og = oldgrowth(x, z); mw = marshW(x, z); y = height(x, z); treeline = smoothstep(92, 62, y); }
+    al = alpine(x, z); gz2 = gorge(x, z);
     const pdist = pathDist(x, z);
     if (pdist < 2.0 + rng() * 1.2 || cleared(x, z)) continue;
     if (wetAt(x, z, 0.35) || groundNormal(x, z).y < 0.72) continue; // not in water, not on cliffs
@@ -570,11 +587,12 @@ function populate(tex) {
     tf[kind][v].add(x, y, z, rot, s);
     roots[kind][v].add(x, y - 0.05, z, rot, s);
     const tr = models[kind][v].trunkR * s;
-    addObstacle(x, z, tr + 0.25, models[kind][v].height * s, kind);
-    TREES.push({ x, z, r: tr, kind, h: models[kind][v].height * s });
-    if (kind === 'snag') PERCHES.push(new V3(x, y + models.snag[0].height * s * 0.55, z));
+    const far = farFromPond(x, z);
+    if (!far) addObstacle(x, z, tr + 0.25, models[kind][v].height * s, kind);
+    TREES.push({ x, z, r: tr, kind, h: models[kind][v].height * s }); // (kept for the exact random sequence of the mushroom pass)
+    if (kind === 'snag' && !far) PERCHES.push(new V3(x, y + models.snag[0].height * s * 0.55, z));
   }
-  for (const k in tf) tf[k].forEach((f) => FIELDS.push(f));
+  for (const k in tf) tf[k].forEach((f) => FIELDS.push(f)); tk('pop:trees');
 
   // undergrowth
   const bushes = [19, 47].map(makeBush), ferns = [23, 61, 89].map(makeFern);
@@ -584,12 +602,15 @@ function populate(tex) {
     const x = gx + rng() * 2.4, z = gz + rng() * 2.4;
     if (x > 338 || pathDist(x, z) < 1.8 || alpine(x, z) > 0.6 || cleared(x, z) || wetAt(x, z, 0.15)) continue;
     const dens = density(x, z), fernZone = fbm(x * 0.03 + 5, z * 0.03, 3);
-    const y = height(x, z);
-    const og2 = oldgrowth(x, z), rk2 = rocky(x, z);
-    if (rng() < Math.max(smoothstep(0.45, 0.65, fernZone) * 0.75 * smoothstep(0.3, 0.5, dens), og2 * 0.8) * (1 - rk2 * 0.9)) ff[Math.floor(rng() * ff.length)].add(x, y - 0.05, z, rng() * TAU, 0.7 + rng() * 0.7);
-    else if (rng() < 0.035 * smoothstep(0.3, 0.5, dens)) bf[Math.floor(rng() * bf.length)].add(x, y, z, rng() * TAU, 0.7 + rng() * 0.8, 0.6 + rng() * 0.6);
+    const sd = smoothstep(0.3, 0.5, dens), fz = smoothstep(0.45, 0.65, fernZone) * 0.75 * sd;
+    const r1 = rng();
+    let fern = false;
+    // upper bound first (og2 <= elder, 1 - rk2*0.9 <= 1); the exact value only for the few cells that could still be ferns
+    if (r1 < Math.max(fz, elder(x, z) * 0.8)) { const og2 = oldgrowth(x, z), rk2 = rocky(x, z); fern = r1 < Math.max(fz, og2 * 0.8) * (1 - rk2 * 0.9); }
+    if (fern) ff[Math.floor(rng() * ff.length)].add(x, height(x, z) - 0.05, z, rng() * TAU, 0.7 + rng() * 0.7);
+    else if (rng() < 0.035 * sd) bf[Math.floor(rng() * bf.length)].add(x, height(x, z), z, rng() * TAU, 0.7 + rng() * 0.8, 0.6 + rng() * 0.6);
   }
-  bf.concat(ff).forEach((f) => FIELDS.push(f));
+  bf.concat(ff).forEach((f) => FIELDS.push(f)); tk('pop:undergrowth');
 
   // rocks
   const rocks = [[1, 1.3, 0.7], [2, 0.7, 0.8], [3, 2.6, 0.55], [4, 0.4, 0.9], [5, 1.6, 0.6]].map(([s, sx, sy]) => ({ g: makeRock(s, sx, sy), r: sx * 1.1 }));
@@ -601,7 +622,7 @@ function populate(tex) {
     if (rk < 0.2 || rng() > rk * 0.35 || wetAt(x, z, 0.1) || cleared(x, z)) continue;
     const k = rng() < 0.35 ? 2 : rng() < 0.5 ? 0 : 4, s = 0.7 + rng() * 1.3, n = groundNormal(x, z);
     rf[k].add(x, height(x, z) - 0.25 * s, z, rng() * TAU, s, s * (0.7 + rng() * 0.5), [n.z * 0.6, -n.x * 0.6]);
-    if (rocks[k].r * s > 0.7) addObstacle(x, z, rocks[k].r * s * 0.9, rocks[k].r * s * 0.9, 'rock');
+    if (rocks[k].r * s > 0.7 && !farFromPond(x, z)) addObstacle(x, z, rocks[k].r * s * 0.9, rocks[k].r * s * 0.9, 'rock');
   }
   for (let i = 0; i < 1000; i++) {
     const x = (rng() - 0.5) * WORLD * 0.92, z = (rng() - 0.5) * WORLD * 0.92;
@@ -610,9 +631,9 @@ function populate(tex) {
     const s = 0.6 + rng() * 0.9;
     const n = groundNormal(x, z);
     rf[k].add(x, height(x, z) - 0.15 * s, z, rng() * TAU, s, s, [n.z * 0.6, -n.x * 0.6]);
-    if (rocks[k].r * s > 0.7) addObstacle(x, z, rocks[k].r * s * 0.9, rocks[k].r * s * 0.9, 'rock');
+    if (rocks[k].r * s > 0.7 && !farFromPond(x, z)) addObstacle(x, z, rocks[k].r * s * 0.9, rocks[k].r * s * 0.9, 'rock');
   }
-  rf.forEach((f) => FIELDS.push(f));
+  rf.forEach((f) => FIELDS.push(f)); tk('pop:rocks');
 
   // fallen logs & stumps
   const logs = [37, 41, 71].map(makeLog);
@@ -623,7 +644,7 @@ function populate(tex) {
     const k = Math.floor(rng() * logs.length), rot = rng() * TAU;
     lf[k].add(x, height(x, z) - 0.12, z, rot, 1);
     const L = logs[k].len;
-    for (let t = -0.4; t <= 0.4; t += 0.2) addObstacle(x + Math.cos(rot) * L * t, z - Math.sin(rot) * L * t, logs[k].r + 0.2, 0.8, 'log');
+    if (!farFromPond(x, z)) for (let t = -0.4; t <= 0.4; t += 0.2) addObstacle(x + Math.cos(rot) * L * t, z - Math.sin(rot) * L * t, logs[k].r + 0.2, 0.8, 'log');
   }
   const stumps = [43, 79].map(makeStump);
   const sf = stumps.map((s) => new Field([{ parts: [[s.bark, MATS.deadwood, true], [s.top, MATS.plain, false]], dist: 180 }], 1));
@@ -632,10 +653,11 @@ function populate(tex) {
     if (pathDist(x, z) < 3 || wetAt(x, z, 0.3) || alpine(x, z) > 0.5 || cleared(x, z)) continue;
     const k = Math.floor(rng() * stumps.length), y = height(x, z);
     sf[k].add(x, y, z, rng() * TAU, 1);
+    if (farFromPond(x, z)) continue;
     addObstacle(x, z, stumps[k].r + 0.2, stumps[k].h, 'stump');
     PERCHES.push(new V3(x, y + stumps[k].h + 0.02, z));
   }
-  lf.concat(sf).forEach((f) => FIELDS.push(f));
+  lf.concat(sf).forEach((f) => FIELDS.push(f)); tk('pop:logs');
 
   // fungi & flowers
   const shrooms = [makeMushrooms(3, 0), makeMushrooms(5, 1), makeMushrooms(9, 0)];
@@ -661,7 +683,7 @@ function populate(tex) {
   }
   const rg = reed.build();
   const reedF = new Field([{ parts: [[rg, windPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), { sway: 3 }), false]], dist: 140 }], 1.5);
-  for (let i = 0; i < 26000 && reedF.n < 2400; i++) {
+  for (let i = 0; i < 26000 && reedF.nv < 2400; i++) {
     const x = (rng() - 0.5) * WORLD * 0.94, z = (rng() - 0.5) * WORLD * 0.94;
     const w = waterAt(x, z); if (w === -Infinity) continue;
     const h = height(x, z), d = h - w;
@@ -669,7 +691,7 @@ function populate(tex) {
     if (gorge(x, z) > 0.4) continue;
     reedF.add(x, Math.max(h, w - 0.35), z, rng() * TAU, 0.75 + rng() * 0.5);
   }
-  FIELDS.push(reedF);
+  FIELDS.push(reedF); tk('pop:flowers+reeds');
   // lily pads
   const pad = new Geo();
   const pc = pad.v(new V3(0, 0, 0), new V3(0, 1, 0), 0, 0, [0.16, 0.26, 0.07]); const ring = [];
@@ -677,7 +699,7 @@ function populate(tex) {
   for (let s = 0; s < 18; s++) pad.tri(pc, ring[s + 1], ring[s]);
   const padF = new Field([{ parts: [[pad.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, side: THREE.DoubleSide }), false]], dist: 120 }], 0.4);
   for (let i = 0; i < 70; i++) { const a = rng() * TAU, d = Math.sqrt(rng()) * POND.r * 0.8; padF.add(POND.x + Math.cos(a) * d, POND.level + 0.02, POND.z + Math.sin(a) * d, rng() * TAU, 0.6 + rng() * 0.8); }
-  for (let i = 0; i < 9000 && padF.n < 900; i++) {
+  for (let i = 0; i < 9000 && padF.nv < 900; i++) {
     const x = (rng() - 0.5) * WORLD * 0.94, z = (rng() - 0.5) * WORLD * 0.94;
     if (marshW(x, z) < 0.3 && Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r + 20) continue;
     const w = waterAt(x, z), d = w - height(x, z);
@@ -686,7 +708,7 @@ function populate(tex) {
   }
   FIELDS.push(padF);
 
-  FIELDS.forEach((f) => f.finalize());
+  tk('pop:pads'); FIELDS.forEach((f) => f.finalize()); tk('pop:finalize');
 }
 
 // ---------------------------------------------------------------- grass that follows the player

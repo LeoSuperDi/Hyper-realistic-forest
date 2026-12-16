@@ -6,14 +6,21 @@ function canvas(w, h) { const c = document.createElement('canvas'); c.width = w;
 
 function heightToNormal(hgt, w, h, strength) {
   const out = new Uint8Array(w * h * 4);
-  const H = (x, y) => hgt[((y + h) % h) * w + ((x + w) % w)];
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const dx = (H(x + 1, y - 1) + 2 * H(x + 1, y) + H(x + 1, y + 1)) - (H(x - 1, y - 1) + 2 * H(x - 1, y) + H(x - 1, y + 1));
-    const dy = (H(x - 1, y + 1) + 2 * H(x, y + 1) + H(x + 1, y + 1)) - (H(x - 1, y - 1) + 2 * H(x, y - 1) + H(x + 1, y - 1));
-    let nx = -dx * strength, ny = dy * strength, nz = 1;
-    const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
-    const i = ((h - 1 - y) * w + x) * 4; // flip rows: canvas top -> v = 1
-    out[i] = (nx * 0.5 + 0.5) * 255; out[i + 1] = (ny * 0.5 + 0.5) * 255; out[i + 2] = (nz * 0.5 + 0.5) * 255; out[i + 3] = 255;
+  // wrapped row / column offsets once, instead of a modulo per tap
+  const xm = new Int32Array(w), xp = new Int32Array(w), rm = new Int32Array(h), r0 = new Int32Array(h), rp = new Int32Array(h);
+  for (let x = 0; x < w; x++) { xm[x] = (x - 1 + w) % w; xp[x] = (x + 1) % w; }
+  for (let y = 0; y < h; y++) { rm[y] = ((y - 1 + h) % h) * w; r0[y] = y * w; rp[y] = ((y + 1 + h) % h) * w; }
+  for (let y = 0; y < h; y++) {
+    const a = rm[y], b = r0[y], c = rp[y];
+    for (let x = 0; x < w; x++) {
+      const l = xm[x], r = xp[x];
+      const dx = (hgt[r + a] + 2 * hgt[r + b] + hgt[r + c]) - (hgt[l + a] + 2 * hgt[l + b] + hgt[l + c]);
+      const dy = (hgt[l + c] + 2 * hgt[x + c] + hgt[r + c]) - (hgt[l + a] + 2 * hgt[x + a] + hgt[r + a]);
+      let nx = -dx * strength, ny = dy * strength, nz = 1;
+      const len = Math.hypot(nx, ny, nz); nx /= len; ny /= len; nz /= len;
+      const i = ((h - 1 - y) * w + x) * 4; // flip rows: canvas top -> v = 1
+      out[i] = (nx * 0.5 + 0.5) * 255; out[i + 1] = (ny * 0.5 + 0.5) * 255; out[i + 2] = (nz * 0.5 + 0.5) * 255; out[i + 3] = 255;
+    }
   }
   return dataTex(out, w, h, false);
 }
@@ -24,10 +31,11 @@ function dataTex(arr, w, h, srgb) {
   t.generateMipmaps = true; t.anisotropy = 8;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.needsUpdate = true;
+  t.onUpdate = () => { t.onUpdate = null; t.image.data = null; }; // pixels live on the GPU now: free the CPU copy
   return t;
 }
 // per-pixel painter -> {map, normalMap}
-function paintTexture(w, h, fn, normalStrength = 2.0) {
+function paintTexture(w, h, fn, normalStrength = 2.0, withHeight = false) {
   const col = new Uint8Array(w * h * 4), hgt = new Float32Array(w * h);
   const c = [0, 0, 0];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -36,10 +44,14 @@ function paintTexture(w, h, fn, normalStrength = 2.0) {
     const i = ((h - 1 - y) * w + x) * 4;
     col[i] = clamp(c[0], 0, 255); col[i + 1] = clamp(c[1], 0, 255); col[i + 2] = clamp(c[2], 0, 255); col[i + 3] = 255;
   }
-  const hb = new Uint8Array(w * h * 4);
-  let mn = 1e9, mx = -1e9; for (const v of hgt) { mn = Math.min(mn, v); mx = Math.max(mx, v); }
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = ((h - 1 - y) * w + x) * 4, v = (hgt[y * w + x] - mn) / (mx - mn || 1) * 255; hb[i] = hb[i + 1] = hb[i + 2] = v; hb[i + 3] = 255; }
-  return { map: dataTex(col, w, h, true), normalMap: heightToNormal(hgt, w, h, normalStrength), height: dataTex(hb, w, h, false) };
+  let height = null; // only the rock shader reads a height map
+  if (withHeight) {
+    const hb = new Uint8Array(w * h * 4);
+    let mn = 1e9, mx = -1e9; for (const v of hgt) { mn = Math.min(mn, v); mx = Math.max(mx, v); }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = ((h - 1 - y) * w + x) * 4, v = (hgt[y * w + x] - mn) / (mx - mn || 1) * 255; hb[i] = hb[i + 1] = hb[i + 2] = v; hb[i + 3] = 255; }
+    height = dataTex(hb, w, h, false);
+  }
+  return { map: dataTex(col, w, h, true), normalMap: heightToNormal(hgt, w, h, normalStrength), height };
 }
 
 // ---------------------------------------------------------------- bark
@@ -362,7 +374,7 @@ function rockTexture() {
     const dark = (0.45 + 0.55 * joint) * (0.86 + 0.14 * ledge);
     c[0] = R * dark; c[1] = G * dark; c[2] = B * dark;
     return n * 0.5 + grain * 0.25 + ledge * 0.25 - (1 - joint) * 0.9 + lich * 0.05;
-  }, 4.0);
+  }, 4.0, true);
 }
 function waterNormals() {
   const S = 256, hgt = new Float32Array(S * S);

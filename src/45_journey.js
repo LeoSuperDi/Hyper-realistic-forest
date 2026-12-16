@@ -48,7 +48,7 @@ function findHaunts() {
   // owl: a dead snag far from the start and from the others
   const snags = PERCHES.filter((p) => p.y - height(p.x, p.z) > 2).sort((a, b) => b.distanceTo(start) - a.distanceTo(start));
   const grove = PERCHES.filter((p) => oldgrowth(p.x, p.z) > 0.3 && farEnough(p.x, p.z, 50) && p.distanceTo(start) > 100);
-  H.owl = grove.sort((a, b) => b.y - heightFast(b.x, b.z) - (a.y - heightFast(a.x, a.z)))[0] || snags.find((p) => farEnough(p.x, p.z, 60) && p.distanceTo(start) > 120) || snags[0] || PERCHES[0];
+  H.owl = grove.sort((a, b) => b.y - heightFast(b.x, b.z) - (a.y - heightFast(a.x, a.z)))[0] || snags.find((p) => farEnough(p.x, p.z, 60) && p.distanceTo(start) > 120) || snags[0] || PERCHES[0] || new V3(POND.x + 30, heightFast(POND.x + 30, POND.z), POND.z);
   hauntsFor2(H, placed, farEnough);
   return H;
 }
@@ -56,6 +56,7 @@ function findHaunts() {
 function spawnAnimals() {
   const H = findHaunts();
   for (const key of Object.keys(SPECIES)) {
+    if (SNAP && !Snap.CAST.includes(key)) continue; // the photo ride only ever meets its cast
     const sp = SPECIES[key], r = mulberry32(key.length * 977 + 5);
     const root = new THREE.Group(), parts = null, shells = null; root.visible = false;
     const h = H[key];
@@ -94,6 +95,7 @@ function makeTracks(H) {
   const n = new V3();
   for (const key of Object.keys(PRINT)) {
     const [kind, size] = PRINT[key], h = H[key];
+    if (SNAP && farFromPond(h.x, h.z)) continue; // beyond view
     // a trail from the nearest stretch of path to the haunt, plus a short loop around it
     const sx = h.x + (Math.random() < 0.5 ? -1 : 1) * 30 * (mulberry32(key.length)() + 0.5), sz = pathZ(sx);
     const legs = [[new V3(sx, 0, sz), h], [h, new V3(h.x + 14, 0, h.z - 9)]];

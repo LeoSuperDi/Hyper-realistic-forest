@@ -221,6 +221,15 @@ function buildBat() {
 
 // ---------------------------------------------------------------- where they live
 function hauntsFor2(H, placed, farEnough) {
+  if (SNAP) { // only the heron, mallard, roe deer and marten of the cast need their own spots
+    const near = (cx, cz, rad, score, seed) => { const p = bestSpot(cx, cz, rad, score, 2500, seed); return p ? new V3(p.x, height(p.x, p.z), p.z) : new V3(cx, height(cx, cz), cz); };
+    H.roedeer = near(START.x + 140, START.z + 60, 120, (x, z) => meadow(x, z) * 3 - Math.abs(density(x, z) - 0.42) * 6 + (farEnough(x, z, 45) ? 0 : -9), 12);
+    H.marten = near(60, 60, 90, (x, z) => oldgrowth(x, z) * 2 + (farEnough(x, z, 30) ? 0 : -9) - (Math.hypot(x - 60, z - 60) < 20 ? 9 : 0), 18);
+    H.heron = near(MARSH.x - 30, MARSH.z + 30, 120, (x, z) => { const w = waterAt(x, z), d = w - height(x, z); return d > 0.05 && d < 0.45 ? 5 + marshW(x, z) : -9; }, 19);
+    H.heron.y = Math.max(H.heron.y, waterAt(H.heron.x, H.heron.z) - 0.3);
+    H.mallard = new V3(LAKE.x - 40, LAKE.level, LAKE.z + 10);
+    return;
+  }
   const near = (cx, cz, rad, score, seed) => { const p = bestSpot(cx, cz, rad, score, 2500, seed); return p ? new V3(p.x, height(p.x, p.z), p.z) : new V3(cx, height(cx, cz), cz); };
   const riverAt = (frac) => RIVER.pts[Math.floor(RIVER.pts.length * frac)];
   const shore = (x, z) => { const w = waterAt(x, z); return w === -Infinity ? -99 : -Math.abs(height(x, z) - w + 0.1) * 10; };
