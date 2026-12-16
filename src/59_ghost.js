@@ -80,7 +80,7 @@ const Ghost = {
   },
   reset() { for (const a of this.ghosts) { const g = a.ghost; if (g.mat) g.mat.opacity = 0.05; a.root.visible = true; this.place(a); } for (const c of this.clues) { c.ride = false; c.focus = 0; } },
   convert(a) {
-    const g = a.ghost, w = g.def.tier === 3, mat = new THREE.MeshBasicMaterial({ color: w ? 0xfff0c0 : 0x9fe8ff, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }); g.mat = mat;
+    const g = a.ghost, w = g.def.tier === 3, mat = new THREE.MeshBasicMaterial({ color: w ? 0xfff0c0 : 0x7dffc8, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }); g.mat = mat;
     a.root.traverse((o) => { if (o.isMesh) { o.material = mat; o.castShadow = false; o.receiveShadow = false; } });
     if (a.shells) for (const s of a.shells) s.visible = false; a.shells = null; if (g.def.scale) a.root.scale.setScalar(g.def.scale); g.done = true;
   },
@@ -89,6 +89,7 @@ const Ghost = {
     return n.z < 1 && d < maxD && Math.hypot(n.x / Snap.fx, n.y / Snap.fy) < tol && !lineBlocked(camera.position, p);
   },
   update(dt) {
+    if (scene.fog) scene.fog.color.lerp(this._fog || (this._fog = new THREE.Color(0x3a2a6a)), 0.4);
     this.ph += dt; const lens = Snap.zoom; let top = 0;
     for (const a of this.ghosts) {
       const g = a.ghost;
@@ -104,7 +105,7 @@ const Ghost = {
       top = Math.max(top, g.focus);
       const pulse = 0.5 + 0.5 * Math.sin(this.ph * 2.4 + a.phase), w = g.focus, leg = g.def.tier === 3;
       g.mat.opacity = 0.035 + pulse * 0.025 + lens * (0.3 + 0.12 * pulse + (leg ? 0.15 : 0)) + w * 0.28;
-      g.mat.color.setRGB(leg ? 1 : 0.62 + w * 0.38, leg ? 0.94 : 0.91 + w * 0.05, leg ? 0.72 : 1 - w * 0.28);
+      g.mat.color.setRGB(leg ? 1 : 0.45 + w * 0.55, leg ? 0.94 : 1, leg ? 0.72 : 0.78 + w * 0.2);
     }
     // clues glow through the lens and can be focused like spirits
     this.cfocus = null;

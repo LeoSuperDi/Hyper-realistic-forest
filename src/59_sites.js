@@ -40,7 +40,7 @@ const Sites = {
   house() {
     const S = this.S.house, P = S.p, t = S.t, out = new V3(P.x - POND.x, 0, P.z - POND.z).normalize(), pos = P.clone().addScaledVector(out, 14).addScaledVector(t, 7);
     const yaw = Math.atan2(P.x - pos.x, P.z - pos.z), { g, y } = placeHouse(pos.x, pos.z, yaw, { w: 11, d: 8, floors: 2, fh: 3.1, jetty: 0.4, roof: 'slate', porch: true, chimney: true, shutters: 0x2a2f33, seed: 77 });
-    g.traverse((o) => { if (!o.isMesh) return; const m = o.material.clone(); if (m.emissive && m.emissiveIntensity > 0.05 && m.emissive.getHex() !== 0) { m.emissive.setHex(0x6fd8ff); m.emissiveIntensity = 0.5; this.win.push(m); } else if (m.color) m.color.multiplyScalar(0.46); o.material = m; });
+    g.traverse((o) => { if (!o.isMesh) return; const m = o.material.clone(); if (m.emissive && m.emissiveIntensity > 0.05 && m.emissive.getHex() !== 0) { m.emissive.setHex(0xffa83a); m.emissiveIntensity = 0.7; this.win.push(m); } else if (m.color) m.color.multiplyScalar(0.46); o.material = m; });
     g.rotation.z = 0.012; S.house = pos; S.y = y; S.front = P;
     for (let i = 0; i < 7; i++) { const a = i / 7 * TAU + 0.4, d = 10 + (i % 3) * 5; this.snag(pos.x + Math.cos(a) * d - out.x * 6, pos.z + Math.sin(a) * d - out.z * 6, 4 + (i % 4), 100 + i); }
     this.mistSprites(pos, 7, 18, 0xb6c8da, 0.17);
@@ -81,17 +81,17 @@ const Sites = {
   cave() {
     const S = this.S.cave, P = S.p, t = S.t; let fy = -1e9; for (let s = -36; s <= 36; s += 3) fy = Math.max(fy, height(P.x + t.x * s, P.z + t.z * s)); S.floor = fy + 0.15; S.c = P.clone();
     const g = new THREE.Group(); g.position.set(P.x, S.floor, P.z); g.rotation.y = Math.atan2(-t.z, t.x); const rock = this.rock(), r = mulberry32(55);
-    const rm = new THREE.MeshStandardMaterial({ color: 0x77736c, roughness: 1, map: rock }), geo = new THREE.SphereGeometry(1, 26, 16), pa = geo.attributes.position;
+    const rm = new THREE.MeshStandardMaterial({ color: 0x77736c, roughness: 1, map: rock, emissive: 0x1d2a38, emissiveIntensity: 0.9 }), geo = new THREE.SphereGeometry(1, 26, 16), pa = geo.attributes.position;
     for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i), n = 1 + 0.12 * Math.sin(x * 5 + z * 3) + 0.08 * Math.sin(y * 7 + x * 2) + 0.06 * Math.sin(z * 9); pa.setXYZ(i, x * n, y * n, z * n); } geo.computeVertexNormals();
     rock.repeat.set(5, 2); const mound = new THREE.Mesh(geo, rm); mound.scale.set(30, 10.5, 17); mound.position.y = -0.6; g.add(mound);
-    const tb = new THREE.MeshBasicMaterial({ color: 0x4a5058, map: rock, side: THREE.BackSide }), tun = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 46, 18, 1, true), tb); tun.rotation.z = Math.PI / 2; tun.position.y = 1.7; g.add(tun);
-    const fl = new THREE.Mesh(new THREE.PlaneGeometry(46, 6.2), new THREE.MeshBasicMaterial({ color: 0x2c3036, map: rock })); fl.rotation.x = -Math.PI / 2; fl.position.y = 0.04; g.add(fl);
+    const tb = new THREE.MeshBasicMaterial({ color: 0x7a8794, map: rock, side: THREE.BackSide, fog: false }), tun = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 46, 18, 1, true), tb); tun.rotation.z = Math.PI / 2; tun.position.y = 1.7; g.add(tun);
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(46, 6.2), new THREE.MeshBasicMaterial({ color: 0x4a525c, map: rock, fog: false })); fl.rotation.x = -Math.PI / 2; fl.position.y = 0.04; g.add(fl);
     // boulders framing both mouths
     for (const sx of [-1, 1]) for (let i = 0; i < 9; i++) { const a = (i / 8) * Math.PI - 0.1, b = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), rm), s = 1.1 + r() * 1.5; b.scale.set(s * 1.1, s, s * 1.2); b.position.set(sx * (22.5 + r() * 2.2), 0.4 + Math.sin(a) * 4.2, Math.cos(a) * 4.6 + (r() - 0.5) * 1.5); b.rotation.set(r() * 3, r() * 3, r() * 3); g.add(b); }
     for (let i = 0; i < 16; i++) { const b = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), rm), s = 1 + r() * 2.4, a = r() * TAU; b.scale.set(s * 1.2, s * 0.8, s); b.position.set(Math.cos(a) * 24, 0.2 + r() * 3, Math.sin(a) * 13); b.rotation.set(r() * 3, r() * 3, r() * 3); g.add(b); }
     // glowing crystals along the walls
-    const mk = (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }), cg = new THREE.OctahedronGeometry(0.28, 0), CA = new THREE.InstancedMesh(cg, mk(0x69f0e0), 34), CB = new THREE.InstancedMesh(cg, mk(0xb18cff), 30), d = new THREE.Object3D(); let a1 = 0, b1 = 0;
-    for (let i = 0; i < 64; i++) { const x = -20 + r() * 40, ang = -0.5 + r() * 4.1, rr = 3.25, y = 1.7 + Math.sin(ang) * rr, z = Math.cos(ang) * rr; d.position.set(x, y, z); d.lookAt(x, 1.7, 0); d.rotateX(Math.PI / 2); const s = 0.7 + r() * 1.8; d.scale.set(s * 0.6, s * 1.6, s * 0.6); d.updateMatrix(); if (i % 2 === 0 && a1 < 34) CA.setMatrixAt(a1++, d.matrix); else if (b1 < 30) CB.setMatrixAt(b1++, d.matrix); }
+    const mk = (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), cg = new THREE.OctahedronGeometry(0.28, 0), CA = new THREE.InstancedMesh(cg, mk(0x69f0e0), 34), CB = new THREE.InstancedMesh(cg, mk(0xb18cff), 30), d = new THREE.Object3D(); let a1 = 0, b1 = 0;
+    for (let i = 0; i < 64; i++) { const x = -20 + r() * 40, ang = -0.5 + r() * 4.1, rr = 3.25, y = 1.7 + Math.sin(ang) * rr, z = Math.cos(ang) * rr; d.position.set(x, y, z); d.lookAt(x, 1.7, 0); d.rotateX(Math.PI / 2); const s = 0.3 + r() * 0.8; d.scale.set(s * 0.6, s * 1.6, s * 0.6); d.updateMatrix(); if (i % 2 === 0 && a1 < 34) CA.setMatrixAt(a1++, d.matrix); else if (b1 < 30) CB.setMatrixAt(b1++, d.matrix); }
     CA.count = a1; CB.count = b1; g.add(CA, CB);
     const gm = new THREE.SpriteMaterial({ map: this.glowTex(), color: 0x69f0e0, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), gm2 = gm.clone(); gm2.color.setHex(0xb18cff);
     for (let i = 0; i < 12; i++) { const s = new THREE.Sprite(i % 2 ? gm : gm2); s.scale.set(5, 5, 1); s.position.set(-18 + i * 3.3, 2.4 + r(), (r() - 0.5) * 5); g.add(s); }
