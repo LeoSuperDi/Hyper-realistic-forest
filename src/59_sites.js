@@ -6,6 +6,7 @@
 const Sites = {
   S: {}, win: [], t: 0, mist: [],
   plan() {
+    if (this.curve) return this.curve;   // deterministic: boot plans early so trees keep clear of the sites
     const C = POND, rad = Math.PI / 180, pol = (a, d) => new V3(C.x + Math.cos(a * rad) * d, 0, C.z + Math.sin(a * rad) * d);
     const wet = (x, z) => height(x, z) < waterAt(x, z) + 0.7;
     const slope = (x, z, r) => { let m = 0; const h0 = height(x, z); for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r]]) m = Math.max(m, Math.abs(height(x + dx, z + dz) - h0)); return m / r; };
@@ -25,6 +26,11 @@ const Sites = {
     return this.curve;
   },
   build() { this.house(); this.grave(); this.cave(); },
+  // called before the trees go in: keep the house, the graveyard and the cave hill clear
+  clearings() {
+    this.plan(); const S = this.S, out = new V3(S.house.p.x - POND.x, 0, S.house.p.z - POND.z).normalize(), hp = S.house.p.clone().addScaledVector(out, 14).addScaledVector(S.house.t, 7);
+    CLEARINGS.push({ x: hp.x, z: hp.z, r: 17 }, { x: S.grave.p.x, z: S.grave.p.z, r: 25 }, { x: S.cave.p.x, z: S.cave.p.z, r: 36 });
+  },
   // ---------------------------------------------------------------- shared bits
   rock() { if (this._rock) return this._rock; const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#6f6c66'; g.fillRect(0, 0, 256, 256); const r = mulberry32(7);
     for (let i = 0; i < 900; i++) { const v = 70 + r() * 70 | 0; g.fillStyle = `rgba(${v},${v - 2},${v - 6},${0.15 + r() * 0.3})`; g.beginPath(); g.ellipse(r() * 256, r() * 256, 2 + r() * 16, 1 + r() * 9, r() * 3, 0, TAU); g.fill(); }
@@ -81,7 +87,7 @@ const Sites = {
   cave() {
     const S = this.S.cave, P = S.p, t = S.t; let fy = -1e9; for (let s = -36; s <= 36; s += 3) fy = Math.max(fy, height(P.x + t.x * s, P.z + t.z * s)); S.floor = fy + 0.15; S.c = P.clone();
     const g = new THREE.Group(); g.position.set(P.x, S.floor, P.z); g.rotation.y = Math.atan2(-t.z, t.x); const rock = this.rock(), r = mulberry32(55);
-    const rm = new THREE.MeshStandardMaterial({ color: 0x77736c, roughness: 1, map: rock, emissive: 0x1d2a38, emissiveIntensity: 0.9 }), geo = new THREE.SphereGeometry(1, 26, 16), pa = geo.attributes.position;
+    const rm = new THREE.MeshStandardMaterial({ color: 0x77736c, roughness: 1, map: rock, emissive: 0x0d131a, emissiveIntensity: 0.6 }), geo = new THREE.SphereGeometry(1, 26, 16), pa = geo.attributes.position;
     for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i), n = 1 + 0.12 * Math.sin(x * 5 + z * 3) + 0.08 * Math.sin(y * 7 + x * 2) + 0.06 * Math.sin(z * 9); pa.setXYZ(i, x * n, y * n, z * n); } geo.computeVertexNormals();
     rock.repeat.set(5, 2); const mound = new THREE.Mesh(geo, rm); mound.scale.set(30, 10.5, 17); mound.position.y = -0.6; g.add(mound);
     const tb = new THREE.MeshBasicMaterial({ color: 0x7a8794, map: rock, side: THREE.BackSide, fog: false }), tun = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 46, 18, 1, true), tb); tun.rotation.z = Math.PI / 2; tun.position.y = 1.7; g.add(tun);
@@ -112,5 +118,7 @@ const Sites = {
     for (const m of this.win) m.emissiveIntensity = 0.25 + 0.45 * (0.5 + 0.5 * Math.sin(t * 3.1) * Math.sin(t * 7.3 + 1)) * (Math.sin(t * 0.7) > -0.6 ? 1 : 0.1);
     for (const s of this.mist) { const u = s.userData; s.position.x = u.b.x + Math.sin(t * 0.07 + u.ph) * 3; s.position.z = u.b.z + Math.cos(t * 0.06 + u.ph) * 3; }
     const G = this.S.grave; if (G && G.glow) G.glow.material.opacity = 0.1 + 0.08 * Math.sin(t * 1.7);
+    // keep grass out of the tunnel: the grass shader's clear zone sits on the cave while the camera is near it
+    const K = this.S.cave; if (K && K.c && !Cutscene.active) { const cp = camera.position, near = (cp.x - K.c.x) ** 2 + (cp.z - K.c.z) ** 2 < 4900; U.clear.value.set(K.c.x, K.floor, K.c.z, near ? 26 : 0); }
   },
 };

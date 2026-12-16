@@ -60,11 +60,12 @@ function noise3(x, y, z) { return (vnoise(x + z * 1.7, y - z * 2.3) + vnoise(y *
 // rising to the Greyhorn Peaks in the north, heather highlands in the north-west,
 // a river that falls into Kingfisher Gorge and runs south into Glassmere Lake,
 // Mistfen Marsh in the south-west, and the Elder Grove at the heart.
+const NEWMAP = true;   // Ghost Lens: Ashvale, a small enclosed valley instead of the old wilderness
 const WORLD = 1000, HALF = WORLD / 2, PLAY = HALF - 45;
 const START = { x: -330, z: 20 };
 const POND = { x: -150, z: 140, r: 26, level: 0 };
-const LAKE = { x: 190, z: 305, r: 118, level: 0 };
-const MARSH = { x: -240, z: 300, r: 190, level: 0 };
+const LAKE = NEWMAP ? { x: 9000, z: 9000, r: 1, level: 0 } : { x: 190, z: 305, r: 118, level: 0 };
+const MARSH = NEWMAP ? { x: 9000, z: -9000, r: 190, level: 0 } : { x: -240, z: 300, r: 190, level: 0 };
 const pathZ = (x) => 30 * Math.sin(x * 0.007) + 12 * Math.sin(x * 0.021 + 1.3) + 4 * Math.sin(x * 0.06 + 0.4);
 const pathDist = (x, z) => Math.abs(z - pathZ(x)) / Math.sqrt(1 + Math.pow(0.21 * Math.cos(x * 0.007) + 0.252 * Math.cos(x * 0.021 + 1.3) + 0.24 * Math.cos(x * 0.06 + 0.4), 2));
 // domain-warped region coordinates so borders wander naturally
@@ -94,13 +95,24 @@ const CAVES = [
   { name: 'Hollow Hill', x: -232, z: -118, ang: -2.2, len: 42, room: 9.5, hill: 18 },
   { name: 'Behind the Falls', fall: true, len: 30, room: 8, hill: 0 },
 ];
-const SINKHOLES = [{ x: 120, z: -60, r: 9, d: 12 }, { x: -60, z: 240, r: 7, d: 9 }, { x: -380, z: -210, r: 8, d: 11 }];
+const SINKHOLES = [{ x: 120, z: -60, r: 9, d: 12 }, { x: -60, z: 240, r: 7, d: 9 }, { x: -380, z: -210, r: 8, d: 11 }].map((q) => (NEWMAP ? { ...q, x: q.x + 9000 } : q));
 
 // the river: from snowmelt in the peaks, over the falls, through the gorge, into the lake
 const RIVER = { pts: [], grid: new Map(), fall: null };
 const RIVER_CTRL = [[330, -470], [300, -385], [278, -300], [268, -232], [252, -172], [236, -112], [242, -30], [270, 42], [262, 120], [232, 190], [206, 238]];
 
+// the line where Ashvale's ridges start to climb, by angle round the pond
+const valleyRim = (a) => 250 + 30 * Math.sin(a * 3 + 1) + 22 * Math.sin(a * 5 + 4);
+// Ashvale: low rolling hills round the pond, a ring of ridges that shuts the valley in, nothing beyond
+function valleyHeight(x, z) {
+  const dx = x - POND.x, dz = z - POND.z, d = Math.hypot(dx, dz), a = Math.atan2(dz, dx);
+  const hills = (fbm(x * 0.006 + 20, z * 0.006 - 9, 4) - 0.5) * 16 + (fbm(x * 0.021 - 5, z * 0.021 + 13, 3) - 0.5) * 3.2;
+  const rim = valleyRim(a);
+  const wall = smoothstep(rim - 40, rim + 90, d) * (46 + 34 * fbm(x * 0.01 + 7, z * 0.01 + 2, 3)) + smoothstep(rim + 90, rim + 400, d) * 140;
+  return 4 + hills * smoothstep(0, 60, d) * 0.9 + wall + (1 - smoothstep(0, 80, d)) * 1.5;
+}
 function landHeight(x, z) {
+  if (NEWMAP) return valleyHeight(x, z);
   // everything except water carving (used to work out where water can sit)
   let h = rawHeight(x, z);
   const al = alpine(x, z);
@@ -117,7 +129,7 @@ function landHeight(x, z) {
   return h;
 }
 function buildRiver() {
-  const curve = new THREE.CatmullRomCurve3(RIVER_CTRL.map(([x, z]) => new V3(x, 0, z)), false, 'centripetal');
+  const curve = new THREE.CatmullRomCurve3(RIVER_CTRL.map(([x, z]) => new V3(x + (NEWMAP ? 9000 : 0), 0, z)), false, 'centripetal');   // Ashvale: the river runs far outside the valley
   const total = curve.getLength(), n = Math.ceil(total / 2);
   let run = Infinity, fallS = null;
   const fp = new V3(252, 0, -172);
@@ -240,7 +252,16 @@ const REGIONS = [
   ['Greenhollow', (x, z) => Math.hypot(x - START.x, z - START.z) < 130],
   ['The Long Road', () => true],
 ];
-const regionAt = (x, z) => REGIONS.find(([, f]) => f(x, z))[0];
+// Ashvale: the valley's own places, named as you ride into them
+const nearSite = (k, r) => (x, z) => { const q = Sites.S && Sites.S[k]; return !!q && Math.hypot(x - q.p.x, z - q.p.z) < r; };
+const REGIONS_NEW = [
+  ['Marrow House', nearSite('house', 42)],
+  ['Hollow Rest', nearSite('grave', 40)],
+  ['The Deep Hollow', nearSite('cave', 44)],
+  ['Orchard Pond', (x, z) => Math.hypot(x - POND.x, z - POND.z) < POND.r + 46],
+  ['Ashvale', () => true],
+];
+const regionAt = (x, z) => (NEWMAP ? REGIONS_NEW : REGIONS).find(([, f]) => f(x, z))[0];
 // surface level of any water here (or -Infinity)
 function waterAt(x, z) {
   let w = -Infinity;

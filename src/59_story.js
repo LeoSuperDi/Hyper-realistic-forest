@@ -89,21 +89,23 @@ const Story = {
   // ---------------------------------------------------------------- the old map + story intro
   mapSvg() {
     const pts = []; for (let i = 0; i <= 140; i++) pts.push(Sites.curve.getPointAt(i / 140));
-    const all = [...pts, ...Object.values(Sites.S).filter((q) => q && q.p).map((q) => q.p)], x0 = Math.min(...all.map((q) => q.x)) - 30, x1 = Math.max(...all.map((q) => q.x)) + 30, z0 = Math.min(...all.map((q) => q.z)) - 30, z1 = Math.max(...all.map((q) => q.z)) + 30;
+    const ring = []; for (let i = 0; i < 72; i++) { const an = i / 72 * TAU, d = valleyRim(an) - 10; ring.push({ x: POND.x + Math.cos(an) * d, z: POND.z + Math.sin(an) * d, an }); }
+    const all = [...pts, ...ring, ...Object.values(Sites.S).filter((q) => q && q.p).map((q) => q.p)], x0 = Math.min(...all.map((q) => q.x)) - 30, x1 = Math.max(...all.map((q) => q.x)) + 30, z0 = Math.min(...all.map((q) => q.z)) - 30, z1 = Math.max(...all.map((q) => q.z)) + 30;
     const W = 640, H = Math.round(W * (z1 - z0) / (x1 - x0)), X = (x) => ((x - x0) / (x1 - x0) * W).toFixed(1), Z = (z) => ((z - z0) / (z1 - z0) * H).toFixed(1);
     const path = pts.map((q, i) => (i ? 'L' : 'M') + X(q.x) + ' ' + Z(q.z)).join(' ') + 'Z';
-    const mark = (k, label, draw) => { const q = Sites.S[k]; if (!q || !q.p) return ''; const x = X(q.p.x), z = Z(q.p.z); return `<g transform="translate(${x} ${z})">${draw}<text y="34" text-anchor="middle" class="ml">${label}</text></g>`; };
-    const trees = []; const rr = mulberry32(5); for (let i = 0; i < 70; i++) { const a = rr() * TAU, d = 40 + rr() * 260, x = POND.x + Math.cos(a) * d, z = POND.z + Math.sin(a) * d; if (x < x0 + 6 || x > x1 - 6 || z < z0 + 6 || z > z1 - 6) continue; trees.push(`<path d="M${X(x)} ${+Z(z) - 9} l6 12 h-12z" fill="#5b4a2a" opacity=".35"/>`); }
+    const mark = (k, label, draw) => { const q = Sites.S[k]; if (!q || !q.p) return ''; const x = X(q.p.x), z = Z(q.p.z); return `<g transform="translate(${x} ${z}) scale(1.7)">${draw}<text y="34" text-anchor="middle" class="ml">${label}</text></g>`; };
+    const trees = []; const rr = mulberry32(5); for (let i = 0; i < 70; i++) { const a = rr() * TAU, d = 40 + rr() * 260, x = POND.x + Math.cos(a) * d, z = POND.z + Math.sin(a) * d; if (x < x0 + 6 || x > x1 - 6 || z < z0 + 6 || z > z1 - 6 || d > valleyRim(a) - 30) continue; trees.push(`<path d="M${X(x)} ${+Z(z) - 9} l6 12 h-12z" fill="#5b4a2a" opacity=".35"/>`); }
+    const hills = ring.map((q, i) => { const x = +X(q.x), z = +Z(q.z), ox = Math.cos(q.an) * 9, oz = Math.sin(q.an) * 9; return `<path d="M${(x - oz * 0.9).toFixed(1)} ${(z + ox * 0.9).toFixed(1)} L${(x + ox).toFixed(1)} ${(z + oz).toFixed(1)} L${(x + oz * 0.9).toFixed(1)} ${(z - ox * 0.9).toFixed(1)}" fill="none" stroke="#5b4a2a" stroke-width="1.6" opacity=".7"/>`; }).join('');
     const start = pts[0];
-    return `<svg viewBox="0 0 ${W} ${H}" style="display:block;margin:0 auto;max-height:54vh;width:auto;max-width:100%"><defs><filter id="rough"><feTurbulence baseFrequency=".035" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="3"/></filter></defs>
-      <g filter="url(#rough)" font-family="Caveat, cursive">${trees.join('')}
+    return `<svg viewBox="0 0 ${W} ${H}" style="display:block;margin:0 auto;max-height:60vh;width:auto;max-width:100%"><defs><filter id="rough"><feTurbulence baseFrequency=".035" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="3"/></filter></defs>
+      <g filter="url(#rough)" font-family="Caveat, cursive">${hills}${trees.join('')}
       <ellipse cx="${X(POND.x)}" cy="${Z(POND.z)}" rx="${(POND.r / (x1 - x0) * W).toFixed(1)}" ry="${(POND.r / (z1 - z0) * H).toFixed(1)}" fill="#7d9aa0" opacity=".55" stroke="#4d6a72" stroke-width="2"/>
-      <text x="${X(POND.x)}" y="${Z(POND.z) + 4}" text-anchor="middle" class="ml" fill="#2d4a52">Orchard Pond</text>
+      <text x="${X(POND.x)}" y="${+Z(POND.z) + 10}" text-anchor="middle" class="ml" style="font-size:30px" fill="#2d4a52">Orchard Pond</text>
       <path d="${path}" fill="none" stroke="#7a2d1c" stroke-width="2.4" stroke-dasharray="7 6" stroke-linecap="round"/>
       ${mark('house', 'Marrow House', '<path d="M-13 8 v-14 l13-10 l13 10 v14z" fill="#3a2a16"/><rect x="-3" y="0" width="6" height="8" fill="#e9d9a8"/>')}
       ${mark('grave', 'Hollow Rest', '<path d="M-3 12 v-24 M-10 -5 h14" stroke="#3a2a16" stroke-width="4" fill="none" stroke-linecap="round"/>')}
       ${mark('cave', 'The Deep Hollow', '<path d="M-16 10 q0 -26 16 -26 q16 0 16 26z" fill="#3a2a16"/><path d="M-7 10 q0 -13 7 -13 q7 0 7 13z" fill="#e9d9a8"/>')}
-      <g transform="translate(${X(start.x)} ${Z(start.z)})"><circle r="6" fill="#c0392b"/><text y="-12" text-anchor="middle" class="ml">start</text></g>
+      <g transform="translate(${X(start.x)} ${Z(start.z)}) scale(1.6)"><circle r="6" fill="#c0392b"/><text x="10" y="6" text-anchor="start" class="ml" style="text-anchor:start">start</text></g>
       <g transform="translate(${W - 50} 54)"><circle r="28" fill="none" stroke="#3a2a16" stroke-width="2"/><path d="M0 -26 L6 0 L0 26 L-6 0z" fill="#3a2a16"/><text y="-32" text-anchor="middle" class="ml">N</text></g></g></svg>`;
   },
   intro(onlyMap) {
@@ -120,7 +122,7 @@ const Story = {
     const PAGES = onlyMap ? [{ t: "The Keeper's Map", map: 1, b: 'Close' }] : [
       { t: 'The Great Fire', x: 'Three summers ago the fire came down the valley and took the orchard, the old house and half the wood. It took the quiet, too. The animals that burned did not go. They stayed where they had been happiest, and they cannot rest.', b: 'Next' },
       { t: 'The Lens', x: 'I am Ilse Marrow, the last Keeper. I made this lens from my mother\'s spectacles and a lantern glass. Through it you can see them. Raise it, hold one in the ring until it clears, and let it go. That is all rest is: being seen.', b: 'Next' },
-      { t: "The Keeper's Map", map: 1, x: 'My old map of the valley. The red line is the road round the pond. The house, the graveyard and the cave are where the lost things gather. Press M any time to read it again.', b: 'Begin the ride' }];
+      { t: "The Keeper's Map", map: 1, x: 'My old map of Ashvale. The ridges shut it in on every side. The red line is the road round the pond. The house, the graveyard and the cave are where the lost things gather. Press M any time to read it again.', b: 'Begin the ride' }];
     let i = 0; const el = this.introEl, draw = () => { const P = PAGES[i]; el.innerHTML = `<div class="pg"><h2>${P.t.toUpperCase()}</h2>${P.map ? this.mapSvg() : ''}${P.x ? `<div>${P.x}</div>` : ''}${i === 0 && !onlyMap ? '<div class="sig">— Ilse Marrow, Keeper</div>' : ''}<button>${P.b}</button><div class="dots">${PAGES.map((_, k) => (k === i ? '●' : '○')).join(' ')}</div></div>`; el.querySelector('button').onclick = () => { if (i < PAGES.length - 1) { i++; draw(); } else this.endIntro(); }; };
     this._wasPaused = Snap.paused; Snap.paused = true; if (document.pointerLockElement) document.exitPointerLock(); el.style.display = 'flex'; draw();
   },

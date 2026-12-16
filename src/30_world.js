@@ -132,8 +132,8 @@ function makeSky() {
         col += sunCol * up * (pow(sd, 6.0) * 0.5 + pow(sd, 60.0) * 1.2 + smoothstep(0.9993, 0.99965, sd) * 40.0) * 0.35;
         // stars and the moon
         if (night > 0.01) {
-          vec3 g = floor(d * 260.0); float st = step(0.9965, h13(g)) * (0.6 + 0.4 * sin(time * 3.0 + h13(g + 7.0) * 40.0));
-          col += vec3(0.85, 0.9, 1.0) * st * night * smoothstep(0.0, 0.2, d.y) * 1.6;
+          vec3 g = floor(d * ${NEWMAP ? '560.0' : '260.0'}); float st = step(${NEWMAP ? '0.9988' : '0.9965'}, h13(g)) * (0.6 + 0.4 * sin(time * 3.0 + h13(g + 7.0) * 40.0));
+          col += vec3(0.85, 0.9, 1.0) * st * night * smoothstep(${NEWMAP ? '0.12, 0.45' : '0.0, 0.2'}, d.y) * ${NEWMAP ? '0.9' : '1.6'};
           float md = dot(d, moonDir);
           col += vec3(0.9, 0.92, 1.0) * (smoothstep(0.9996, 0.99975, md) * 6.0 + pow(max(md, 0.0), 80.0) * 0.25) * night;
         }
@@ -662,7 +662,7 @@ function populate(tex) {
     if (!forced) {
       // same draw as before; a cheap upper bound on the keep-probability throws most cells out before the costly terrain/biome lookups
       const r1 = rng();
-      if (r1 > smoothstep(0.3, 0.55, dens + elder(x, z) * 0.2) * 0.95) continue;
+      if (r1 > smoothstep(0.3, 0.55, dens + elder(x, z) * 0.2) * 0.95 * (NEWMAP ? 0.32 : 1)) continue;
       rk = rocky(x, z); og = oldgrowth(x, z); mw = marshW(x, z); y = height(x, z); treeline = smoothstep(92, 62, y);
       if (r1 > smoothstep(0.3, 0.55, dens + og * 0.2) * 0.95 * (1 - rk * 0.88) * (1 - mw * 0.82) * treeline * (1 - startClear(x, z))) continue;
     } else { rk = rocky(x, z); og = oldgrowth(x, z); mw = marshW(x, z); y = height(x, z); treeline = smoothstep(92, 62, y); }
@@ -677,6 +677,7 @@ function populate(tex) {
     else if (rng() < b && pdist > 4.2) kind = 'spruce';
     else if (mw > 0.2 || Math.hypot(x - POND.x, z - POND.z) < POND.r + 30 || rng() < 0.28) kind = 'birch';
     else kind = 'oak';
+    if (NEWMAP && kind !== 'snag' && rng() < 0.9) kind = 'snag';   // the fire took most of them
     const v = Math.floor(rng() * tf[kind].length);
     const s = (0.8 + rng() * 0.45) * (kind === 'oak' ? 1 + og * 0.6 : 1) * (1 - rk * 0.35) * lerp(0.55, 1, treeline) * (1 - gz2 * 0.15);
     const rot = rng() * TAU;
@@ -703,8 +704,9 @@ function populate(tex) {
     let fern = false;
     // upper bound first (og2 <= elder, 1 - rk2*0.9 <= 1); the exact value only for the few cells that could still be ferns
     if (r1 < Math.max(fz, elder(x, z) * 0.8)) { const og2 = oldgrowth(x, z), rk2 = rocky(x, z); fern = r1 < Math.max(fz, og2 * 0.8) * (1 - rk2 * 0.9); }
+    if (fern && NEWMAP && rng() > 0.35) continue;   // Ashvale: the fire thinned the undergrowth
     if (fern) ff[Math.floor(rng() * ff.length)].add(x, height(x, z) - 0.05, z, rng() * TAU, 0.7 + rng() * 0.7);
-    else if (rng() < 0.035 * sd) bf[Math.floor(rng() * bf.length)].add(x, height(x, z), z, rng() * TAU, 0.7 + rng() * 0.8, 0.6 + rng() * 0.6);
+    else if (rng() < 0.035 * sd * (NEWMAP ? 0.4 : 1)) bf[Math.floor(rng() * bf.length)].add(x, height(x, z), z, rng() * TAU, 0.7 + rng() * 0.8, 0.6 + rng() * 0.6);
   }
   bf.concat(ff).forEach((f) => FIELDS.push(f)); tk('pop:undergrowth');
 

@@ -43,6 +43,7 @@ async function boot() {
   tk('makeCaves');
   await progress('Growing the forest…');
   computeSites();
+  if (SNAP) Sites.clearings();
   tk('computeSites');
   populate(tex);
   tk('populate');
@@ -73,7 +74,7 @@ async function boot() {
   tk('placeCampGear');
   setupSleepSpots();
   tk('setupSleepSpots');
-  Challenges.init();
+  if (!NEWMAP) Challenges.init();   // the old marker posts belong to the old wilderness
   tk('Challenges.init');
   Combat.init();
   tk('Combat.init');

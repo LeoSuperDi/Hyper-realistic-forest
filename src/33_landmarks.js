@@ -218,6 +218,7 @@ function updateCampfires(t) {
 }
 
 function buildLandmarks() {
+  if (NEWMAP) { FireLight.init(); return; }   // Ashvale has its own places (Sites); none of the old wilderness landmarks
   // the ride never leaves the pond valley: skip what lies beyond sight (~400 m)
   const vis = (s) => !SNAP || Math.hypot(s.x - POND.x, s.z - POND.z) < 400;
   buildTower(SITES.tower); buildElder(SITES.elder); buildCircle(SITES.circle); buildCabin(SITES.cabin);
@@ -239,7 +240,7 @@ const Discovery = {
     const cx = Math.floor(p.x / 25), cz = Math.floor(p.z / 25), ck = cx * 100003 + cz;
     if (ck !== this._ck) { this._ck = ck; this.visited.add(`${cx},${cz}`); }
     if (this.t < 0.5) return; this.t = 0;
-    for (const k in SITES) {
+    if (!NEWMAP) for (const k in SITES) {
       const s = SITES[k]; if (this.found[k]) continue;
       const d = Math.hypot(p.x - s.x, p.z - s.z);
       if (d < (s.far || Math.max(16, s.r + 10))) { this.found[k] = true; if (k !== 'camp') { this.title(s.name, 'discovered'); Tutorial.event('named'); Guide.progress(); } }
