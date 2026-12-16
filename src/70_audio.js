@@ -124,7 +124,13 @@ const Audio_ = {
   toggleMute() { if (!this.ctx) return; this.muted = !this.muted; this.master.gain.value = this.muted ? 0 : 0.8; toast(this.muted ? 'Sound off (M)' : 'Sound on (M)', 1200); },
   update() {
     if (!this.ctx) return;
-    const l = this.ctx.listener, p = camera.position, f = new V3(0, 0, -1).applyQuaternion(camera.quaternion);
-    if (l.positionX) { l.positionX.value = p.x; l.positionY.value = p.y; l.positionZ.value = p.z; l.forwardX.value = f.x; l.forwardY.value = f.y; l.forwardZ.value = f.z; l.upX.value = 0; l.upY.value = 1; l.upZ.value = 0; }
+    const l = this.ctx.listener, p = camera.position, f = (this._lf || (this._lf = new V3())).set(0, 0, -1).applyQuaternion(camera.quaternion);
+    if (l.positionX) {
+      // AudioParam writes cross to the audio thread: only send what moved
+      const c = this._lc || (this._lc = [NaN, NaN, NaN, NaN, NaN, NaN]);
+      if (Math.abs(p.x - c[0]) > 1e-3 || Math.abs(p.y - c[1]) > 1e-3 || Math.abs(p.z - c[2]) > 1e-3) { c[0] = p.x; c[1] = p.y; c[2] = p.z; l.positionX.value = p.x; l.positionY.value = p.y; l.positionZ.value = p.z; }
+      if (Math.abs(f.x - c[3]) > 1e-3 || Math.abs(f.y - c[4]) > 1e-3 || Math.abs(f.z - c[5]) > 1e-3) { c[3] = f.x; c[4] = f.y; c[5] = f.z; l.forwardX.value = f.x; l.forwardY.value = f.y; l.forwardZ.value = f.z; }
+      if (!this._lu) { this._lu = 1; l.upX.value = 0; l.upY.value = 1; l.upZ.value = 0; }
+    }
   },
 };

@@ -34,19 +34,21 @@ const INTERACTS = []; // { pos, r, label(), act(), ok() }
 const Interact = {
   cur: null,
   update() {
-    const cam = camera.position, fwd = new V3(0, 0, -1).applyQuaternion(camera.quaternion);
+    const cam = camera.position, fwd = this._f || (this._f = new V3()), to = this._to || (this._to = new V3());
+    fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
     let best = null, bs = -1;
     if (!player.notebook && !Cutscene.active && !Intro.active && !Sleep.open) for (const it of INTERACTS) {
       if (it.done || (it.ok && !it.ok())) continue;
-      const to = it.pos.clone().sub(cam), d = to.length();
-      if (d > (it.r || 2.6)) continue;
-      const fac = to.normalize().dot(fwd);
+      const rr = it.r || 2.6, dx = it.pos.x - cam.x, dy = it.pos.y - cam.y, dz = it.pos.z - cam.z, d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 > rr * rr) continue;
+      to.set(dx, dy, dz).normalize();
+      const fac = to.dot(fwd);
       if (fac > 0.72 && fac > bs) { bs = fac; best = it; }
     }
     this.cur = best;
-    const pr = $('prompt');
-    pr.style.opacity = best ? 1 : 0;
-    if (best) pr.innerHTML = `<span class="k">E</span> ${typeof best.label === 'function' ? best.label() : best.label}`;
+    const op = best ? 1 : 0, pr = this._pr || (this._pr = $('prompt'));
+    if (this._op !== op) { this._op = op; pr.style.opacity = op; }
+    if (best) { const h = `<span class="k">E</span> ${typeof best.label === 'function' ? best.label() : best.label}`; if (this._h !== h) { this._h = h; pr.innerHTML = h; } }
   },
   use() { if (this.cur) this.cur.act(this.cur); },
 };

@@ -208,7 +208,7 @@ function makeClutter() {
     const cap = o.cap;
     fadePatch(mat, o.R, name);
     const im = new THREE.InstancedMesh(geo, mat, cap);
-    im.count = 0; im.frustumCulled = false; im.castShadow = !!o.shadow; im.receiveShadow = true;
+    im.count = 0; im.frustumCulled = false; im.castShadow = !!o.shadow; im.receiveShadow = true; im.matrixAutoUpdate = false;
     im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
     scene.add(im);
     const shells = [];
@@ -226,7 +226,7 @@ function makeClutter() {
       fadePatch(sm2, o.R, 'pile' + name + i);
       const sim = new THREE.InstancedMesh(geo, sm2, cap);
       sim.instanceMatrix = im.instanceMatrix; sim.instanceColor = im.instanceColor;
-      sim.count = 0; sim.frustumCulled = false; sim.receiveShadow = true;
+      sim.count = 0; sim.frustumCulled = false; sim.receiveShadow = true; sim.matrixAutoUpdate = false;
       scene.add(sim); shells.push(sim);
     }
     CLUTTER.types.push(Object.assign({ name, im, shells, salt: CLUTTER.types.length * 7919 + 13 }, o));
@@ -255,42 +255,63 @@ function makeClutter() {
   T('worms', wormGeo(), std(0.25), { R: 9, cell: 2.5, cap: 120, s: [0.8, 1.3],
     prob: (c) => (c.path < 1.6 ? 0.18 : 0.03) + (c.pond < 5 && c.pond > 0 ? 0.25 : 0) });
 }
+const _cm = new THREE.Matrix4(), _cq = new THREE.Quaternion(), _cqy = new THREE.Quaternion(), _cs = new V3(), _cpos = new V3(), _cn = new V3(), _cup = new V3(0, 1, 0), _ccol = new THREE.Color(), _ctl = new V3(), _cctx = {};
+// Rebuilt in row slices spread over several frames into back buffers that are swapped in per type when complete,
+// so crossing the 2.5 m threshold never costs one big hitch. A far jump / quality change rebuilds at once.
 function updateClutter(p) {
-  if (Math.hypot(p.x - CLUTTER.last.x, p.z - CLUTTER.last.z) < 2.5) return;
-  CLUTTER.last.copy(p);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), qy = new THREE.Quaternion(), s = new V3(), pos = new V3(), n = new V3(), up = new V3(0, 1, 0), col = new THREE.Color();
-  const ctx = {};
-  for (const T of CLUTTER.types) {
-    const arr = T.im.instanceMatrix.array, carr = T.im.instanceColor.array;
-    let c = 0;
-    const R = T.R * U.clutterScale.value, C = T.cell, i0 = Math.floor((p.x - R) / C), i1 = Math.ceil((p.x + R) / C), j0 = Math.floor((p.z - R) / C), j1 = Math.ceil((p.z + R) / C);
-    for (let i = i0; i <= i1 && c < T.cap; i++) for (let j = j0; j <= j1 && c < T.cap; j++) {
-      const h1 = hash2(i + T.salt, j), h2 = hash2(j - T.salt, i + 3), h3 = hash2(i * 3 + T.salt, j * 5 - 1), h4 = hash2(i - 11, j + T.salt * 2);
-      const x = (i + h1) * C, z = (j + h2) * C;
-      if ((x - p.x) ** 2 + (z - p.z) ** 2 > R * R) continue;
-      ctx.path = pathDist(x, z);
-      const wet = wm(WM.c, WM.cn, x, z, 2), bankR = wm(WM.c, WM.cn, x, z, 0);
-      if (wet > 0.85 || x > 345) continue;             // underwater / the Cinderlands
-      ctx.pond = wet > 0.25 ? 2 : 9;                   // a shore
-      ctx.dens = wm(WM.a, WM.n, x, z, 1); ctx.conifer = wm(WM.a, WM.n, x, z, 0); ctx.meadow = wm(WM.a, WM.n, x, z, 2);
-      ctx.rocky = Math.max(wm(WM.b, WM.n, x, z, 0), wm(WM.b, WM.n, x, z, 3) * 0.8, bankR * 0.6); ctx.og = wm(WM.b, WM.n, x, z, 1);
-      ctx.moss = Math.max(wm(WM.a, WM.n, x, z, 3), ctx.og * 0.7, wm(WM.b, WM.n, x, z, 2) * 0.6);
-      if (heightFast(x, z) > 100) continue;           // snowfields
-      if (h3 > T.prob(ctx)) continue;
-      const y = heightFast(x, z);
-      normalFast(x, z, n);
-      if (T.tilt) n.lerp(new V3(h1 - 0.5, 1, h2 - 0.5).normalize(), T.tilt);
-      q.setFromUnitVectors(up, n); qy.setFromAxisAngle(up, h4 * TAU); q.multiply(qy);
-      const sc = lerp(T.s[0], T.s[1], h3 * 0.5 + h1 * 0.5);
-      if (T.aniso) s.set(sc, 0.6 + sc * 0.6, 0.6 + sc * 0.6); else s.set(sc, sc * (T.flat ? 1 : 0.8 + h2 * 0.4), sc);
-      pos.set(x, y - (T.sink ? sc * T.sink : 0.005), z);
-      m.compose(pos, q, s); m.toArray(arr, c * 16);
-      const k = T.color ? lerp(T.color[0], T.color[1], h2) : 1;
-      col.setRGB(k, k, k); col.toArray(carr, c * 3);
-      c++;
-    }
-    T.im.count = c;
-    for (const a of [T.im.instanceMatrix, T.im.instanceColor]) { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(16, c * (a === T.im.instanceMatrix ? 16 : 3))); a.needsUpdate = true; }
-    for (const sh of T.shells) sh.count = c;
+  let job = CLUTTER.job;
+  if (!job) {
+    const dd = Math.hypot(p.x - CLUTTER.last.x, p.z - CLUTTER.last.z);
+    if (dd < 2.5) return;
+    CLUTTER.last.copy(p);
+    job = CLUTTER.job = { px: p.x, pz: p.z, ti: 0, i: null, c: 0, sync: dd > 40 };
   }
+  const t0 = performance.now(), px = job.px, pz = job.pz, ctx = _cctx, m = _cm, q = _cq, qy = _cqy, s = _cs, pos = _cpos, n = _cn, up = _cup, col = _ccol;
+  while (job.ti < CLUTTER.types.length) {
+    const T = CLUTTER.types[job.ti];
+    if (!T.mbuf) { T.mbuf = new Float32Array(T.im.instanceMatrix.array.length); T.cbuf = new Float32Array(T.im.instanceColor.array.length); }
+    const arr = T.mbuf, carr = T.cbuf;
+    const R = T.R * U.clutterScale.value, C = T.cell;
+    if (job.i === null) { job.i = Math.floor((px - R) / C); job.c = 0; }
+    const i1 = Math.ceil((px + R) / C), j0 = Math.floor((pz - R) / C), j1 = Math.ceil((pz + R) / C);
+    let c = job.c;
+    while (job.i <= i1 && c < T.cap) {
+      const i = job.i++;
+      for (let j = j0; j <= j1 && c < T.cap; j++) {
+        const h1 = hash2(i + T.salt, j), h2 = hash2(j - T.salt, i + 3), h3 = hash2(i * 3 + T.salt, j * 5 - 1), h4 = hash2(i - 11, j + T.salt * 2);
+        const x = (i + h1) * C, z = (j + h2) * C;
+        if ((x - px) ** 2 + (z - pz) ** 2 > R * R) continue;
+        ctx.path = pathDist(x, z);
+        const wet = wm(WM.c, WM.cn, x, z, 2), bankR = wm(WM.c, WM.cn, x, z, 0);
+        if (wet > 0.85 || x > 345) continue;             // underwater / the Cinderlands
+        ctx.pond = wet > 0.25 ? 2 : 9;                   // a shore
+        ctx.dens = wm(WM.a, WM.n, x, z, 1); ctx.conifer = wm(WM.a, WM.n, x, z, 0); ctx.meadow = wm(WM.a, WM.n, x, z, 2);
+        ctx.rocky = Math.max(wm(WM.b, WM.n, x, z, 0), wm(WM.b, WM.n, x, z, 3) * 0.8, bankR * 0.6); ctx.og = wm(WM.b, WM.n, x, z, 1);
+        ctx.moss = Math.max(wm(WM.a, WM.n, x, z, 3), ctx.og * 0.7, wm(WM.b, WM.n, x, z, 2) * 0.6);
+        const y = heightFast(x, z);
+        if (y > 100) continue;                           // snowfields
+        if (h3 > T.prob(ctx)) continue;
+        normalFast(x, z, n);
+        if (T.tilt) n.lerp(_ctl.set(h1 - 0.5, 1, h2 - 0.5).normalize(), T.tilt);
+        q.setFromUnitVectors(up, n); qy.setFromAxisAngle(up, h4 * TAU); q.multiply(qy);
+        const sc = lerp(T.s[0], T.s[1], h3 * 0.5 + h1 * 0.5);
+        if (T.aniso) s.set(sc, 0.6 + sc * 0.6, 0.6 + sc * 0.6); else s.set(sc, sc * (T.flat ? 1 : 0.8 + h2 * 0.4), sc);
+        pos.set(x, y - (T.sink ? sc * T.sink : 0.005), z);
+        m.compose(pos, q, s); m.toArray(arr, c * 16);
+        const k = T.color ? lerp(T.color[0], T.color[1], h2) : 1;
+        col.setRGB(k, k, k); col.toArray(carr, c * 3);
+        c++;
+      }
+      if (!job.sync && performance.now() - t0 > 1.2) { job.c = c; return; }
+    }
+    // this type is complete: swap the back buffers in
+    const im = T.im, ma = im.instanceMatrix, ca = im.instanceColor, om = ma.array, oc = ca.array;
+    ma.array = arr; ca.array = carr; T.mbuf = om; T.cbuf = oc;
+    im.count = c;
+    for (const a of [ma, ca]) { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(16, c * (a === ma ? 16 : 3))); a.needsUpdate = true; }
+    for (const sh of T.shells) sh.count = c;
+    job.ti++; job.i = null;
+    if (!job.sync && performance.now() - t0 > 1.2) return;
+  }
+  CLUTTER.job = null;
 }

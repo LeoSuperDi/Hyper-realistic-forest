@@ -99,14 +99,14 @@ function setupRenderer() {
   hemi = new THREE.HemisphereLight(new THREE.Color(0.55, 0.66, 0.72), new THREE.Color(0.22, 0.19, 0.13), 0.8);
   scene.add(hemi);
 }
+const _sunC = new V3(), _sunO = new V3(), _sunN = new V3(), _sunUp = new V3(0, 1, 0), _sunLV = new THREE.Matrix4(), _sunInv = new THREE.Matrix4();
 function updateSun(p) {
   // keep the shadow frustum centred on the player, snapped to shadow texels
-  const S = 150 / 4096;
-  const c = p.clone();
+  const S = 150 / 4096, c = _sunC.copy(p);
   const L = DayNight.lightDir || SUN_DIR;
-  const lightView = new THREE.Matrix4().lookAt(new V3(), L.clone().negate(), new V3(0, 1, 0));
-  const inv = lightView.clone().invert();
-  c.applyMatrix4(inv); c.x = Math.round(c.x / S) * S; c.y = Math.round(c.y / S) * S; c.applyMatrix4(lightView);
+  _sunLV.lookAt(_sunO.set(0, 0, 0), _sunN.copy(L).negate(), _sunUp);
+  _sunInv.copy(_sunLV).invert();
+  c.applyMatrix4(_sunInv); c.x = Math.round(c.x / S) * S; c.y = Math.round(c.y / S) * S; c.applyMatrix4(_sunLV);
   sun.target.position.copy(c);
   sun.position.copy(c).addScaledVector(L, 200);
   sun.target.updateMatrixWorld();
@@ -152,12 +152,15 @@ function makeSky() {
 
 // ---------------------------------------------------------------- day & night
 // One game day lasts 24 minutes. You wake at dawn; nights are moonlit and full of fireflies.
+const _dnTint = new THREE.Color(), _dnC1 = new THREE.Color(0.34, 0.26, 0.5), _dnC2 = new THREE.Color(1.0, 0.5, 0.24), _dnC3 = new THREE.Color(0.95, 0.52, 0.28);
 const DayNight = {
   hour: 5.9, speed: 1 / 60, lastEnv: -99,
   total: 0,
   setHour(h) { const nh = ((h % 24) + 24) % 24; this.total += ((nh - this.hour) + 24) % 24; this.hour = nh; this.update(0, true); },
   update(dt, force) {
     this.hour = (this.hour + dt * this.speed) % 24; this.total += dt * this.speed;
+    // the light only drifts slowly: recompute the colours/uniforms ~5x a second, not every frame
+    this._acc = (this._acc || 0) + dt; if (!force && this._acc < 0.2) return; this._acc = 0;
     const t = this.hour, az = ((t - 6) / 12) * Math.PI, el = Math.sin(az) * THREE.MathUtils.degToRad(64);
     SUN_DIR.set(Math.cos(az) * Math.cos(el), Math.sin(el), 0.35 + Math.sin(az) * 0.45 * Math.cos(el)).normalize();
     const sy = SUN_DIR.y;
@@ -165,11 +168,11 @@ const DayNight = {
     U.night.value = nightF;
     const moon = U.moonDir.value.set(-SUN_DIR.x, Math.max(0.25, -SUN_DIR.y), -SUN_DIR.z * 0.6 + 0.2).normalize();
     // the hour's colours
-    const sunTint = new THREE.Color().setRGB(1.0, lerp(0.42, 0.93, smoothstep(0.02, 0.45, sy)), lerp(0.22, 0.84, smoothstep(0.02, 0.5, sy)));
+    const sunTint = _dnTint.setRGB(1.0, lerp(0.42, 0.93, smoothstep(0.02, 0.45, sy)), lerp(0.22, 0.84, smoothstep(0.02, 0.5, sy)));
     SUN_COLOR.copy(sunTint);
-    SKY_ZENITH.setRGB(lerp(0.012, 0.13, day), lerp(0.018, 0.3, day), lerp(0.05, 0.66, day)).lerp(new THREE.Color(0.34, 0.26, 0.5), twi * 0.5);
-    SKY_HORIZON.setRGB(lerp(0.03, 0.66, day), lerp(0.04, 0.76, day), lerp(0.08, 0.86, day)).lerp(new THREE.Color(1.0, 0.5, 0.24), twi * 0.78);
-    FOG_COLOR.setRGB(lerp(0.025, 0.5, day), lerp(0.032, 0.6, day), lerp(0.06, 0.74, day)).lerp(new THREE.Color(0.95, 0.52, 0.28), twi * 0.5);
+    SKY_ZENITH.setRGB(lerp(0.012, 0.13, day), lerp(0.018, 0.3, day), lerp(0.05, 0.66, day)).lerp(_dnC1, twi * 0.5);
+    SKY_HORIZON.setRGB(lerp(0.03, 0.66, day), lerp(0.04, 0.76, day), lerp(0.08, 0.86, day)).lerp(_dnC2, twi * 0.78);
+    FOG_COLOR.setRGB(lerp(0.025, 0.5, day), lerp(0.032, 0.6, day), lerp(0.06, 0.74, day)).lerp(_dnC3, twi * 0.5);
     if (scene && scene.fog) scene.fog.color.copy(FOG_COLOR);
     if (sun) {
       const sunI = 3.7 * smoothstep(-0.02, 0.22, sy), moonI = 0.42 * nightF;
@@ -445,6 +448,7 @@ function makeWater(tex) {
 }
 
 // ---------------------------------------------------------------- instanced fields with LOD + culling
+const _fSph = new THREE.Sphere(new V3(), 0);
 class Field {
   // levels: [{ parts: [[geometry, material, castShadow]], dist }]
   constructor(levels, boundR) { this.levels = levels; this.boundR = boundR; this.m = []; this.n = 0; this.meshes = []; }
@@ -458,68 +462,83 @@ class Field {
     this.cells = new Map();
     for (let i = 0; i < this.n; i++) { const k = `${Math.floor(this.mat[i * 16 + 12] / 64)},${Math.floor(this.mat[i * 16 + 14] / 64)}`; if (!this.cells.has(k)) this.cells.set(k, []); this.cells.get(k).push(i); }
     for (const [k, v] of this.cells) this.cells.set(k, Int32Array.from(v));
+    this.cellsN = new Map();
+    for (const [k, v] of this.cells) { const [gx, gz] = k.split(',').map(Number); this.cellsN.set((gx + 512) * 1024 + (gz + 512), v); }
+    this.scl = new Float32Array(this.n);
+    for (let i = 0; i < this.n; i++) this.scl[i] = Math.hypot(this.mat[i * 16], this.mat[i * 16 + 1], this.mat[i * 16 + 2]);
+    this.d2 = this.levels.map((L) => L.dist * L.dist);
     for (const L of this.levels) {
       L.meshes = L.parts.map(([g, mat, cast]) => {
         const im = new THREE.InstancedMesh(g, mat, Math.max(1, this.n));
-        im.count = 0; im.frustumCulled = false; im.castShadow = !!cast; im.receiveShadow = true;
+        im.count = 0; im.frustumCulled = false; im.castShadow = !!cast; im.receiveShadow = true; im.matrixAutoUpdate = false;
         im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         scene.add(im); return im;
       });
     }
   }
   update(cam, frustum) {
-    const a = this.mat, n = this.n, cx = cam.x, cy = cam.y, cz = cam.z;
-    const counts = this.levels.map(() => 0);
-    const sph = new THREE.Sphere(new V3(), 0);
-    const maxD = this.levels[this.levels.length - 1].dist, c0x = Math.floor((cx - maxD) / 64), c1x = Math.floor((cx + maxD) / 64), c0z = Math.floor((cz - maxD) / 64), c1z = Math.floor((cz + maxD) / 64);
+    const a = this.mat, cx = cam.x, cz = cam.z, levels = this.levels, nl = levels.length, d2s = this.d2, scl = this.scl, boundR = this.boundR;
+    const counts = this._counts || (this._counts = levels.map(() => 0)); counts.fill(0);
+    const meshArrs = this._ma || (this._ma = levels.map((L) => L.meshes.map((im) => im.instanceMatrix.array)));
+    const sph = _fSph, cen = sph.center, cl = U.clear.value, clr = cl.w > 0 && boundR < 2;
+    const maxD = levels[nl - 1].dist, c0x = Math.floor((cx - maxD) / 64), c1x = Math.floor((cx + maxD) / 64), c0z = Math.floor((cz - maxD) / 64), c1z = Math.floor((cz + maxD) / 64);
     for (let gx = c0x; gx <= c1x; gx++) for (let gz = c0z; gz <= c1z; gz++) {
-    const list = this.cells.get(`${gx},${gz}`); if (!list) continue;
-    for (let li2 = 0; li2 < list.length; li2++) { const i = list[li2];
-      const o = i * 16, x = a[o + 12], y = a[o + 13], z = a[o + 14];
-      const d2 = (x - cx) ** 2 + (z - cz) ** 2;
-      let li = -1;
-      for (let l = 0; l < this.levels.length; l++) if (d2 < this.levels[l].dist * this.levels[l].dist) { li = l; break; }
-      if (li < 0) continue;
-      const cl = U.clear.value;
-      if (cl.w > 0 && this.boundR < 2 && (x - cl.x) ** 2 + (z - cl.z) ** 2 < cl.w * cl.w) continue;
-      const s = Math.hypot(a[o], a[o + 1], a[o + 2]);
-      sph.center.set(x, y + this.boundR * 0.5 * s, z); sph.radius = this.boundR * s + (li === 0 ? 12 : 0);
-      if (!frustum.intersectsSphere(sph)) continue;
-      const L = this.levels[li], c = counts[li]++;
-      for (const im of L.meshes) im.instanceMatrix.array.set(a.subarray(o, o + 16), c * 16);
+      const list = this.cellsN.get((gx + 512) * 1024 + (gz + 512)); if (!list) continue;
+      for (let li2 = 0; li2 < list.length; li2++) {
+        const i = list[li2], o = i * 16, x = a[o + 12], y = a[o + 13], z = a[o + 14];
+        const d2 = (x - cx) * (x - cx) + (z - cz) * (z - cz);
+        let li = -1;
+        for (let l = 0; l < nl; l++) if (d2 < d2s[l]) { li = l; break; }
+        if (li < 0) continue;
+        if (clr && (x - cl.x) ** 2 + (z - cl.z) ** 2 < cl.w * cl.w) continue;
+        const s = scl[i];
+        cen.set(x, y + boundR * 0.5 * s, z); sph.radius = boundR * s + (li === 0 ? 12 : 0);
+        if (!frustum.intersectsSphere(sph)) continue;
+        const c = counts[li]++, dst = c * 16, arrs = meshArrs[li];
+        for (let m = 0; m < arrs.length; m++) { const d = arrs[m]; for (let k = 0; k < 16; k++) d[dst + k] = a[o + k]; }
+      }
     }
+    for (let li = 0; li < nl; li++) {
+      const cnt = counts[li], ms = levels[li].meshes;
+      for (let m = 0; m < ms.length; m++) {
+        const im = ms[m], changed = im.count !== cnt || cnt > 0; im.count = cnt;
+        if (changed) { const ia = im.instanceMatrix; ia.clearUpdateRanges(); ia.addUpdateRange(0, Math.max(16, cnt * 16)); ia.needsUpdate = true; }
+      }
     }
-    this.levels.forEach((L, li) => L.meshes.forEach((im) => {
-      const changed = im.count !== counts[li] || counts[li] > 0;
-      im.count = counts[li];
-      if (changed) { im.instanceMatrix.clearUpdateRanges(); im.instanceMatrix.addUpdateRange(0, Math.max(16, counts[li] * 16)); im.instanceMatrix.needsUpdate = true; }
-    }));
   }
 }
 
 // ---------------------------------------------------------------- obstacles (collision + line of sight)
-const OB = new Map(); const OBC = 8;
+const OB = new Map(); const OBC = 8, OB_EMPTY = [];
+const obKey = (cx, cz) => (cx + 2048) * 4096 + (cz + 2048);
 function addObstacle(x, z, r, h = 20, kind = 'tree') {
-  const k = `${Math.floor(x / OBC)},${Math.floor(z / OBC)}`;
+  const k = obKey(Math.floor(x / OBC), Math.floor(z / OBC));
   if (!OB.has(k)) OB.set(k, []);
-  OB.get(k).push({ x, z, r, h, kind });
+  OB.get(k).push({ x, z, r, h, kind, gy: NaN });
 }
+// callers only read the result (rad 0 returns the shared cell list itself, no allocation)
 function obstaclesNear(x, z, rad = 1) {
-  const out = [], cx = Math.floor(x / OBC), cz = Math.floor(z / OBC);
-  for (let i = -rad; i <= rad; i++) for (let j = -rad; j <= rad; j++) { const l = OB.get(`${cx + i},${cz + j}`); if (l) out.push(...l); }
+  const cx = Math.floor(x / OBC), cz = Math.floor(z / OBC);
+  if (rad === 0) return OB.get(obKey(cx, cz)) || OB_EMPTY;
+  const out = [];
+  for (let i = -rad; i <= rad; i++) for (let j = -rad; j <= rad; j++) { const l = OB.get(obKey(cx + i, cz + j)); if (l) for (let k = 0; k < l.length; k++) out.push(l[k]); }
   return out;
 }
 function lineBlocked(a, b) {
-  const d = b.clone().sub(a), L = d.length(); d.divideScalar(L);
+  const dx0 = b.x - a.x, dy0 = b.y - a.y, dz0 = b.z - a.z, L = Math.hypot(dx0, dy0, dz0), dx = dx0 / L, dy = dy0 / L, dz = dz0 / L;
   for (let t = 2; t < L - 1.5; t += 3) {
-    const p = a.clone().addScaledVector(d, t);
-    if (p.y < height(p.x, p.z) + 0.2) return true;
-    for (const o of obstaclesNear(p.x, p.z, 0)) {
-      if (p.y > height(o.x, o.z) + o.h) continue;
-      // distance from trunk axis to the segment around p
-      const dx = o.x - p.x, dz = o.z - p.z, along = dx * d.x + dz * d.z;
-      const px = dx - d.x * along, pz = dz - d.z * along;
-      if (Math.abs(along) < 1.6 && px * px + pz * pz < o.r * o.r) return true;
+    const px0 = a.x + dx * t, py = a.y + dy * t, pz0 = a.z + dz * t;
+    if (py < height(px0, pz0) + 0.2) return true;
+    const list = obstaclesNear(px0, pz0, 0);
+    for (let i = 0; i < list.length; i++) {
+      const o = list[i];
+      const ox = o.x - px0, oz = o.z - pz0, along = ox * dx + oz * dz;
+      if (Math.abs(along) >= 1.6) continue;
+      const px = ox - dx * along, pz = oz - dz * along;
+      if (px * px + pz * pz >= o.r * o.r) continue;
+      if (o.gy !== o.gy) o.gy = height(o.x, o.z);   // terrain is static: cache the base height
+      if (py > o.gy + o.h) continue;
+      return true;
     }
   }
   return false;
@@ -743,31 +762,44 @@ function makeGrass() {
   };
   mat.customProgramCacheKey = () => 'grass';
   grass = new THREE.InstancedMesh(geo, mat, N);
-  grass.frustumCulled = false; grass.receiveShadow = true; grass.count = 0;
+  grass.frustumCulled = false; grass.receiveShadow = true; grass.count = 0; grass.matrixAutoUpdate = false;
   grass.userData = { R, SP, last: new V3(1e9, 0, 0) };
   scene.add(grass);
 }
+const _gm = new THREE.Matrix4(), _gq = new THREE.Quaternion(), _gs = new V3(), _gp = new V3(), _gUp = new V3(0, 1, 0);
+// The scatter is rebuilt in row slices over a few frames (into a back buffer that is swapped in when complete)
+// so crossing the 4 m threshold never costs one big hitch. A far jump / quality change rebuilds at once.
 function updateGrass(p) {
   const u = grass.userData;
-  if (Math.hypot(p.x - u.last.x, p.z - u.last.z) < 4) return;
-  u.last.copy(p);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new V3(), pos = new V3();
-  let c = 0;
-  const R = U.grassR.value, SP = u.SP, x0 = Math.floor((p.x - R) / SP), x1 = Math.ceil((p.x + R) / SP), z0 = Math.floor((p.z - R) / SP), z1 = Math.ceil((p.z + R) / SP);
-  const arr = grass.instanceMatrix.array;
-  for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) {
-    const h1 = hash2(i, j), h2 = hash2(j + 99, i), h3 = hash2(i - 7, j + 31);
-    const x = (i + h1) * SP, z = (j + h2) * SP;
-    if ((x - p.x) ** 2 + (z - p.z) ** 2 > R * R) continue;
-    const al = wm(WM.b, WM.n, x, z, 3), mw = wm(WM.b, WM.n, x, z, 2);
-    const dens = wm(WM.a, WM.n, x, z, 2) * 0.95 + 0.12 + wm(WM.b, WM.n, x, z, 0) * 0.45 + al * 0.3 + mw * 0.4 + smoothstep(2.5, 1.2, pathDist(x, z)) * 0.35 - smoothstep(0.6, 0.2, pathDist(x, z)) * 0.6;
-    if (x > 336 + h3 * 30 || h3 > dens || wm(WM.c, WM.cn, x, z, 2) > 0.75 || heightFast(x, z) > 98) continue;
-    const sc = 0.6 + h1 * 0.8;
-    pos.set(x, heightFast(x, z) - 0.03, z); q.setFromAxisAngle(new V3(0, 1, 0), h2 * TAU); s.set(sc, sc * (0.65 + 0.45 * h3 + meadow(x, z) * 0.35), sc);
-    m.compose(pos, q, s); m.toArray(arr, c * 16); c++;
-    if (c >= grass.count && c >= arr.length / 16) break;
+  if (!u.job) {
+    const dd = Math.hypot(p.x - u.last.x, p.z - u.last.z);
+    if (dd < 4) return;
+    u.last.copy(p);
+    const R = U.grassR.value, SP = u.SP;
+    if (!u.buf || u.buf.length !== grass.instanceMatrix.array.length) u.buf = new Float32Array(grass.instanceMatrix.array.length);
+    u.job = { px: p.x, pz: p.z, R, SP, i: Math.floor((p.x - R) / SP), x1: Math.ceil((p.x + R) / SP), z0: Math.floor((p.z - R) / SP), z1: Math.ceil((p.z + R) / SP), c: 0, sync: dd > 40 };
   }
-  grass.count = c; grass.instanceMatrix.clearUpdateRanges(); grass.instanceMatrix.addUpdateRange(0, Math.max(16, c * 16)); grass.instanceMatrix.needsUpdate = true;
+  const job = u.job, t0 = performance.now(), arr = u.buf, cap = arr.length / 16, R = job.R, SP = job.SP, px = job.px, pz = job.pz;
+  while (job.i <= job.x1) {
+    const i = job.i++;
+    for (let j = job.z0; j <= job.z1 && job.c < cap; j++) {
+      const h1 = hash2(i, j), h2 = hash2(j + 99, i), h3 = hash2(i - 7, j + 31);
+      const x = (i + h1) * SP, z = (j + h2) * SP;
+      if ((x - px) ** 2 + (z - pz) ** 2 > R * R) continue;
+      const al = wm(WM.b, WM.n, x, z, 3), mw = wm(WM.b, WM.n, x, z, 2);
+      const dens = wm(WM.a, WM.n, x, z, 2) * 0.95 + 0.12 + wm(WM.b, WM.n, x, z, 0) * 0.45 + al * 0.3 + mw * 0.4 + smoothstep(2.5, 1.2, pathDist(x, z)) * 0.35 - smoothstep(0.6, 0.2, pathDist(x, z)) * 0.6;
+      if (x > 336 + h3 * 30 || h3 > dens || wm(WM.c, WM.cn, x, z, 2) > 0.75 || heightFast(x, z) > 98) continue;
+      const sc = 0.6 + h1 * 0.8;
+      _gp.set(x, heightFast(x, z) - 0.03, z); _gq.setFromAxisAngle(_gUp, h2 * TAU); _gs.set(sc, sc * (0.65 + 0.45 * h3 + meadow(x, z) * 0.35), sc);
+      _gm.compose(_gp, _gq, _gs); _gm.toArray(arr, job.c * 16); job.c++;
+    }
+    if (!job.sync && performance.now() - t0 > 1.0) break;
+  }
+  if (job.i > job.x1) {
+    const old = grass.instanceMatrix.array; grass.instanceMatrix.array = arr; u.buf = old;
+    const c = job.c; grass.count = c; grass.instanceMatrix.clearUpdateRanges(); grass.instanceMatrix.addUpdateRange(0, Math.max(16, c * 16)); grass.instanceMatrix.needsUpdate = true;
+    u.job = null;
+  }
 }
 
 // ---------------------------------------------------------------- drifting motes / pollen, glowing in sunbeams
