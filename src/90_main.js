@@ -43,7 +43,7 @@ async function boot() {
   setupSleepSpots();
   Challenges.init();
   Combat.init();
-  Loot.load(); Combat.refreshStats(); window.Loot = Loot; window.Modal = Modal; if (!CALM) { Journey.init(); HudX.init(); } Calm.init();
+  Loot.load(); Combat.refreshStats(); window.Loot = Loot; window.Modal = Modal; if (!CALM) { Journey.init(); HudX.init(); } Calm.init(); Snap.init();
   window.Sleep_choose = (i) => Sleep.choose(i); window.Sleep_cancel = () => { Sleep.hide(); if (started) renderer.domElement.requestPointerLock(); };
   await (document.fonts ? document.fonts.ready : Promise.resolve());
   Notebook.init();
@@ -87,9 +87,10 @@ function loop(now) {
   }
   sun.shadow.autoUpdate = false; if (frame % QSET[QUALITY.level].shadowEvery === 0) sun.shadow.needsUpdate = true;
   U.time.value += dt;
+  Snap.pre(dt);
   if (Intro.active) Intro.update(dt);
   else if (Cutscene.active) Cutscene.update(dt);
-  else if (started && (locked || lockErr || location.hash.includes('auto'))) updatePlayer(dt);
+  else if (!SNAP && started && (locked || lockErr || location.hash.includes('auto'))) updatePlayer(dt);
   else updatePlayer(0);
   updateBinoculars(dt);
   Notebook.update(dt);
@@ -112,15 +113,15 @@ function loop(now) {
   if (!CALM) Challenges.update(dt);
   if (!CALM) Guide.update();
   if (!CALM) Tutorial.update();
-  Combat.update(dt); Bosses.update(Combat.hitstop > 0 ? dt * 0.12 : dt); if (!CALM) { Journey.update(dt); HudX.update(dt); } Calm.update(dt);
+  Combat.update(dt); Bosses.update(Combat.hitstop > 0 ? dt * 0.12 : dt); if (!CALM) { Journey.update(dt); HudX.update(dt); } Calm.update(dt); Snap.update(dt);
   updateCampfires(U.time.value);
   motes.visible = !player.inCave && U.night.value > 0.05;
   motes.material.uniforms.shadowMap.value = sun.shadow.map ? sun.shadow.map.texture : null;
   motes.material.uniforms.shadowMatrix.value.copy(sun.shadow.matrix);
   water.material.normalMap.offset.set(U.time.value * 0.004, U.time.value * 0.0025);
   Audio_.update();
-  Post.dt = dt; Post.render();
+  Post.dt = dt; Post.render(); if (Snap.pend) Snap.grab();
   if (pendingCapture) { (pendingCapture === 'cookie' ? Notebook.cookie : Notebook.data[pendingCapture]).sketch = captureSketch(); pendingCapture = null; Notebook.refresh(); }
 }
-window.__wd = { Audio_, Calm, Journey, Bosses, Loot, Modal, Combat, Sparks, regionAt: (x, z) => regionAt(x, z), caveFloorAt, height, POND, HG, Guide, Challenges, buildAnimal, scene: () => scene, Inventory, Satchel, Sleep, Tutorial, INTERACTS, SITES, Discovery, Lantern, DayNight, TEX, RIVER, CAVES, LAKE, MARSH, START, QUALITY, applyQuality, Intro, Adventure, Robin, Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
+window.__wd = { Snap, Audio_, Calm, Journey, Bosses, Loot, Modal, Combat, Sparks, regionAt: (x, z) => regionAt(x, z), caveFloorAt, height, POND, HG, Guide, Challenges, buildAnimal, scene: () => scene, Inventory, Satchel, Sleep, Tutorial, INTERACTS, SITES, Discovery, Lantern, DayNight, TEX, RIVER, CAVES, LAKE, MARSH, START, QUALITY, applyQuality, Intro, Adventure, Robin, Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
 boot().catch((e) => { $('loadmsg').textContent = 'Error: ' + e.message; console.error(e); });

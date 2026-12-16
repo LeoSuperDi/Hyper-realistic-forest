@@ -7,6 +7,7 @@ const CALM = true;
 const Calm = {
   R: 95, vol: { water: 0.9, chimes: 0.9, bowl: 0.9, fire: 0.9, night: 0.9, rain: 0.8 }, spots: [], panel: false, sitting: false, sitT: 0, bellN: 0, rain: false, hi: 1, hintT: 14, aud: null,
   init() {
+    if (SNAP) { const st = document.createElement('style'); st.textContent = '#chud, #hotbar, #bossbar, #quests, #compass, #stamina, #dmgvig, #lowhp, #cross { display: none !important; } body.calmpanel #pause { display: none !important; }'; document.head.appendChild(st); Combat.canAct = () => false; return; }
     const C = POND, pt = (a, d) => { const x = C.x + Math.cos(a * Math.PI / 180) * d, z = C.z + Math.sin(a * Math.PI / 180) * d; return [x, z]; };
     const dry = (x, z) => { for (const [dx, dz] of [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]]) if (height(x + dx, z + dz) < waterAt(x + dx, z + dz) + 0.7) return false; return true; };
     // nearest dry ground to the wanted spot (the valley has a marsh and a brook, so ask the terrain)
@@ -129,6 +130,7 @@ const Calm = {
     this.aud = { L, cg };
   },
   update(dt) {
+    if (SNAP) { player.stamina = player.maxStamina; if (Combat.sword) Combat.sword.visible = false; return; }
     player.stamina = player.maxStamina; player.exhausted = false; if (Combat.sword) Combat.sword.visible = false;
     if (Audio_.ctx && !this.aud) this.build();
     if (this.aud) this.aud.cg.gain.value = U.night.value * 0.012;

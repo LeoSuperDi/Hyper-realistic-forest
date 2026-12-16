@@ -455,7 +455,7 @@ function updateAnimals(dt, player) {
     const dx = a.pos.x - pp.x, dz = a.pos.z - pp.z, dist = Math.hypot(dx, dz);
     // built only once you come near (keeps loading quick)
     if (!a.built) { if (dist < 240 && !updateAnimals.builtThisFrame) { updateAnimals.builtThisFrame = true; buildInto(a); } else continue; }
-    a.awake = isActive(a.sp, DayNight.hour) || a.frozen;
+    a.awake = isActive(a.sp, DayNight.hour) || a.frozen || a.snap;
     a.root.visible = dist < 260 && a.awake;
     if (!a.awake) continue;
     const showFur = (dist < 38 || a.frozen) && QSET[QUALITY.level].fur;
