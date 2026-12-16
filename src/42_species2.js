@@ -169,7 +169,7 @@ function buildBird(key) {
   addTube(bk, [hc.clone().add(new V3(0, -B.head * 0.1, B.head * 0.8)), hc.clone().add(new V3(0, -B.head * 0.15, B.head * 0.9 + B.beak * 0.6)), tip], [B.head * (B.flat ? 0.45 : 0.32), B.head * (B.flat ? 0.38 : 0.18), 0.002], 7, 1, 1, null, () => srgb(B.col(tip, 'beak')));
   if (B.flat) { const pp = bk.p; for (let i = 1; i < pp.length; i += 3) pp[i] = hc.y - B.head * 0.15 + (pp[i] - (hc.y - B.head * 0.15)) * 0.35; }
   const bkg = bk.build(true); bkg.translate(-nb.x, -nb.y, -nb.z); head.add(new THREE.Mesh(bkg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35 })));
-  for (const sg of [1, -1]) { const e = sphereGeo(hc.clone().add(new V3(sg * B.head * 0.72, B.head * 0.2, B.head * 0.45)), B.head * 0.16, [1, 1, 1]); e.translate(-nb.x, -nb.y, -nb.z); head.add(new THREE.Mesh(e, EYE_MAT)); }
+  for (const sg of [1, -1]) { const e = eyeGeo(hc.clone().add(new V3(sg * B.head * 0.72, B.head * 0.2, B.head * 0.45)), B.head * 0.16, sg); e.translate(-nb.x, -nb.y, -nb.z); head.add(new THREE.Mesh(e, EYE_VMAT)); const g = eyeGlint(hc.clone().add(new V3(sg * B.head * 0.72, B.head * 0.2, B.head * 0.45)), B.head * 0.16, sg); g.translate(-nb.x, -nb.y, -nb.z); head.add(new THREE.Mesh(g, GLINT_MAT)); }
   // wings: flattened lobes hinged at the shoulder
   const wings = [];
   for (const sg of [1, -1]) {
@@ -297,7 +297,8 @@ function updateSpecial(a, dt, dist, detect, pp) {
     case 'swim': { // the mallard paddles slow circles, upending to feed
       a.ang = (a.ang || 0) + dt * 0.07;
       if (dist < detect * 0.5) { const d = away(); const to = new V3(a.pos.x + d.x * 40, LAKE.level, a.pos.z + d.z * 40); if (Math.hypot(to.x - LAKE.x, to.z - LAKE.z) < LAKE.r - 5) { flyTo(a, to, 4); a.base = to.clone(); return; } }
-      a.pos.set(a.base.x + Math.cos(a.ang) * 9, LAKE.level - 0.04 + Math.sin(t * 2) * 0.01, a.base.z + Math.sin(a.ang) * 9);
+      const rr = a.snap ? 2.6 : 9, mx = a.base.x + Math.cos(a.ang) * rr, mz = a.base.z + Math.sin(a.ang) * rr; // on the photo ride it paddles on the pond, not the lake
+      a.pos.set(mx, (a.snap ? waterAt(mx, mz) : LAKE.level) - 0.04 + Math.sin(t * 2) * 0.01, mz);
       a.heading = a.ang + Math.PI; setWings(a, 0, t);
       const dabble = Math.max(0, Math.sin(t * 0.25)) > 0.93;
       R.position.copy(a.pos); R.rotation.set(dabble ? 1.1 : 0, a.heading, 0);

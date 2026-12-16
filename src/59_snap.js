@@ -21,7 +21,17 @@ const Snap = {
       const nx = -tan.z, nz = tan.x; let p = null;
       const water = key === 'heron' || key === 'mallard';
       if (water) { const dx = tmp.x - C.x, dz = tmp.z - C.z, d = Math.hypot(dx, dz) || 1; const rr = key === 'heron' ? C.r - 2 : C.r - 8; p = new V3(C.x + dx / d * rr, 0, C.z + dz / d * rr); }
-      else for (const side of [(i % 2) ? 1 : -1, (i % 2) ? -1 : 1]) for (const off of [11, 14, 9, 17, 7]) { const x = tmp.x + nx * off * side, z = tmp.z + nz * off * side; if (dry(x, z) && Math.hypot(x - C.x, z - C.z) > C.r + 4) { p = new V3(x, 0, z); break; } if (p) break; }
+      else { // somewhere dry beside the track: first at the animal's own slot, then sliding along the route (the marsh floods much of the loop)
+        const q = new V3(), tq = new V3();
+        for (const du of [0, 0.012, -0.012, 0.025, -0.025, 0.04, -0.04, 0.06, -0.06]) {
+          this.curve.getPointAt((u + du + 1) % 1, q); this.curve.getTangentAt((u + du + 1) % 1, tq);
+          for (const side of [(i % 2) ? 1 : -1, (i % 2) ? -1 : 1]) for (const off of [11, 14, 9, 17, 7, 20, 24]) {
+            const x = q.x - tq.z * off * side, z = q.z + tq.x * off * side;
+            if (dry(x, z) && Math.hypot(x - C.x, z - C.z) > C.r + 4) { p = new V3(x, 0, z); break; }
+          }
+          if (p) break;
+        }
+      }
       if (!p) p = new V3(tmp.x + nx * 12, 0, tmp.z + nz * 12);
       p.y = water ? waterAt(p.x, p.z) : height(p.x, p.z);
       a.pos.copy(p); a.home.set(p.x, 0, p.z); a.haunt.copy(p); a.base.copy(p); a.root.position.copy(p); a.calm = true; a.snap = true; a.state = 'idle'; a.timer = 2 + a.rng() * 4;

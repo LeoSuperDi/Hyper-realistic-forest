@@ -210,7 +210,7 @@ function mammalColor(key, M, Ly) {
     let c;
     switch (key) {
       case 'deer': c = [0.5, 0.32, 0.18];
-        if (part === 'head') c = lerp3([0.36, 0.25, 0.16], [0.5, 0.36, 0.23], sm(T[1] - 0.1, T[1] + 0.05, u));
+        if (part === 'head') c = lerp3([0.55, 0.36, 0.21], [0.42, 0.3, 0.2], sm(T[1] - 0.5, T[1] - 0.02, u)); // neck keeps the coat colour, darkening towards the face
         if (part === 'body') { c = lerp3(c, [0.7, 0.6, 0.46], belly(u)); if (f < -0.36 * L && u > H - D * 0.45 && Math.abs(s) < W * 0.75) c = lerp3(c, [0.88, 0.78, 0.6], sm(-0.36 * L, -0.48 * L, f)); }
         if (part === 'leg') c = lerp3(c, [0.3, 0.23, 0.17], sm(H * 0.5, H * 0.15, u));
         if (part === 'tail') c = [0.86, 0.76, 0.6];
@@ -304,10 +304,11 @@ function buildMammal(key) {
     const d = new V3(Math.sin(tilt) * sg, Math.cos(tilt), -Math.sin(back)).normalize();
     const pts = [0, 0.35, 0.7, 1].map((t) => base.clone().addScaledVector(d, eL * t));
     const rad = M.floppy ? [[ew * 0.55, ew * 0.5], [ew * 0.95, ew * 0.6], [ew, ew * 0.55], [ew * 0.65, ew * 0.42]] : [[ew * 0.7, ew * 0.28], [ew, ew * 0.22], [ew * 0.7, ew * 0.16], [ew * 0.1, ew * 0.06]];
-    addH(curl(blobChain(pts, rad, new V3(1, 0, 0), (q, n) => colorOf(q, n, 'ear'), 12, 3)), mat).name = 'ear';
+    const em = addH(curl(blobChain(pts, rad, new V3(1, 0, 0), (q, n) => colorOf(q, n, 'ear'), 12, 3)), mat); em.name = 'ear';
+    { const pv = base.clone().sub(hp); em.geometry.translate(-pv.x, -pv.y, -pv.z); em.position.copy(pv); em.userData.s = sg; } // pivot at the ear base so it can flick
   }
-  for (const sg of [1, -1]) { const e = Ly.at(M.headL * (M.fluffy ? 0.7 : 0.31), M.headH * (M.fluffy ? 0.16 : 0.2), sg * M.headW * (M.fluffy ? 0.5 : 0.8)); addH(sphereGeo(new V3(...e), M.eyeR, [1, 1, 1]), EYE_MAT); }
-  addH(sphereGeo(new V3(...Ly.at(M.headL + M.muzzleR * (M.fluffy ? 0.95 : 0.25), -M.headH * (M.muzzleDrop || 0.3) + (M.fluffy ? M.muzzleR * 0.3 : 0))), M.muzzleR * (M.fluffy ? 0.5 : 0.78), M.noseColor ? srgb(M.noseColor) : [0.02, 0.018, 0.015], [1.15, 0.8, 0.7]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25 }));
+  for (const sg of [1, -1]) { const e = new V3(...Ly.at(M.headL * (M.fluffy ? 0.7 : 0.31), M.headH * (M.fluffy ? 0.16 : 0.2), sg * M.headW * (M.fluffy ? 0.5 : 0.8))), er = M.eyeR * 1.2; addH(eyeGeo(e, er, sg), EYE_VMAT); addH(eyeGlint(e, er, sg), GLINT_MAT).castShadow = false; }
+  addH(sphereGeo(new V3(...Ly.at(M.headL + M.muzzleR * (M.fluffy ? 0.95 : 0.25), -M.headH * (M.muzzleDrop || 0.3) + (M.fluffy ? M.muzzleR * 0.3 : 0))), M.muzzleR * (M.fluffy ? 0.5 : 0.78), M.noseColor ? srgb(M.noseColor) : [0.02, 0.018, 0.015], [1.15, 0.8, 0.7], 8, 5), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25 }));
   { // mouth: dark lip line running back from under the nose to each corner
     const md = M.muzzleDrop || 0.3, mr = M.muzzleR, f0 = M.fluffy ? 0.62 : 0.45;
     const mid = new V3(...Ly.at(M.headL + mr * f0, -M.headH * md - mr * (M.fluffy ? 0.72 : 0.8)));
@@ -375,5 +376,6 @@ function cloneMammal(src) {
   const root = src.clone(true);
   const legs = [];
   root.traverse((o) => { if (o.name.startsWith('leg_')) { o.userData = { ...o.userData }; legs.push(o); } });
-  return { root, parts: { head: root.getObjectByName('head'), legs, tail: root.getObjectByName('tail') } };
+  const ears = []; root.getObjectByName('head').children.forEach((o) => { if (o.name === 'ear') ears.push(o); });
+  return { root, parts: { head: root.getObjectByName('head'), legs, tail: root.getObjectByName('tail'), body: root.getObjectByName('body'), ears } };
 }
