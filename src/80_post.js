@@ -89,14 +89,12 @@ const Post = {
         vec3 aces(vec3 x){ const float a=2.51,b=0.03,c=2.43,d=0.59,e=0.14; return clamp((x*(a*x+b))/(x*(c*x+d)+e),0.0,1.0); }
         float h12(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
         float volAt(vec2 uv){
-          vec2 px = 2.0 / res; float s = 0.0;
-          for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) s += texture2D(tVol, uv + vec2(x, y) * px * 1.5).r;
-          return s / 9.0;
+          vec2 px = 3.0 / res;
+          return (texture2D(tVol, uv).r * 2.0 + texture2D(tVol, uv + vec2(px.x, 0.0)).r + texture2D(tVol, uv - vec2(px.x, 0.0)).r + texture2D(tVol, uv + vec2(0.0, px.y)).r + texture2D(tVol, uv - vec2(0.0, px.y)).r) / 6.0;
         }
         float aoAt(vec2 uv){
-          vec2 px = 2.0 / res; float s = 0.0;
-          for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) s += texture2D(tAO, uv + vec2(x, y) * px).r;
-          return s / 9.0;
+          vec2 px = 2.0 / res;
+          return (texture2D(tAO, uv).r * 2.0 + texture2D(tAO, uv + vec2(px.x, 0.0)).r + texture2D(tAO, uv - vec2(px.x, 0.0)).r + texture2D(tAO, uv + vec2(0.0, px.y)).r + texture2D(tAO, uv - vec2(0.0, px.y)).r) / 6.0;
         }
         void main(){
           vec2 uv = vUv;
@@ -118,7 +116,7 @@ const Post = {
               col = max(c0 + (c0 * 4.0 - nb) * 0.22, 0.0);
             }
           }
-          col *= mix(1.0, aoAt(uv), aoAmt);
+          if (aoAmt > 0.0) col *= mix(1.0, aoAt(uv), aoAmt);
           col += lightCol * volAt(uv) * volGain;
           if (exposure > 50.0) { gl_FragColor = vec4(vec3(volAt(uv) * 8.0), 1.0); return; }
           col *= exposure;
@@ -131,20 +129,20 @@ const Post = {
           // gentle shoulder & toe: compress the brightest sun patches, lift the deep shade
           col = col / (1.0 + max(dot(col, vec3(0.333)) - 1.6, 0.0) * 0.35);
           col = aces(col);
-          col = col + vec3(0.016, 0.02, 0.026) * (1.0 - col);
+          col = col + vec3(0.014, 0.017, 0.022) * (1.0 - col);
           float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-          // colour grade: teal-violet shadows, golden highlights, a touch more punch and saturation
+          // colour grade: cool shadows, warm (not orange) highlights, soft contrast, natural saturation
           vec3 gr = col;
-          gr = mix(gr, gr * vec3(0.92, 0.99, 1.06) + vec3(0.006, 0.008, 0.016), smoothstep(0.5, 0.0, l) * 0.6);
-          gr = mix(gr, gr * vec3(1.22, 1.01, 0.72), smoothstep(0.25, 0.95, l) * 0.9);
-          gr = mix(gr, gr * gr * (3.0 - 2.0 * gr), 0.1);                       // gentle S-curve
+          gr = mix(gr, gr * vec3(0.94, 0.995, 1.05) + vec3(0.004, 0.006, 0.010), smoothstep(0.5, 0.0, l) * 0.55);
+          gr = mix(gr, gr * vec3(1.12, 1.01, 0.84), smoothstep(0.3, 0.95, l) * 0.8);
+          gr = mix(gr, gr * gr * (3.0 - 2.0 * gr), 0.06);                       // gentle S-curve
           float gl = dot(gr, vec3(0.2126, 0.7152, 0.0722));
-          gr = mix(vec3(gl), gr, 1.18);                                         // saturation
+          gr = mix(vec3(gl), gr, 1.1);                                          // saturation
           col = mix(col, gr, grade);
-          vec2 v = uv - 0.5; col *= 1.0 - dot(v, v) * (0.95 + notebook * 0.6) * (0.7 + 0.3 * grade);
+          vec2 v = uv - 0.5; col *= 1.0 - dot(v, v) * (0.6 + notebook * 0.6) * (0.7 + 0.3 * grade);
           col *= mask;
           col = pow(max(col, 0.0), vec3(1.0 / 2.2));
-          float gn = h12(uv * res + floor(time * 12.0) * 0.37) - 0.5; col += gn * 0.012 * (1.0 - l * 0.6);  // film grain, strongest in the shade
+          float gn = h12(uv * res + floor(time * 12.0) * 0.37) - 0.5; col += gn * 0.008 * (1.0 - l * 0.6);  // film grain, strongest in the shade
           gl_FragColor = vec4(col, 1.0);
         }`,
     });

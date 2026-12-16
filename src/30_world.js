@@ -90,7 +90,7 @@ function setupRenderer() {
 
   sun = new THREE.DirectionalLight(SUN_COLOR, 3.7);
   sun.castShadow = true;
-  sun.shadow.intensity = 0.82; // shade keeps some light: sky and bounce
+  sun.shadow.intensity = 0.76; // shade keeps some light: sky and bounce
   sun.shadow.mapSize.set(2048, 2048);
   const S = 75;
   Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 400 });
@@ -165,7 +165,7 @@ const DayNight = {
     U.night.value = nightF;
     const moon = U.moonDir.value.set(-SUN_DIR.x, Math.max(0.25, -SUN_DIR.y), -SUN_DIR.z * 0.6 + 0.2).normalize();
     // the hour's colours
-    const sunTint = new THREE.Color().setRGB(1.0, lerp(0.42, 0.93, smoothstep(0.02, 0.45, sy)), lerp(0.22, 0.84, smoothstep(0.02, 0.5, sy)));
+    const sunTint = new THREE.Color().setRGB(1.0, lerp(0.52, 0.93, smoothstep(0.02, 0.45, sy)), lerp(0.30, 0.84, smoothstep(0.02, 0.5, sy)));
     SUN_COLOR.copy(sunTint);
     SKY_ZENITH.setRGB(lerp(0.012, 0.13, day), lerp(0.018, 0.3, day), lerp(0.05, 0.66, day)).lerp(new THREE.Color(0.34, 0.26, 0.5), twi * 0.5);
     SKY_HORIZON.setRGB(lerp(0.03, 0.66, day), lerp(0.04, 0.76, day), lerp(0.08, 0.86, day)).lerp(new THREE.Color(1.0, 0.5, 0.24), twi * 0.78);
