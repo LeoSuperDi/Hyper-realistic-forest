@@ -120,7 +120,7 @@ const Post = {
             col = max(c0 + (c0 * 4.0 - nb) * 0.22, 0.0);
             // depth of field: sharp at the focus distance, creamy blur far behind it and right in front of the lens
             float dd = linD(uv);
-            float coc = dd < 1.4 ? 0.0 : clamp(abs(1.0 - focus / dd), 0.0, 1.0) * 0.0095 * dofAmt;
+            float coc = dd < 1.4 ? 0.0 : clamp(abs(1.0 - focus / dd), 0.0, 1.0) * 0.0065 * dofAmt;
             if (coc > 0.0006) {
               vec3 acc = vec3(0.0); float ws = 0.0;
               for (int i = 0; i < 16; i++) {
@@ -191,6 +191,7 @@ const Post = {
     { // autofocus: find what the lens is pointing at, then ease the focus onto it
       const u = this.compMat.uniforms, o = camera.position, f = new V3(0, 0, -1).applyQuaternion(camera.quaternion); let d = 120;
       for (let t = 2; t < 120; t += t < 20 ? 1.5 : 6) { const q = o.clone().addScaledVector(f, t); if (q.y < height(q.x, q.z) + 0.3) { d = t; break; } }
+      for (const t of Combat.targets) if (t.alive && t.state && t.state !== 'dormant') { const c = t.center().sub(o), dist = c.length(); if (dist < 90 && c.normalize().dot(f) > 0.85) d = dist; }   // a boss in view takes the focus
       this.focusD = lerp(this.focusD || 30, d, Math.min(1, (this.dt || 0.016) * 3.5)); u.focus.value = Math.max(4, this.focusD);
       u.camNear.value = camera.near; u.camFar.value = camera.far; u.dofAmt.value = player.binoc > 0.3 ? 0 : u.grade.value;
     }

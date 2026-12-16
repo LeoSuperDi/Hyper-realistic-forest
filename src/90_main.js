@@ -112,7 +112,7 @@ function loop(now) {
   Challenges.update(dt);
   Guide.update();
   Tutorial.update();
-  Combat.update(dt); Bosses.update(dt); Journey.update(dt);
+  Combat.update(dt); Bosses.update(Combat.hitstop > 0 ? dt * 0.12 : dt); Journey.update(dt);
   updateCampfires(U.time.value);
   motes.visible = !player.inCave && U.night.value > 0.05;
   motes.material.uniforms.shadowMap.value = sun.shadow.map ? sun.shadow.map.texture : null;

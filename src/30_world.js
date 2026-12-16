@@ -279,10 +279,10 @@ function makeTerrain(tex) {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, cu);
     sh.uniforms.worldMap = { value: worldMap }; sh.uniforms.worldMap2 = { value: worldMap2 }; sh.uniforms.worldMap3 = { value: worldMap3 };
-    sh.uniforms.rockMap = { value: tex.rock.map }; sh.uniforms.rockNrm = { value: tex.rock.normalMap };
+    sh.uniforms.U_t = U.time; sh.uniforms.rockMap = { value: tex.rock.map }; sh.uniforms.rockNrm = { value: tex.rock.normalMap };
     sh.uniforms.levels = { value: new THREE.Vector4(LAKE.level, MARSH.level, POND.level, 0) };
     sh.vertexShader = 'varying vec3 vWP; varying vec3 vWN;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(objectNormal);');
-    sh.fragmentShader = 'varying vec3 vWP; varying vec3 vWN; uniform sampler2D worldMap, worldMap2, worldMap3, rockMap, rockNrm; uniform vec4 levels;\n' + GLSL_WORLD + GLSL_CAVE + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    sh.fragmentShader = 'varying vec3 vWP; varying vec3 vWN; uniform sampler2D worldMap, worldMap2, worldMap3, rockMap, rockNrm; uniform vec4 levels; float gEmber = 0.0; uniform float U_t;\n' + GLSL_WORLD + GLSL_CAVE + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       if (min(length(vWP.xz - cRoom[0].xz), length(vWP.xz - cRoom[1].xz)) < 60.0 && caveD(vWP) < 0.25) discard; // cave mouths`).replace('#include <map_fragment>', `
       vec2 wp = vWP.xz;
       vec2 muv = (wp + ${HALF.toFixed(1)}) / ${WORLD.toFixed(1)};
@@ -336,12 +336,24 @@ function makeTerrain(tex) {
       float wetL = max(wm3.b, smoothstep(levels.y + 0.4, levels.y, vWP.y) * wm2.b);
       wetL = max(wetL, wm3.g);
       col = mix(col, col * 0.5 + vec3(0.015, 0.02, 0.01), wetL);
+      // the Cinderlands (east of the Iron Gate): black ash, scorched rock, glowing cracks
+      float cin = smoothstep(335.0, 378.0, wp.x);
+      if (cin > 0.0) {
+        vec3 ash = mix(vec3(0.02, 0.018, 0.017), vec3(0.065, 0.055, 0.05), vnoise2(wp * 0.35)) * (0.55 + 0.7 * vnoise2(wp * 4.0) + 0.25 * vnoise2(wp * 19.0));
+        ash = mix(ash, rk * vec3(0.32, 0.26, 0.24), cliff);
+        float rn = abs(vnoise2(wp * 0.16 + 5.0) - 0.5) * 2.0, rn2 = abs(vnoise2(wp * 0.45 + 17.0) - 0.5) * 2.0;
+        float crack = max(smoothstep(0.03, 0.0, rn), smoothstep(0.022, 0.0, rn2) * 0.7) * smoothstep(0.3, 0.55, vnoise2(wp * 0.04 + 2.0));
+        gEmber = cin * crack * (0.8 + 0.4 * vnoise2(wp * 3.0 + U_t));
+        col = mix(col, ash, cin * 0.97);
+        col = mix(col, vec3(0.9, 0.3, 0.06), gEmber * 0.3);
+      }
       diffuseColor.rgb *= col;
-      float rockyness = max(cliff, snow * 0.4);`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      float rockyness = max(cliff, snow * 0.4);`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance += vec3(1.0, 0.34, 0.07) * gEmber * (0.85 + 0.3 * sin(U_t * 2.0 + wp.x * 0.3));`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       roughnessFactor = mix(roughnessFactor, 0.3, wetL);
       roughnessFactor = mix(roughnessFactor, 0.6, snow);`);
   };
-  mat.customProgramCacheKey = () => 'terrain2';
+  mat.customProgramCacheKey = () => 'terrain3';
   terrain = new THREE.Mesh(geo, mat);
   terrain.receiveShadow = true; terrain.castShadow = false;
   scene.add(terrain);
@@ -538,15 +550,17 @@ function populate(tex) {
     const x = gx + rng() * cell, z = gz + rng() * cell;
     const dens = density(x, z), rk = rocky(x, z), og = oldgrowth(x, z), al = alpine(x, z), mw = marshW(x, z), gz2 = gorge(x, z);
     const y = height(x, z);
+    const cin0 = smoothstep(335, 372, x); let forced = false;       // Cinderlands: only dead snags
+    if (cin0 > 0.05) { if (rng() > 0.035 * cin0 || pathDist(x, z) < 3 || cleared(x, z)) continue; forced = true; }
     const treeline = smoothstep(92, 62, y);                       // thinning to nothing up the peaks
-    if (rng() > smoothstep(0.3, 0.55, dens + og * 0.2) * 0.95 * (1 - rk * 0.88) * (1 - mw * 0.82) * treeline * (1 - startClear(x, z))) continue;
+    if (!forced && rng() > smoothstep(0.3, 0.55, dens + og * 0.2) * 0.95 * (1 - rk * 0.88) * (1 - mw * 0.82) * treeline * (1 - startClear(x, z))) continue;
     const pdist = pathDist(x, z);
     if (pdist < 2.0 + rng() * 1.2 || cleared(x, z)) continue;
     if (wetAt(x, z, 0.35) || groundNormal(x, z).y < 0.72) continue; // not in water, not on cliffs
     const b = Math.max(biome(x, z), al);
     let kind;
     const r = rng();
-    if (r < 0.03 + mw * 0.35) kind = 'snag';
+    if (forced || r < 0.03 + mw * 0.35) kind = 'snag';
     else if (rng() < b && pdist > 4.2) kind = 'spruce';
     else if (mw > 0.2 || Math.hypot(x - POND.x, z - POND.z) < POND.r + 30 || rng() < 0.28) kind = 'birch';
     else kind = 'oak';
@@ -568,7 +582,7 @@ function populate(tex) {
   const ff = ferns.map((g) => new Field([{ parts: [[g, MATS.fern, false]], dist: 70 }], 1));
   for (let gx = -HALF; gx < HALF; gx += 2.4) for (let gz = -HALF; gz < HALF; gz += 2.4) {
     const x = gx + rng() * 2.4, z = gz + rng() * 2.4;
-    if (pathDist(x, z) < 1.8 || alpine(x, z) > 0.6 || cleared(x, z) || wetAt(x, z, 0.15)) continue;
+    if (x > 338 || pathDist(x, z) < 1.8 || alpine(x, z) > 0.6 || cleared(x, z) || wetAt(x, z, 0.15)) continue;
     const dens = density(x, z), fernZone = fbm(x * 0.03 + 5, z * 0.03, 3);
     const y = height(x, z);
     const og2 = oldgrowth(x, z), rk2 = rocky(x, z);
@@ -747,7 +761,7 @@ function updateGrass(p) {
     if ((x - p.x) ** 2 + (z - p.z) ** 2 > R * R) continue;
     const al = wm(WM.b, WM.n, x, z, 3), mw = wm(WM.b, WM.n, x, z, 2);
     const dens = wm(WM.a, WM.n, x, z, 2) * 0.95 + 0.12 + wm(WM.b, WM.n, x, z, 0) * 0.45 + al * 0.3 + mw * 0.4 + smoothstep(2.5, 1.2, pathDist(x, z)) * 0.35 - smoothstep(0.6, 0.2, pathDist(x, z)) * 0.6;
-    if (h3 > dens || wm(WM.c, WM.cn, x, z, 2) > 0.75 || heightFast(x, z) > 98) continue;
+    if (x > 336 + h3 * 30 || h3 > dens || wm(WM.c, WM.cn, x, z, 2) > 0.75 || heightFast(x, z) > 98) continue;
     const sc = 0.6 + h1 * 0.8;
     pos.set(x, heightFast(x, z) - 0.03, z); q.setFromAxisAngle(new V3(0, 1, 0), h2 * TAU); s.set(sc, sc * (0.65 + 0.45 * h3 + meadow(x, z) * 0.35), sc);
     m.compose(pos, q, s); m.toArray(arr, c * 16); c++;

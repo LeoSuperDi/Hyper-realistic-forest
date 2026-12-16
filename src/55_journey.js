@@ -2,13 +2,13 @@
 //  The Long Road: where each boss waits, the inn, the Highwatch beacon, the Iron Gate,
 //  the Cinder Tower, and the quest line that ties them together.
 // ============================================================================
-function flatNear(x, z, R = 40, rad = 9) { // the flattest dry spot within R of (x, z)
-  let best = null, bs = 1e9;
+function flatNear(x, z, R = 40, rad = 9) { // the flattest dry spot within R of (x, z), staying at the anchor's elevation
+  let best = null, bs = 1e9; const hRef = height(x, z);
   for (let a = 0; a < 24; a++) for (let r = 0; r <= R; r += R / 6) {
     const px = x + Math.cos(a / 24 * TAU) * r, pz = z + Math.sin(a / 24 * TAU) * r; if (Math.abs(px) > 470 || Math.abs(pz) > 470) continue;
     const h0 = height(px, pz); if (waterAt(px, pz) > h0 - 0.3) continue;
     let s = 0; for (let k = 0; k < 8; k++) s += Math.abs(height(px + Math.cos(k * 0.785) * rad, pz + Math.sin(k * 0.785) * rad) - h0);
-    s += r * 0.05; if (s < bs) { bs = s; best = { x: px, z: pz }; }
+    s += r * 0.05 + Math.abs(h0 - hRef) * 0.35; if (s < bs) { bs = s; best = { x: px, z: pz }; }
   }
   return best || { x, z };
 }
@@ -24,7 +24,7 @@ const Journey = {
     Bosses.load(); try { this.lit = localStorage.getItem('lr-lit') === '1'; } catch (_) {}
     const at = (x, z, R) => flatNear(x, z, R), road = (x) => ({ x, z: pathZ(x) });
     const P = {
-      rook: at(-270, pathZ(-270) - 4, 14), elder: at(62, 52, 14), vael: at(-238, -128, 22), fall: at(236, -140, 30), delve: at(112, -42, 26), frost: at(40, -330, 80), watch: at(-330, -212, 50), lord: at(440, pathZ(440), 20),
+      rook: at(-270, pathZ(-270) - 4, 14), elder: at(62, 52, 14), vael: at(-238, -128, 22), fall: at(236, -140, 30), delve: at(112, -42, 26), frost: at(0, -340, 60), watch: at(-330, -212, 50), lord: at(440, pathZ(440), 20),
     };
     this.where = P;
     const defs = [
@@ -122,6 +122,7 @@ const Journey = {
     this.goalT -= dt; if (this.goalT <= 0) { this.goalT = 0.6; const g = this.goal(), el = $('goal'); if (g) { const dx = g.at.x - player.pos.x, dz = g.at.z - player.pos.z, d = Math.round(Math.hypot(dx, dz)), dir = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'][Math.round(((Math.atan2(dz, dx) + TAU) % TAU) / (TAU / 8)) % 8]; el.innerHTML = `◈ ${g.id === 'beacon' ? g.text : 'Defeat ' + g.text} — ${d} m ${dir}`; } else el.innerHTML = '◈ The Long Road is walked.'; }
     const T = U.time.value; if (this.lit) { this.flame.scale.set(1 + Math.sin(T * 11) * 0.12, 1 + Math.sin(T * 8) * 0.2, 1); this.blight.intensity = 3 + Math.sin(T * 13) * 0.5; }
     if (this.gate) { const G = this.gate; if (this.gateOpen || this.lit) G.open = Math.min(1, G.open + dt * 0.3); G.door.position.y = G.open * 18; if (G.open < 1 && !this.lit) { if (player.pos.x > G.x - 3) { player.pos.x = G.x - 3.2; player.vel.x = 0; if (!this._gt || performance.now() - this._gt > 4000) { this._gt = performance.now(); toast('<i>The Iron Gate is shut fast. Something on Highwatch could open it.</i>', 3200); } } } }
+    { const c = smoothstep(335, 380, player.pos.x); if (c > 0.001 || this._cin) { this._cin = c > 0.001; FOG_COLOR.lerp(this._ck || (this._ck = new THREE.Color(0.42, 0.11, 0.05)), c * 0.85); scene.fog.color.copy(FOG_COLOR); scene.fog.density = 0.0017 + c * 0.0026; } }
     if (this.eye) this.eye.rotation.z = Math.sin(T * 0.4) * 0.15;
   },
 };

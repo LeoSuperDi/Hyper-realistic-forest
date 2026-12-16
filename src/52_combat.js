@@ -102,19 +102,20 @@ const Combat = {
     const g = this.sword; if (!g) return;
     if (u <= 0) { g.position.set(0.34 + Math.sin(idle * 1.4) * 0.004, -0.3 + Math.sin(idle * 2.1) * 0.006, -0.6); g.rotation.set(0.15, 0.1, -0.45); return; }
     const e = 1 - Math.pow(1 - u, 2.2);
+    if (this.alt) { g.position.set(lerp(0.12, 0.05, e), lerp(0.25, -0.5, e), lerp(-0.5, -0.7, e)); g.rotation.set(lerp(-1.6, 0.5, e), lerp(0.1, 0, e), lerp(-0.3, -0.1, e)); return; }   // overhead chop on alternate swings
     g.position.set(lerp(0.42, -0.3, e), lerp(-0.12, -0.5, e), lerp(-0.42, -0.62, e)); g.rotation.set(lerp(-0.3, -1.35, e), lerp(0.1, 0.5, e), lerp(-1.3, 0.9, e));
   },
   attack() {
     if (this.cd > 0) return; const s = this.stats();
     if (player.stamina < 7) { toast('<i>…too winded to swing.</i>', 700); return; }
-    player.stamina -= 7; player.staminaT = 0; this.cd = 0.5; this.swing = 0; this.swingHit = false; Audio_.swoosh();
+    player.stamina -= 7; player.staminaT = 0; this.cd = 0.5; this.swing = 0; this.swingHit = false; this.alt = !this.alt; Audio_.swoosh();
   },
   dodge() {
     if (this.dashT > 0 || player.stamina < 16) return;
     const f = new V3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)), r = new V3(-f.z, 0, f.x), w = new V3();
     if (keys.has('KeyW')) w.add(f); if (keys.has('KeyS')) w.sub(f); if (keys.has('KeyD')) w.add(r); if (keys.has('KeyA')) w.sub(r);
     if (w.lengthSq() < 0.01) w.copy(f).multiplyScalar(-1); w.normalize();
-    this.dashDir.copy(w); this.dashT = 0.3; this.iframes = Math.max(this.iframes, 0.38); player.stamina -= 16; player.staminaT = 0; player.dashT = 0.3; player.vel.set(w.x * 11, 0, w.z * 11); Audio_.swoosh(0.6);
+    this.dashDir.copy(w); this.perfect = false; this.dashT = 0.3; this.iframes = Math.max(this.iframes, 0.38); player.stamina -= 16; player.staminaT = 0; player.dashT = 0.3; player.vel.set(w.x * 11, 0, w.z * 11); Audio_.swoosh(0.6);
   },
   hitTargets() {
     const s = this.stats(), cam = camera.position, fwd = new V3(0, 0, -1).applyQuaternion(camera.quaternion); let any = false;
@@ -131,7 +132,8 @@ const Combat = {
     if (any) { this.hitstop = 0.05; this.kick = 0.35; Audio_.hit(); }
   },
   hurt(dmg, fromPos, knock = 5) {
-    if (this.dead || this.iframes > 0 || Cutscene.active || Intro.active) return false;
+    if (this.dead || Cutscene.active || Intro.active) return false;
+    if (this.iframes > 0) { if (this.dashT > 0 && !this.perfect) { this.perfect = true; player.stamina = Math.min(player.maxStamina, player.stamina + 30); floatAt(player.pos.clone().add(new V3(0, 2.2, 0)), 'PERFECT DODGE', '#8fdcff', 26); Audio_.fanfare(2); Sparks.burst(player.pos.clone().add(new V3(0, 1, 0)), 0x8fdcff, 18, 4); } return false; }
     const s = this.stats(), d = Math.max(1, Math.round(dmg * (1 - s.def))); this.hp -= d; this.iframes = 0.75; this.regenT = 0; this.kick = 1; this.shakeT = 0.3;
     $('dmgvig').style.transition = 'none'; $('dmgvig').style.opacity = 1; requestAnimationFrame(() => requestAnimationFrame(() => { $('dmgvig').style.transition = 'opacity .5s'; $('dmgvig').style.opacity = this.hp < this.maxHp * 0.3 ? 0.45 : 0; }));
     if (fromPos) { const k = new V3(player.pos.x - fromPos.x, 0, player.pos.z - fromPos.z).normalize().multiplyScalar(knock); player.vel.x += k.x; player.vel.z += k.z; }

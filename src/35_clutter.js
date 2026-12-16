@@ -270,7 +270,7 @@ function updateClutter(p) {
       if ((x - p.x) ** 2 + (z - p.z) ** 2 > R * R) continue;
       ctx.path = pathDist(x, z);
       const wet = wm(WM.c, WM.cn, x, z, 2), bankR = wm(WM.c, WM.cn, x, z, 0);
-      if (wet > 0.85) continue;                        // underwater
+      if (wet > 0.85 || x > 345) continue;             // underwater / the Cinderlands
       ctx.pond = wet > 0.25 ? 2 : 9;                   // a shore
       ctx.dens = wm(WM.a, WM.n, x, z, 1); ctx.conifer = wm(WM.a, WM.n, x, z, 0); ctx.meadow = wm(WM.a, WM.n, x, z, 2);
       ctx.rocky = Math.max(wm(WM.b, WM.n, x, z, 0), wm(WM.b, WM.n, x, z, 3) * 0.8, bankR * 0.6); ctx.og = wm(WM.b, WM.n, x, z, 1);

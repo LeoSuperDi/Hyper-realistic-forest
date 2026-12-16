@@ -1505,10 +1505,10 @@ function makeTerrain(tex) {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, cu);
     sh.uniforms.worldMap = { value: worldMap }; sh.uniforms.worldMap2 = { value: worldMap2 }; sh.uniforms.worldMap3 = { value: worldMap3 };
-    sh.uniforms.rockMap = { value: tex.rock.map }; sh.uniforms.rockNrm = { value: tex.rock.normalMap };
+    sh.uniforms.U_t = U.time; sh.uniforms.rockMap = { value: tex.rock.map }; sh.uniforms.rockNrm = { value: tex.rock.normalMap };
     sh.uniforms.levels = { value: new THREE.Vector4(LAKE.level, MARSH.level, POND.level, 0) };
     sh.vertexShader = 'varying vec3 vWP; varying vec3 vWN;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(objectNormal);');
-    sh.fragmentShader = 'varying vec3 vWP; varying vec3 vWN; uniform sampler2D worldMap, worldMap2, worldMap3, rockMap, rockNrm; uniform vec4 levels;\n' + GLSL_WORLD + GLSL_CAVE + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    sh.fragmentShader = 'varying vec3 vWP; varying vec3 vWN; uniform sampler2D worldMap, worldMap2, worldMap3, rockMap, rockNrm; uniform vec4 levels; float gEmber = 0.0; uniform float U_t;\n' + GLSL_WORLD + GLSL_CAVE + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       if (min(length(vWP.xz - cRoom[0].xz), length(vWP.xz - cRoom[1].xz)) < 60.0 && caveD(vWP) < 0.25) discard; // cave mouths`).replace('#include <map_fragment>', `
       vec2 wp = vWP.xz;
       vec2 muv = (wp + ${HALF.toFixed(1)}) / ${WORLD.toFixed(1)};
@@ -1562,12 +1562,24 @@ function makeTerrain(tex) {
       float wetL = max(wm3.b, smoothstep(levels.y + 0.4, levels.y, vWP.y) * wm2.b);
       wetL = max(wetL, wm3.g);
       col = mix(col, col * 0.5 + vec3(0.015, 0.02, 0.01), wetL);
+      // the Cinderlands (east of the Iron Gate): black ash, scorched rock, glowing cracks
+      float cin = smoothstep(335.0, 378.0, wp.x);
+      if (cin > 0.0) {
+        vec3 ash = mix(vec3(0.02, 0.018, 0.017), vec3(0.065, 0.055, 0.05), vnoise2(wp * 0.35)) * (0.55 + 0.7 * vnoise2(wp * 4.0) + 0.25 * vnoise2(wp * 19.0));
+        ash = mix(ash, rk * vec3(0.32, 0.26, 0.24), cliff);
+        float rn = abs(vnoise2(wp * 0.16 + 5.0) - 0.5) * 2.0, rn2 = abs(vnoise2(wp * 0.45 + 17.0) - 0.5) * 2.0;
+        float crack = max(smoothstep(0.03, 0.0, rn), smoothstep(0.022, 0.0, rn2) * 0.7) * smoothstep(0.3, 0.55, vnoise2(wp * 0.04 + 2.0));
+        gEmber = cin * crack * (0.8 + 0.4 * vnoise2(wp * 3.0 + U_t));
+        col = mix(col, ash, cin * 0.97);
+        col = mix(col, vec3(0.9, 0.3, 0.06), gEmber * 0.3);
+      }
       diffuseColor.rgb *= col;
-      float rockyness = max(cliff, snow * 0.4);`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      float rockyness = max(cliff, snow * 0.4);`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance += vec3(1.0, 0.34, 0.07) * gEmber * (0.85 + 0.3 * sin(U_t * 2.0 + wp.x * 0.3));`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       roughnessFactor = mix(roughnessFactor, 0.3, wetL);
       roughnessFactor = mix(roughnessFactor, 0.6, snow);`);
   };
-  mat.customProgramCacheKey = () => 'terrain2';
+  mat.customProgramCacheKey = () => 'terrain3';
   terrain = new THREE.Mesh(geo, mat);
   terrain.receiveShadow = true; terrain.castShadow = false;
   scene.add(terrain);
@@ -1764,15 +1776,17 @@ function populate(tex) {
     const x = gx + rng() * cell, z = gz + rng() * cell;
     const dens = density(x, z), rk = rocky(x, z), og = oldgrowth(x, z), al = alpine(x, z), mw = marshW(x, z), gz2 = gorge(x, z);
     const y = height(x, z);
+    const cin0 = smoothstep(335, 372, x); let forced = false;       // Cinderlands: only dead snags
+    if (cin0 > 0.05) { if (rng() > 0.035 * cin0 || pathDist(x, z) < 3 || cleared(x, z)) continue; forced = true; }
     const treeline = smoothstep(92, 62, y);                       // thinning to nothing up the peaks
-    if (rng() > smoothstep(0.3, 0.55, dens + og * 0.2) * 0.95 * (1 - rk * 0.88) * (1 - mw * 0.82) * treeline * (1 - startClear(x, z))) continue;
+    if (!forced && rng() > smoothstep(0.3, 0.55, dens + og * 0.2) * 0.95 * (1 - rk * 0.88) * (1 - mw * 0.82) * treeline * (1 - startClear(x, z))) continue;
     const pdist = pathDist(x, z);
     if (pdist < 2.0 + rng() * 1.2 || cleared(x, z)) continue;
     if (wetAt(x, z, 0.35) || groundNormal(x, z).y < 0.72) continue; // not in water, not on cliffs
     const b = Math.max(biome(x, z), al);
     let kind;
     const r = rng();
-    if (r < 0.03 + mw * 0.35) kind = 'snag';
+    if (forced || r < 0.03 + mw * 0.35) kind = 'snag';
     else if (rng() < b && pdist > 4.2) kind = 'spruce';
     else if (mw > 0.2 || Math.hypot(x - POND.x, z - POND.z) < POND.r + 30 || rng() < 0.28) kind = 'birch';
     else kind = 'oak';
@@ -1794,7 +1808,7 @@ function populate(tex) {
   const ff = ferns.map((g) => new Field([{ parts: [[g, MATS.fern, false]], dist: 70 }], 1));
   for (let gx = -HALF; gx < HALF; gx += 2.4) for (let gz = -HALF; gz < HALF; gz += 2.4) {
     const x = gx + rng() * 2.4, z = gz + rng() * 2.4;
-    if (pathDist(x, z) < 1.8 || alpine(x, z) > 0.6 || cleared(x, z) || wetAt(x, z, 0.15)) continue;
+    if (x > 338 || pathDist(x, z) < 1.8 || alpine(x, z) > 0.6 || cleared(x, z) || wetAt(x, z, 0.15)) continue;
     const dens = density(x, z), fernZone = fbm(x * 0.03 + 5, z * 0.03, 3);
     const y = height(x, z);
     const og2 = oldgrowth(x, z), rk2 = rocky(x, z);
@@ -1973,7 +1987,7 @@ function updateGrass(p) {
     if ((x - p.x) ** 2 + (z - p.z) ** 2 > R * R) continue;
     const al = wm(WM.b, WM.n, x, z, 3), mw = wm(WM.b, WM.n, x, z, 2);
     const dens = wm(WM.a, WM.n, x, z, 2) * 0.95 + 0.12 + wm(WM.b, WM.n, x, z, 0) * 0.45 + al * 0.3 + mw * 0.4 + smoothstep(2.5, 1.2, pathDist(x, z)) * 0.35 - smoothstep(0.6, 0.2, pathDist(x, z)) * 0.6;
-    if (h3 > dens || wm(WM.c, WM.cn, x, z, 2) > 0.75 || heightFast(x, z) > 98) continue;
+    if (x > 336 + h3 * 30 || h3 > dens || wm(WM.c, WM.cn, x, z, 2) > 0.75 || heightFast(x, z) > 98) continue;
     const sc = 0.6 + h1 * 0.8;
     pos.set(x, heightFast(x, z) - 0.03, z); q.setFromAxisAngle(new V3(0, 1, 0), h2 * TAU); s.set(sc, sc * (0.65 + 0.45 * h3 + meadow(x, z) * 0.35), sc);
     m.compose(pos, q, s); m.toArray(arr, c * 16); c++;
@@ -2631,7 +2645,7 @@ function updateClutter(p) {
       if ((x - p.x) ** 2 + (z - p.z) ** 2 > R * R) continue;
       ctx.path = pathDist(x, z);
       const wet = wm(WM.c, WM.cn, x, z, 2), bankR = wm(WM.c, WM.cn, x, z, 0);
-      if (wet > 0.85) continue;                        // underwater
+      if (wet > 0.85 || x > 345) continue;             // underwater / the Cinderlands
       ctx.pond = wet > 0.25 ? 2 : 9;                   // a shore
       ctx.dens = wm(WM.a, WM.n, x, z, 1); ctx.conifer = wm(WM.a, WM.n, x, z, 0); ctx.meadow = wm(WM.a, WM.n, x, z, 2);
       ctx.rocky = Math.max(wm(WM.b, WM.n, x, z, 0), wm(WM.b, WM.n, x, z, 3) * 0.8, bankR * 0.6); ctx.og = wm(WM.b, WM.n, x, z, 1);
@@ -5288,19 +5302,20 @@ const Combat = {
     const g = this.sword; if (!g) return;
     if (u <= 0) { g.position.set(0.34 + Math.sin(idle * 1.4) * 0.004, -0.3 + Math.sin(idle * 2.1) * 0.006, -0.6); g.rotation.set(0.15, 0.1, -0.45); return; }
     const e = 1 - Math.pow(1 - u, 2.2);
+    if (this.alt) { g.position.set(lerp(0.12, 0.05, e), lerp(0.25, -0.5, e), lerp(-0.5, -0.7, e)); g.rotation.set(lerp(-1.6, 0.5, e), lerp(0.1, 0, e), lerp(-0.3, -0.1, e)); return; }   // overhead chop on alternate swings
     g.position.set(lerp(0.42, -0.3, e), lerp(-0.12, -0.5, e), lerp(-0.42, -0.62, e)); g.rotation.set(lerp(-0.3, -1.35, e), lerp(0.1, 0.5, e), lerp(-1.3, 0.9, e));
   },
   attack() {
     if (this.cd > 0) return; const s = this.stats();
     if (player.stamina < 7) { toast('<i>…too winded to swing.</i>', 700); return; }
-    player.stamina -= 7; player.staminaT = 0; this.cd = 0.5; this.swing = 0; this.swingHit = false; Audio_.swoosh();
+    player.stamina -= 7; player.staminaT = 0; this.cd = 0.5; this.swing = 0; this.swingHit = false; this.alt = !this.alt; Audio_.swoosh();
   },
   dodge() {
     if (this.dashT > 0 || player.stamina < 16) return;
     const f = new V3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)), r = new V3(-f.z, 0, f.x), w = new V3();
     if (keys.has('KeyW')) w.add(f); if (keys.has('KeyS')) w.sub(f); if (keys.has('KeyD')) w.add(r); if (keys.has('KeyA')) w.sub(r);
     if (w.lengthSq() < 0.01) w.copy(f).multiplyScalar(-1); w.normalize();
-    this.dashDir.copy(w); this.dashT = 0.3; this.iframes = Math.max(this.iframes, 0.38); player.stamina -= 16; player.staminaT = 0; player.dashT = 0.3; player.vel.set(w.x * 11, 0, w.z * 11); Audio_.swoosh(0.6);
+    this.dashDir.copy(w); this.perfect = false; this.dashT = 0.3; this.iframes = Math.max(this.iframes, 0.38); player.stamina -= 16; player.staminaT = 0; player.dashT = 0.3; player.vel.set(w.x * 11, 0, w.z * 11); Audio_.swoosh(0.6);
   },
   hitTargets() {
     const s = this.stats(), cam = camera.position, fwd = new V3(0, 0, -1).applyQuaternion(camera.quaternion); let any = false;
@@ -5317,7 +5332,8 @@ const Combat = {
     if (any) { this.hitstop = 0.05; this.kick = 0.35; Audio_.hit(); }
   },
   hurt(dmg, fromPos, knock = 5) {
-    if (this.dead || this.iframes > 0 || Cutscene.active || Intro.active) return false;
+    if (this.dead || Cutscene.active || Intro.active) return false;
+    if (this.iframes > 0) { if (this.dashT > 0 && !this.perfect) { this.perfect = true; player.stamina = Math.min(player.maxStamina, player.stamina + 30); floatAt(player.pos.clone().add(new V3(0, 2.2, 0)), 'PERFECT DODGE', '#8fdcff', 26); Audio_.fanfare(2); Sparks.burst(player.pos.clone().add(new V3(0, 1, 0)), 0x8fdcff, 18, 4); } return false; }
     const s = this.stats(), d = Math.max(1, Math.round(dmg * (1 - s.def))); this.hp -= d; this.iframes = 0.75; this.regenT = 0; this.kick = 1; this.shakeT = 0.3;
     $('dmgvig').style.transition = 'none'; $('dmgvig').style.opacity = 1; requestAnimationFrame(() => requestAnimationFrame(() => { $('dmgvig').style.transition = 'opacity .5s'; $('dmgvig').style.opacity = this.hp < this.maxHp * 0.3 ? 0.45 : 0; }));
     if (fromPos) { const k = new V3(player.pos.x - fromPos.x, 0, player.pos.z - fromPos.z).normalize().multiplyScalar(knock); player.vel.x += k.x; player.vel.z += k.z; }
@@ -5514,7 +5530,11 @@ class Boss {
   }
   bar(on) { if (on) { $('bossname').textContent = this.name; $('bossbar').classList.add('show'); this.barOn = true; } else if (this.barOn) { $('bossbar').classList.remove('show'); this.barOn = false; } }
   takeHit(dmg, crit) {
-    if (this.state === 'dormant') this.wake(); this.hp -= dmg; this.flash = 0.12;
+    if (this.state === 'dormant') this.wake(); this.hp -= dmg; this.flash = 0.12; this.recoil = 0.18; this.poise = (this.poise || 0) + dmg;
+    if (this.state === 'wind' && this.poise > this.maxHp * 0.075) { // a heavy flurry knocks a boss out of its wind-up
+      this.poise = 0; this.state = 'rec'; this.t = 0; this.atk = { rec: 1.3 }; this.tele.visible = false; Audio_.hit(); Combat.hitstop = 0.12;
+      floatAt(this.center().add(new V3(0, this.radius, 0)), 'STAGGERED', '#ffd070', 30); Sparks.burst(this.center(), 0xffd070, 26, 6);
+    }
     if (!this.phase2 && this.hp < this.maxHp * 0.5) { this.phase2 = true; this.speed *= 1.25; Audio_.roar(this.scale > 1.5 ? 2 : 1); toast(`<i>${this.name} grows furious!</i>`, 2200); Sparks.burst(this.center(), 0xff5a2a, 40, 8); }
     if (this.hp <= 0) this.die();
   }
@@ -5535,6 +5555,7 @@ class Boss {
     if (this.state === 'dormant') { this.animate(dt, 0); if (d < this.aggro && !Combat.dead) this.wake(); this.place(); return; }
     if (Combat.dead || d > this.leash * 1.5 || Math.hypot(p.x - this.home.x, p.z - this.home.z) > this.leash * 1.3) { this.reset(); return; }
     this.bar(true); $('bossfill').style.width = (100 * clamp(this.hp / this.maxHp, 0, 1)) + '%';
+    this.poise = Math.max(0, (this.poise || 0) - this.maxHp * 0.02 * dt); this.recoil = Math.max(0, (this.recoil || 0) - dt);
     this.flash = Math.max(0, this.flash - dt); const f = this.flash > 0 ? 1 : 0; for (const m of this.mats) { if (f) { m.emissive.setRGB(1, 0.8, 0.6); m.emissiveIntensity = 1.4; } else { m.emissive.copy(m._e0); m.emissiveIntensity = m._i0; } }
     this.t += dt;
     if (this.state === 'idle') {
@@ -5549,6 +5570,7 @@ class Boss {
     } else if (this.state === 'strike') { this.strikeTick(dt); this.animate(dt, 0, 1.2); }
     else if (this.state === 'rec') { this.animate(dt, 0, -0.5); if (this.t >= this.atk.rec) { this.state = 'idle'; this.cd = (this.phase2 ? 0.5 : 1.0) + Math.random() * 0.8; this.atk = null; } }
     this.pos.y = this.groundY(); this.place();
+    if (this.recoil > 0) { const k = this.recoil * 0.8; this.root.position.x -= Math.sin(this.yaw) * k; this.root.position.z -= Math.cos(this.yaw) * k; }
   }
   animate(dt, moving, wind = 0) {
     const g = this.model.g, T = U.time.value; g.position.y = Math.sin(T * 2 + this.x) * 0.04 * this.scale + (moving ? Math.abs(Math.sin(T * 6)) * 0.15 : 0);
@@ -5703,13 +5725,13 @@ const Loot = {
 //  The Long Road: where each boss waits, the inn, the Highwatch beacon, the Iron Gate,
 //  the Cinder Tower, and the quest line that ties them together.
 // ============================================================================
-function flatNear(x, z, R = 40, rad = 9) { // the flattest dry spot within R of (x, z)
-  let best = null, bs = 1e9;
+function flatNear(x, z, R = 40, rad = 9) { // the flattest dry spot within R of (x, z), staying at the anchor's elevation
+  let best = null, bs = 1e9; const hRef = height(x, z);
   for (let a = 0; a < 24; a++) for (let r = 0; r <= R; r += R / 6) {
     const px = x + Math.cos(a / 24 * TAU) * r, pz = z + Math.sin(a / 24 * TAU) * r; if (Math.abs(px) > 470 || Math.abs(pz) > 470) continue;
     const h0 = height(px, pz); if (waterAt(px, pz) > h0 - 0.3) continue;
     let s = 0; for (let k = 0; k < 8; k++) s += Math.abs(height(px + Math.cos(k * 0.785) * rad, pz + Math.sin(k * 0.785) * rad) - h0);
-    s += r * 0.05; if (s < bs) { bs = s; best = { x: px, z: pz }; }
+    s += r * 0.05 + Math.abs(h0 - hRef) * 0.35; if (s < bs) { bs = s; best = { x: px, z: pz }; }
   }
   return best || { x, z };
 }
@@ -5725,7 +5747,7 @@ const Journey = {
     Bosses.load(); try { this.lit = localStorage.getItem('lr-lit') === '1'; } catch (_) {}
     const at = (x, z, R) => flatNear(x, z, R), road = (x) => ({ x, z: pathZ(x) });
     const P = {
-      rook: at(-270, pathZ(-270) - 4, 14), elder: at(62, 52, 14), vael: at(-238, -128, 22), fall: at(236, -140, 30), delve: at(112, -42, 26), frost: at(40, -330, 80), watch: at(-330, -212, 50), lord: at(440, pathZ(440), 20),
+      rook: at(-270, pathZ(-270) - 4, 14), elder: at(62, 52, 14), vael: at(-238, -128, 22), fall: at(236, -140, 30), delve: at(112, -42, 26), frost: at(0, -340, 60), watch: at(-330, -212, 50), lord: at(440, pathZ(440), 20),
     };
     this.where = P;
     const defs = [
@@ -5823,6 +5845,7 @@ const Journey = {
     this.goalT -= dt; if (this.goalT <= 0) { this.goalT = 0.6; const g = this.goal(), el = $('goal'); if (g) { const dx = g.at.x - player.pos.x, dz = g.at.z - player.pos.z, d = Math.round(Math.hypot(dx, dz)), dir = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'][Math.round(((Math.atan2(dz, dx) + TAU) % TAU) / (TAU / 8)) % 8]; el.innerHTML = `◈ ${g.id === 'beacon' ? g.text : 'Defeat ' + g.text} — ${d} m ${dir}`; } else el.innerHTML = '◈ The Long Road is walked.'; }
     const T = U.time.value; if (this.lit) { this.flame.scale.set(1 + Math.sin(T * 11) * 0.12, 1 + Math.sin(T * 8) * 0.2, 1); this.blight.intensity = 3 + Math.sin(T * 13) * 0.5; }
     if (this.gate) { const G = this.gate; if (this.gateOpen || this.lit) G.open = Math.min(1, G.open + dt * 0.3); G.door.position.y = G.open * 18; if (G.open < 1 && !this.lit) { if (player.pos.x > G.x - 3) { player.pos.x = G.x - 3.2; player.vel.x = 0; if (!this._gt || performance.now() - this._gt > 4000) { this._gt = performance.now(); toast('<i>The Iron Gate is shut fast. Something on Highwatch could open it.</i>', 3200); } } } }
+    { const c = smoothstep(335, 380, player.pos.x); if (c > 0.001 || this._cin) { this._cin = c > 0.001; FOG_COLOR.lerp(this._ck || (this._ck = new THREE.Color(0.42, 0.11, 0.05)), c * 0.85); scene.fog.color.copy(FOG_COLOR); scene.fog.density = 0.0017 + c * 0.0026; } }
     if (this.eye) this.eye.rotation.z = Math.sin(T * 0.4) * 0.15;
   },
 };
@@ -6516,7 +6539,7 @@ const Post = {
             col = max(c0 + (c0 * 4.0 - nb) * 0.22, 0.0);
             // depth of field: sharp at the focus distance, creamy blur far behind it and right in front of the lens
             float dd = linD(uv);
-            float coc = dd < 1.4 ? 0.0 : clamp(abs(1.0 - focus / dd), 0.0, 1.0) * 0.0095 * dofAmt;
+            float coc = dd < 1.4 ? 0.0 : clamp(abs(1.0 - focus / dd), 0.0, 1.0) * 0.0065 * dofAmt;
             if (coc > 0.0006) {
               vec3 acc = vec3(0.0); float ws = 0.0;
               for (int i = 0; i < 16; i++) {
@@ -6587,6 +6610,7 @@ const Post = {
     { // autofocus: find what the lens is pointing at, then ease the focus onto it
       const u = this.compMat.uniforms, o = camera.position, f = new V3(0, 0, -1).applyQuaternion(camera.quaternion); let d = 120;
       for (let t = 2; t < 120; t += t < 20 ? 1.5 : 6) { const q = o.clone().addScaledVector(f, t); if (q.y < height(q.x, q.z) + 0.3) { d = t; break; } }
+      for (const t of Combat.targets) if (t.alive && t.state && t.state !== 'dormant') { const c = t.center().sub(o), dist = c.length(); if (dist < 90 && c.normalize().dot(f) > 0.85) d = dist; }   // a boss in view takes the focus
       this.focusD = lerp(this.focusD || 30, d, Math.min(1, (this.dt || 0.016) * 3.5)); u.focus.value = Math.max(4, this.focusD);
       u.camNear.value = camera.near; u.camFar.value = camera.far; u.dofAmt.value = player.binoc > 0.3 ? 0 : u.grade.value;
     }
@@ -6710,7 +6734,7 @@ function loop(now) {
   Challenges.update(dt);
   Guide.update();
   Tutorial.update();
-  Combat.update(dt); Bosses.update(dt); Journey.update(dt);
+  Combat.update(dt); Bosses.update(Combat.hitstop > 0 ? dt * 0.12 : dt); Journey.update(dt);
   updateCampfires(U.time.value);
   motes.visible = !player.inCave && U.night.value > 0.05;
   motes.material.uniforms.shadowMap.value = sun.shadow.map ? sun.shadow.map.texture : null;

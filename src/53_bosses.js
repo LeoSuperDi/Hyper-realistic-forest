@@ -133,7 +133,11 @@ class Boss {
   }
   bar(on) { if (on) { $('bossname').textContent = this.name; $('bossbar').classList.add('show'); this.barOn = true; } else if (this.barOn) { $('bossbar').classList.remove('show'); this.barOn = false; } }
   takeHit(dmg, crit) {
-    if (this.state === 'dormant') this.wake(); this.hp -= dmg; this.flash = 0.12;
+    if (this.state === 'dormant') this.wake(); this.hp -= dmg; this.flash = 0.12; this.recoil = 0.18; this.poise = (this.poise || 0) + dmg;
+    if (this.state === 'wind' && this.poise > this.maxHp * 0.075) { // a heavy flurry knocks a boss out of its wind-up
+      this.poise = 0; this.state = 'rec'; this.t = 0; this.atk = { rec: 1.3 }; this.tele.visible = false; Audio_.hit(); Combat.hitstop = 0.12;
+      floatAt(this.center().add(new V3(0, this.radius, 0)), 'STAGGERED', '#ffd070', 30); Sparks.burst(this.center(), 0xffd070, 26, 6);
+    }
     if (!this.phase2 && this.hp < this.maxHp * 0.5) { this.phase2 = true; this.speed *= 1.25; Audio_.roar(this.scale > 1.5 ? 2 : 1); toast(`<i>${this.name} grows furious!</i>`, 2200); Sparks.burst(this.center(), 0xff5a2a, 40, 8); }
     if (this.hp <= 0) this.die();
   }
@@ -154,6 +158,7 @@ class Boss {
     if (this.state === 'dormant') { this.animate(dt, 0); if (d < this.aggro && !Combat.dead) this.wake(); this.place(); return; }
     if (Combat.dead || d > this.leash * 1.5 || Math.hypot(p.x - this.home.x, p.z - this.home.z) > this.leash * 1.3) { this.reset(); return; }
     this.bar(true); $('bossfill').style.width = (100 * clamp(this.hp / this.maxHp, 0, 1)) + '%';
+    this.poise = Math.max(0, (this.poise || 0) - this.maxHp * 0.02 * dt); this.recoil = Math.max(0, (this.recoil || 0) - dt);
     this.flash = Math.max(0, this.flash - dt); const f = this.flash > 0 ? 1 : 0; for (const m of this.mats) { if (f) { m.emissive.setRGB(1, 0.8, 0.6); m.emissiveIntensity = 1.4; } else { m.emissive.copy(m._e0); m.emissiveIntensity = m._i0; } }
     this.t += dt;
     if (this.state === 'idle') {
@@ -168,6 +173,7 @@ class Boss {
     } else if (this.state === 'strike') { this.strikeTick(dt); this.animate(dt, 0, 1.2); }
     else if (this.state === 'rec') { this.animate(dt, 0, -0.5); if (this.t >= this.atk.rec) { this.state = 'idle'; this.cd = (this.phase2 ? 0.5 : 1.0) + Math.random() * 0.8; this.atk = null; } }
     this.pos.y = this.groundY(); this.place();
+    if (this.recoil > 0) { const k = this.recoil * 0.8; this.root.position.x -= Math.sin(this.yaw) * k; this.root.position.z -= Math.cos(this.yaw) * k; }
   }
   animate(dt, moving, wind = 0) {
     const g = this.model.g, T = U.time.value; g.position.y = Math.sin(T * 2 + this.x) * 0.04 * this.scale + (moving ? Math.abs(Math.sin(T * 6)) * 0.15 : 0);
