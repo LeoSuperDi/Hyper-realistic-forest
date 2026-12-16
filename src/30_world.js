@@ -295,7 +295,7 @@ function makeTerrain(tex) {
     uv.setXY(i, x / 3.2, -z / 3.2);
   }
   geo.computeVertexNormals();
-  const mat = new THREE.MeshStandardMaterial({ map: tex.ground.map, normalMap: tex.ground.normalMap, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.96 });
+  const mat = new THREE.MeshStandardMaterial({ map: tex.ground.map, normalMap: tex.ground.normalMap, normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.96 });
   const cu = caveUniforms();
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, cu);
@@ -326,8 +326,11 @@ function makeTerrain(tex) {
       vec3 col = mix(litter, mossC * (0.8 + 0.4 * t1.g * 2.0), moss);
       // highlands: gravel and heather
       vec3 gravel = vec3(0.2, 0.19, 0.17) * (0.55 + 0.6 * vnoise2(wp * 4.0) + 0.3 * vnoise2(wp * 23.0));
-      vec3 heather = mix(vec3(0.13, 0.07, 0.1), vec3(0.2, 0.12, 0.15), vnoise2(wp * 2.0));
+      vec3 heather = mix(vec3(0.1, 0.09, 0.045), vec3(0.2, 0.17, 0.08), vnoise2(wp * 2.0));
       col = mix(col, mix(gravel, heather, smoothstep(0.4, 0.7, vnoise2(wp * 0.25))), wm2.r * 0.85);
+      // grassy turf under open canopy: the floor reads green where grass grows, brown only under dense trees
+      vec3 turf = mix(vec3(0.085, 0.13, 0.035), vec3(0.15, 0.2, 0.06), vnoise2(wp * 0.7) * 0.6 + vnoise2(wp * 5.0) * 0.4) * (0.85 + 0.3 * t1.g);
+      col = mix(col, turf, clamp(smoothstep(0.75, 0.3, wm.g) * 0.55 * (1.0 - wm.r * 0.7) + wm.b * 0.35, 0.0, 0.8));
       // meadows
       col = mix(col, vec3(0.12, 0.15, 0.05) * (0.8 + 0.4 * t1.r * 2.0), wm.b * 0.6);
       // alpine: scree and short turf
@@ -374,7 +377,7 @@ function makeTerrain(tex) {
       roughnessFactor = mix(roughnessFactor, 0.3, wetL);
       roughnessFactor = mix(roughnessFactor, 0.6, snow);`);
   };
-  mat.customProgramCacheKey = () => 'terrain3';
+  mat.customProgramCacheKey = () => 'terrain4';
   terrain = new THREE.Mesh(geo, mat);
   terrain.receiveShadow = true; terrain.castShadow = false;
   scene.add(terrain);
@@ -752,7 +755,7 @@ let grass;
 function makeGrass() {
   const blades = new Geo(), rng = mulberry32(5);
   for (let b = 0; b < 9; b++) {
-    const ox = (rng() - 0.5) * 0.45, oz = (rng() - 0.5) * 0.45, h = 0.18 + rng() * 0.42, w = 0.005 + rng() * 0.005;
+    const ox = (rng() - 0.5) * 0.45, oz = (rng() - 0.5) * 0.45, h = 0.18 + rng() * 0.42, w = 0.008 + rng() * 0.008;
     const a = rng() * TAU, dir = new V3(Math.cos(a), 0, Math.sin(a)), side = new V3(-dir.z, 0, dir.x);
     const lean = 0.1 + rng() * 0.25;
     let prev = null;
@@ -789,13 +792,13 @@ function makeGrass() {
       vec3 away = ip - uPlayer; float pd = length(away.xz);
       transformed.xz += normalize(away.xz + 1e-4) * smoothstep(1.4, 0.0, pd) * t * t * 0.45;`);
     sh.fragmentShader = 'varying float vT; varying float vVar; varying float vFade; varying float vRib; varying float vRk;\n' + sh.fragmentShader.replace('#include <color_fragment>', `
-      vec3 base = mix(vec3(0.02, 0.032, 0.008), vec3(0.05, 0.07, 0.015), vVar);
-      vec3 tip = mix(vec3(0.1, 0.16, 0.035), vec3(0.2, 0.2, 0.07), vVar * vVar);
+      vec3 base = mix(vec3(0.035, 0.055, 0.012), vec3(0.07, 0.1, 0.02), vVar);
+      vec3 tip = mix(vec3(0.14, 0.22, 0.05), vec3(0.26, 0.27, 0.09), vVar * vVar);
       diffuseColor.rgb = mix(base, tip, vT * vT);
       // a few dried, straw-tipped blades and a darker midrib
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.27, 0.14), smoothstep(0.86, 0.95, vVar) * smoothstep(0.5, 1.0, vT));
       diffuseColor.rgb *= 0.85 + 0.15 * vRib;
-      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.06, 0.05, 0.03), vec3(0.3, 0.12, 0.25), vT * (0.5 + 0.5 * vVar)), vRk * 0.9);`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.06, 0.05, 0.03), vec3(0.2, 0.17, 0.08), vT * (0.5 + 0.5 * vVar)), vRk * 0.8);`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       { float bl = pow(saturate(dot(-geometryViewDir, directionalLights[0].direction)), 3.0);
         reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * bl * vT * 0.35; }`);
   };

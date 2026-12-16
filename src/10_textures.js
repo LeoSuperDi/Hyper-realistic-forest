@@ -111,8 +111,8 @@ function groundLitter(S = 1024) {
   const img = ctx.createImageData(S, S), himg = hx.createImageData(S, S);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const n = pfbm(x / S, y / S, 16, 16, 4, 21), m = pfbm(x / S, y / S, 64, 64, 2, 22);
-    const i = (y * S + x) * 4, k = 0.55 + 0.7 * n + 0.25 * (m - 0.5);
-    img.data[i] = 52 * k; img.data[i + 1] = 39 * k; img.data[i + 2] = 28 * k; img.data[i + 3] = 255;
+    const i = (y * S + x) * 4, k = 0.75 + 0.5 * n + 0.12 * (m - 0.5);
+    img.data[i] = 58 * k; img.data[i + 1] = 46 * k; img.data[i + 2] = 30 * k; img.data[i + 3] = 255;
     himg.data[i] = himg.data[i + 1] = himg.data[i + 2] = 30 * n; himg.data[i + 3] = 255;
   }
   ctx.putImageData(img, 0, 0); hx.putImageData(himg, 0, 0);
@@ -140,20 +140,20 @@ function groundLitter(S = 1024) {
   for (let i = 0; i < N; i++) {
     const x = rng() * S, y = rng() * S, rot = rng() * TAU;
     const L = 16 + rng() * 26, W = L * (0.28 + rng() * 0.2), lobed = rng() < 0.35;
-    const hue = 24 + rng() * 16, sat = 14 + rng() * 22, lig = 12 + rng() * 20 + (rng() < 0.06 ? 10 : 0);
+    const hue = 26 + rng() * 26, sat = 16 + rng() * 22, lig = 19 + rng() * 15 + (rng() < 0.06 ? 8 : 0);
     const curl = 0.7 + rng() * 0.3;
-    const hv = 40 + (i / N) * 200;
+    const hv = 70 + (i / N) * 120;
     wrapDraw(x, y, L, (px, py) => {
       for (const [c, isH] of [[ctx, false], [hx, true]]) {
         c.save(); c.translate(px, py); c.rotate(rot); c.scale(curl, 1);
         if (!isH) {
-          c.fillStyle = 'rgba(10,6,3,0.35)'; c.save(); c.translate(1.5, 2.5); leafShape(c, L, W, lobed); c.fill(); c.restore();
+          c.fillStyle = 'rgba(20,14,6,0.14)'; c.save(); c.translate(1, 1.5); leafShape(c, L, W, lobed); c.fill(); c.restore();
           const g = c.createLinearGradient(-W, 0, W, L);
           g.addColorStop(0, `hsl(${hue},${sat}%,${lig * 0.8}%)`); g.addColorStop(1, `hsl(${hue + 6},${sat}%,${lig * 1.15}%)`);
           c.fillStyle = g; leafShape(c, L, W, lobed); c.fill();
-          c.strokeStyle = `hsla(${hue},${sat}%,${lig * 0.6}%,0.6)`; c.lineWidth = 0.8;
+          c.strokeStyle = `hsla(${hue},${sat}%,${lig * 0.8}%,0.4)`; c.lineWidth = 0.8;
           c.beginPath(); c.moveTo(0, -3); c.lineTo(0, L * 0.92); c.stroke();
-          c.lineWidth = 0.5;
+          c.lineWidth = 0.4; c.strokeStyle = `hsla(${hue},${sat}%,${lig * 0.85}%,0.25)`;
           for (let k = 1; k < 5; k++) { const t = k / 5; c.beginPath(); c.moveTo(0, L * t); c.lineTo(W * 0.6, L * (t + 0.1)); c.moveTo(0, L * t); c.lineTo(-W * 0.6, L * (t + 0.1)); c.stroke(); }
         } else {
           c.fillStyle = `rgb(${hv},${hv},${hv})`; leafShape(c, L, W, lobed); c.fill();
@@ -174,7 +174,7 @@ function groundLitter(S = 1024) {
     }
   }
   // tiny pebbles
-  for (let i = 0; i < 300; i++) {
+  for (let i = 0; i < 0; i++) {
     const x = rng() * S, y = rng() * S, r = 1.5 + rng() * 3;
     const k = 70 + rng() * 60;
     ctx.fillStyle = `rgb(${k},${k * 0.95},${k * 0.9})`; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
@@ -187,7 +187,7 @@ function groundLitter(S = 1024) {
     hgt[i] = hd[i * 4] / 255;
     out[o] = col[i * 4]; out[o + 1] = col[i * 4 + 1]; out[o + 2] = col[i * 4 + 2]; out[o + 3] = 255;
   }
-  return { map: dataTex(out, S, S, true), normalMap: heightToNormal(hgt, S, S, 2.2) };
+  return { map: dataTex(out, S, S, true), normalMap: heightToNormal(hgt, S, S, 0.9) };
 }
 
 // ---------------------------------------------------------------- foliage atlas (4 tiles)
