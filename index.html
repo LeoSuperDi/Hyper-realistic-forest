@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Wildframe — a photo safari</title>
+<title>Ghost Lens</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;1,400&family=Cinzel:wght@500;700&display=swap" rel="stylesheet">
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }</script>
@@ -92,17 +92,17 @@
 </style>
 </head>
 <body>
-<div id="loading"><h1>WILDFRAME</h1><div class="sub">a photo safari through the valley</div><div id="loadmsg">Planting seeds…</div></div>
+<div id="loading"><h1>GHOST LENS</h1><div class="sub">the valley's lost things still linger. only the lens can see them.</div><div id="loadmsg">Planting seeds…</div></div>
 <div id="start">
-  <h1>WILDFRAME</h1>
+  <h1>GHOST LENS</h1>
   <div class="orn"><i></i></div>
-  <div class="sub">a photo safari through the valley</div>
+  <div class="sub">the valley's lost things still linger. only the lens can see them.</div>
   <div class="cards">
-    <div class="card"><h3>LOOK</h3>move the <span class="k">Mouse</span> to look around<br>the ride carries you<br>animals go about their day<br>arrow keys if no mouse look</div>
-    <div class="card"><h3>SHOOT</h3><span class="k">Click</span> take a photo<br>hold <span class="k">Right mouse</span> zoom<br>24 shots per ride<br>bigger, centred, posed = more</div>
-    <div class="card"><h3>RIDE</h3><span class="k">W</span> faster &nbsp;<span class="k">S</span> slower<br>one lap round the pond<br>the Warden grades your roll<br><span class="k">M</span> mute</div>
+    <div class="card"><h3>RAISE THE LENS</h3>hold <span class="k">Right mouse</span><br>spirits show through it<br>look around with the <span class="k">Mouse</span><br>arrow keys if no mouse look</div>
+    <div class="card"><h3>FIND FOCUS</h3>keep one in the ring<br>it turns to face you<br>wait for the ring to fill<br>then <span class="k">Click</span> to photograph</div>
+    <div class="card"><h3>LAY THEM TO REST</h3>a clear shot sets it free<br>each one has a last line<br>24 shots, one lap<br><span class="k">W</span>/<span class="k">S</span> ride faster / slower</div>
   </div>
-  <div class="btn">START THE RIDE</div>
+  <div class="btn">RAISE THE LENS</div>
   <div class="fine">click to capture the mouse · Esc to pause</div>
 </div>
 <div id="pause">PAUSED — CLICK TO RETURN</div>
@@ -6330,6 +6330,269 @@ const Calm = {
 };
 
 // ============================================================================
+//  GHOST LENS — the spirits. Without the lens you barely see them. Raise it (hold right
+//  mouse), keep one in the ring until it comes into focus, then photograph it to lay it to
+//  rest. Four rarities, seventeen spirits, three clues and one legend.
+// ============================================================================
+const Ghost = {
+  TIERS: [{ n: 'Common', c: '#cfd8dc', d: '#56646c', m: 1 }, { n: 'Uncommon', c: '#8fe6a0', d: '#2f8a4a', m: 1.5 }, { n: 'Rare', c: '#8fb4ff', d: '#2f55b8', m: 2.5 }, { n: 'Legendary', c: '#ffd36e', d: '#b3801a', m: 5 }],
+  SITES: { pond: 'Orchard Pond', house: 'Marrow House', grave: 'Hollow Rest', cave: 'The Deep Hollow' },
+  CASTDEF: [
+    { id: 'deer', key: 'deer', tier: 0, site: 'pond', du: 0.022, side: 1, epi: 'Still waiting at the gate for the hunter who never came back.' },
+    { id: 'rabbit', key: 'rabbit', tier: 0, site: 'pond', du: 0.05, side: -1, epi: 'Kept digging for the garden that used to be here.' },
+    { id: 'squirrel', key: 'squirrel', tier: 0, site: 'pond', du: 0.968, side: 1, epi: 'Hid one acorn too many and forgot the oak.' },
+    { id: 'fox', key: 'fox', tier: 0, site: 'pond', du: 0.99, side: -1, epi: 'Chased the last of the lantern-light across the frost.' },
+    { id: 'heron', key: 'heron', tier: 0, site: 'pond', du: 0.008, water: 1, epi: 'Stood in the shallows until the water forgot its name.' },
+    { id: 'mallard', key: 'mallard', tier: 0, site: 'pond', du: 0.035, water: 1, epi: 'Flew south one autumn. The pond is still holding its place.' },
+    { id: 'hedgehog', key: 'hedgehog', tier: 1, site: 'house', du: -0.03, side: 1, epi: 'Curled up to sleep through a winter that never ended.' },
+    { id: 'badger', key: 'badger', tier: 1, site: 'house', du: -0.012, side: -1, epi: 'Dug and dug, looking for the way back home.' },
+    { id: 'marten', key: 'marten', tier: 1, site: 'house', du: 0.012, side: 1, epi: 'Followed a song through the trees and was lost in it.' },
+    { id: 'boar', key: 'boar', tier: 1, site: 'house', du: 0.032, side: -1, epi: 'Guarded a wall that has not stood for a hundred years.' },
+    { id: 'roedeer', key: 'roedeer', tier: 1, site: 'grave', du: -0.032, side: 1, epi: 'Lost the herd in the great fire and never found it again.' },
+    { id: 'wolf', key: 'wolf', tier: 2, site: 'grave', du: -0.008, side: -1, epi: 'Howled for a pack that had already gone quiet.' },
+    { id: 'lynx', key: 'lynx', tier: 2, site: 'grave', du: 0.02, side: 1, epi: 'Watched the stones so long it became one of them.' },
+    { id: 'bear', key: 'bear', tier: 2, site: 'cave', s: -9, lat: 0.4, epi: 'Slept so soundly the valley forgot to wake it.' },
+    { id: 'ibex', key: 'ibex', tier: 2, site: 'cave', s: 3, lat: -1.3, epi: 'Climbed toward a light that was only ever the moon.' },
+    { id: 'marmot', key: 'marmot', tier: 2, site: 'cave', s: 12, lat: 1.2, epi: 'Whistled a warning no one was left to hear.' },
+    { id: 'whitestag', key: 'deer', tier: 3, site: 'pond', du: -0.045, side: 1, scale: 1.3, name: 'The White Stag', stag: 1, epi: 'It never left. It was only waiting for someone to see it.' },
+  ],
+  CLUES: [
+    { id: 'lamp', name: "Ilse's Lamp", site: 'house', text: 'A lamp burns in the upstairs window. It has burned every night for fifty years. Someone is still waiting up.', pos: () => Sites.S.house.clue },
+    { id: 'stone', name: "Edric's Stone", site: 'grave', text: 'A stone with no grave beneath it. EDRIC MARROW. HE WENT TO LISTEN TO THE MOUNTAIN.', pos: () => Sites.S.grave.clue },
+    { id: 'carving', name: 'The Stag Carving', site: 'cave', text: 'Scratched into the wall by a shaking hand: a stag with a circle of light between its antlers.', pos: () => Sites.S.cave.clue },
+  ],
+  ph: 0, ghosts: [], clues: [],
+  init() {
+    DayNight.speed = 1 / 6000; DayNight.setHour(20.4);
+    const st = document.createElement('style');
+    st.textContent = `
+      #gl { position: fixed; inset: 0; pointer-events: none; z-index: 5; opacity: 0; background: radial-gradient(ellipse at center, rgba(120,230,255,0) 35%, rgba(20,60,90,.55) 100%), repeating-linear-gradient(0deg, rgba(150,240,255,.05) 0 1px, transparent 1px 4px); mix-blend-mode: screen; }
+      #glring { position: absolute; left: 50%; top: 50%; width: 92px; height: 92px; margin: -46px 0 0 -46px; border-radius: 50%; opacity: 0; transition: opacity .2s; background: conic-gradient(#bff7ff var(--p, 0%), rgba(191,247,255,.12) 0); -webkit-mask: radial-gradient(circle, transparent 41px, #000 42px, #000 45px, transparent 46px); mask: radial-gradient(circle, transparent 41px, #000 42px, #000 45px, transparent 46px); filter: drop-shadow(0 0 6px rgba(150,240,255,.7)); }
+      #glring.full { background: conic-gradient(#fff0b0 100%, #fff0b0 0); filter: drop-shadow(0 0 10px rgba(255,230,150,.95)); }
+      #wfpop i { display: block; font-size: 19px; opacity: .85; margin-top: 4px; max-width: 540px; }
+    `;
+    document.head.appendChild(st);
+    const g = document.createElement('div'); g.id = 'gl'; document.body.appendChild(g); this.gl = g;
+    const r = document.createElement('div'); r.id = 'glring'; $('wf').appendChild(r); this.ring = r;
+    const used = new Set();
+    for (const def of this.CASTDEF) {
+      let a = def.stag ? null : ANIMALS.find((q) => q.key === def.key && !q.ghost && !used.has(q));
+      if (!a) a = this.spawn(def.key, def.id); used.add(a);
+      a.ghost = { def, live: true, focus: 0, fade: 1, mat: null, done: false, yoff: 0, hidden: false }; a.gid = def.id; a.calm = true; a.snap = true; this.ghosts.push(a);
+      this.place(a);
+    }
+    const glow = Sites.glowTex();
+    for (const def of this.CLUES) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xffe9a8, transparent: true, opacity: 0.1, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); sp.scale.set(2.2, 2.2, 1);
+      const core = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff2c4, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+      const p = def.pos(); sp.position.copy(p); core.position.copy(p); scene.add(sp, core); this.clues.push({ def, sp, core, focus: 0, ride: false, p });
+    }
+  },
+  spawn(key, id) {
+    const sp = SPECIES[key], r = mulberry32(id.length * 131 + 7), root = new THREE.Group(); root.visible = false; const h = new V3(POND.x + 9000, 0, POND.z);
+    const a = { key, sp, root, parts: null, pos: h.clone(), heading: 0, speed: 0, state: 'idle', timer: 2, home: new V3(h.x, 0, h.z), haunt: h.clone(), target: null, phase: r() * 10, headPitch: 0, headYaw: 0, alert: 0, climb: 0, tree: null, perch: null, flyT: 0, from: null, to: null, rng: r, callT: 9, frozen: false, shells: null, built: false, base: h.clone() };
+    scene.add(root); ANIMALS.push(a); return a;
+  },
+  // put a spirit at its slot on the route
+  place(a) {
+    const g = a.ghost, d = g.def, S = Sites.S[d.site], tmp = new V3(), tan = new V3(); let p;
+    g.done === 'gone' && (g.done = true); g.live = true; g.fade = 1; g.focus = 0; g.yoff = 0; a.frozen = false;
+    if (d.stag && !Story.stagOpen()) { g.hidden = true; a.pos.set(POND.x + 9000, -500, POND.z); a.home.copy(a.pos); a.base.copy(a.pos); a.haunt.copy(a.pos); return; }
+    g.hidden = false;
+    if (d.site === 'cave') {
+      const n = new V3(-S.t.z, 0, S.t.x); p = new V3(S.c.x + S.t.x * d.s + n.x * d.lat, 0, S.c.z + S.t.z * d.s + n.z * d.lat); p.y = S.floor; g.yoff = S.floor - height(p.x, p.z); a.frozen = true; a.heading = Math.atan2(-S.t.x, -S.t.z);
+    } else {
+      const u = ((S.u + d.du) % 1 + 1) % 1; Sites.curve.getPointAt(u, tmp); Sites.curve.getTangentAt(u, tan); const n = new V3(-tan.z, 0, tan.x);
+      if (d.water) { const dx = tmp.x - POND.x, dz = tmp.z - POND.z, L = Math.hypot(dx, dz) || 1, rr = d.key === 'heron' ? POND.r - 2 : POND.r - 9; p = new V3(POND.x + dx / L * rr, 0, POND.z + dz / L * rr); p.y = waterAt(p.x, p.z); }
+      else { const dry = (x, z) => height(x, z) > waterAt(x, z) + 0.6; p = null; for (const sd of [d.side || 1, -(d.side || 1)]) for (const off of [11, 14, 9, 17, 7, 20]) { const x = tmp.x + n.x * off * sd, z = tmp.z + n.z * off * sd; if (dry(x, z) && Math.hypot(x - POND.x, z - POND.z) > POND.r + 4) { p = new V3(x, 0, z); break; } } if (!p) p = new V3(tmp.x + n.x * 12, 0, tmp.z + n.z * 12); p.y = height(p.x, p.z); }
+      a.heading = Math.atan2(tmp.x - p.x, tmp.z - p.z) + (a.rng() - 0.5) * 1.1;
+    }
+    a.pos.copy(p); a.home.set(p.x, 0, p.z); a.haunt.copy(p); a.base.copy(p); a.root.position.copy(p); a.state = 'idle'; a.timer = 2 + a.rng() * 4;
+  },
+  reset() { for (const a of this.ghosts) { const g = a.ghost; if (g.mat) g.mat.opacity = 0.05; a.root.visible = true; this.place(a); } for (const c of this.clues) { c.ride = false; c.focus = 0; } },
+  convert(a) {
+    const g = a.ghost, w = g.def.tier === 3, mat = new THREE.MeshBasicMaterial({ color: w ? 0xfff0c0 : 0x9fe8ff, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }); g.mat = mat;
+    a.root.traverse((o) => { if (o.isMesh) { o.material = mat; o.castShadow = false; o.receiveShadow = false; } });
+    if (a.shells) for (const s of a.shells) s.visible = false; a.shells = null; if (g.def.scale) a.root.scale.setScalar(g.def.scale); g.done = true;
+  },
+  centred(p, lens, maxD = 60, tol = 0.2) { // is this point in the middle of the lens?
+    if (lens < 0.6) return false; const n = p.clone().project(camera), d = camera.position.distanceTo(p);
+    return n.z < 1 && d < maxD && Math.hypot(n.x / Snap.fx, n.y / Snap.fy) < tol && !lineBlocked(camera.position, p);
+  },
+  update(dt) {
+    this.ph += dt; const lens = Snap.zoom; let top = 0;
+    for (const a of this.ghosts) {
+      const g = a.ghost;
+      if (g.hidden) { if (Story.stagOpen() && g.def.stag) { this.place(a); } continue; }
+      if (a.built && !g.done) this.convert(a);
+      if (!g.done) continue;
+      if (g.yoff && a.root) a.root.position.y += g.yoff;
+      if (!g.live) { g.fade = Math.max(0, g.fade - dt * 0.55); g.mat.opacity = g.fade * 0.5 * (lens > 0.2 ? 1 : 0); a.root.position.y += (1 - g.fade) * 1.6; if (g.fade <= 0) { a.root.visible = false; a.pos.set(POND.x + 9000, -500, POND.z); g.mat.opacity = 0; g.done = 'gone'; } continue; }
+      if (g.done === 'gone') continue;
+      const p = a.root.position, c = new V3(p.x, p.y + Math.max(a.sp.size, 0.3) * 0.45, p.z), on = a.root.visible && this.centred(c, lens);
+      g.focus = clamp(g.focus + (on ? dt / 1.5 : -dt * 1.6), 0, 1);
+      if (on && g.focus > 0.25) { if (!a.frozen && a.state !== 'alert') { a.state = 'alert'; a.timer = 1.5; } else if (a.frozen) a.heading = turnTo(a.heading, Math.atan2(camera.position.x - a.pos.x, camera.position.z - a.pos.z), dt * 2); }
+      top = Math.max(top, g.focus);
+      const pulse = 0.5 + 0.5 * Math.sin(this.ph * 2.4 + a.phase), w = g.focus, leg = g.def.tier === 3;
+      g.mat.opacity = 0.035 + pulse * 0.025 + lens * (0.3 + 0.12 * pulse + (leg ? 0.15 : 0)) + w * 0.28;
+      g.mat.color.setRGB(leg ? 1 : 0.62 + w * 0.38, leg ? 0.94 : 0.91 + w * 0.05, leg ? 0.72 : 1 - w * 0.28);
+    }
+    // clues glow through the lens and can be focused like spirits
+    this.cfocus = null;
+    for (const c of this.clues) {
+      const found = Story.save.clues[c.def.id], k = lens * (c.ride ? 0.3 : 1), on = !c.ride && this.centred(c.p, lens, 34, 0.17);
+      c.focus = clamp(c.focus + (on ? dt / 1.2 : -dt * 1.6), 0, 1); top = Math.max(top, c.focus); if (c.focus > 0.01) this.cfocus = this.cfocus && this.cfocus.focus > c.focus ? this.cfocus : c;
+      const pu = 0.5 + 0.5 * Math.sin(this.ph * 2 + c.p.x);
+      c.sp.material.opacity = 0.1 + pu * 0.06 + k * (0.5 + c.focus * 0.4); c.core.material.opacity = 0.25 + k * 0.7; c.sp.scale.setScalar(2 + pu * 0.5 + c.focus * 1.2);
+      c.sp.material.color.setHex(found ? 0xa8ffc8 : 0xffe9a8);
+    }
+    this.gl.style.opacity = (lens * 0.85).toFixed(3);
+    this.ring.style.opacity = lens > 0.6 && top > 0.02 ? 1 : 0; this.ring.style.setProperty('--p', (top * 100).toFixed(1) + '%'); this.ring.classList.toggle('full', top >= 0.999);
+    this.sound(lens, top);
+  },
+  clueFocus() { const c = this.cfocus; return c && c.focus > 0.1 && Snap.zoom > 0.6 ? c.def : null; },
+  clueShot() {
+    const c = this.cfocus; if (!c || c.ride || c.focus < 0.8) return null; c.ride = true;
+    return { key: 'clue:' + c.def.id, gid: 'clue:' + c.def.id, name: c.def.name, total: 75, pts: 400, stars: 3, note: 'Clue found', focus: 1, isClue: true, clue: c.def, tier: null, site: c.def.site, d: 0 };
+  },
+  sound(lens, f) {
+    const A = Audio_; if (!A.ctx) return;
+    if (!this.o) { const c = A.ctx, o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o2.type = 'sine'; g.gain.value = 0; o.connect(g); o2.connect(g); g.connect(A.master); o.start(); o2.start(); this.o = o; this.o2 = o2; this.og = g; }
+    const t = A.ctx.currentTime; this.o.frequency.setTargetAtTime(420 + f * 560, t, 0.1); this.o2.frequency.setTargetAtTime(424 + f * 560 + Math.sin(this.ph) * 2, t, 0.1);
+    this.og.gain.setTargetAtTime(lens > 0.6 ? 0.012 + f * 0.035 : 0, t, 0.15);
+  },
+  // after a photo has been scored
+  onShot(r) {
+    if (r.isClue) { r.epi = r.clue.text; Snap.pop('🔍', `${r.name}<i>${r.clue.text}</i>`); Story.record(r); return; }
+    const a = r.obj, g = a && a.ghost; if (!g) return;
+    const def = g.def, stars = '★'.repeat(r.stars) + '☆'.repeat(4 - r.stars);
+    r.epi = def.epi; r.tier = def.tier; r.site = def.site;
+    if (r.total >= 28 && r.focus >= 0.5) {
+      g.live = false; Audio_.ctx && Audio_.fanfare && Audio_.fanfare(1 + def.tier); Story.record(r);
+      Snap.pop(stars, `${r.name} laid to rest — ${r.note}  ·  +${r.pts}<i>“${def.epi}”</i>`);
+    } else if (r.focus < 0.5) Snap.pop('', 'Too blurred. Hold it in the ring until it fills');
+    else Snap.pop('', `${r.name} slipped away from the lens. Centre it and try again`);
+  },
+};
+
+// ============================================================================
+//  GHOST LENS — the places on the ride: Orchard Pond (start), Marrow House (haunted),
+//  Hollow Rest (graveyard) and the Deep Hollow (a mountain cave you ride through).
+//  Sites are found on dry, gentle ground around the pond, then the rail is routed through them.
+// ============================================================================
+const Sites = {
+  S: {}, win: [], t: 0, mist: [],
+  plan() {
+    const C = POND, rad = Math.PI / 180, pol = (a, d) => new V3(C.x + Math.cos(a * rad) * d, 0, C.z + Math.sin(a * rad) * d);
+    const wet = (x, z) => height(x, z) < waterAt(x, z) + 0.7;
+    const slope = (x, z, r) => { let m = 0; const h0 = height(x, z); for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r]]) m = Math.max(m, Math.abs(height(x + dx, z + dz) - h0)); return m / r; };
+    const okSpot = (x, z, r) => { for (const [dx, dz] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r], [r * 0.7, r * 0.7], [-r * 0.7, -r * 0.7]]) if (wet(x + dx, z + dz)) return false; return slope(x, z, r * 0.6) < 0.22; };
+    const find = (a, d, r, avoid) => { const c = []; for (let da = -60; da <= 60; da += 5) for (let dd = -40; dd <= 50; dd += 6) c.push([Math.abs(da) * 1.6 + Math.abs(dd) * 0.8, a + da, d + dd]); c.sort((p, q) => p[0] - q[0]);
+      for (const [, aa, dd] of c) { const p = pol(aa, dd); if (okSpot(p.x, p.z, r) && !avoid.some((q) => q.distanceTo(p) < 70)) { p.y = height(p.x, p.z); return p; } } const p = pol(a, d); p.y = height(p.x, p.z); return p; };
+    const taken = []; const house = find(85, 125, 15, taken); taken.push(house); const grave = find(190, 135, 20, taken); taken.push(grave); const cave = find(292, 150, 24, taken);
+    const ang = (p) => ((Math.atan2(p.z - C.z, p.x - C.x) / rad) + 360) % 360, tan = (p) => { const a = ang(p) * rad; return new V3(-Math.sin(a), 0, Math.cos(a)); };
+    this.S = { house: { p: house, t: tan(house), a: ang(house) }, grave: { p: grave, t: tan(grave), a: ang(grave) }, cave: { p: cave, t: tan(cave), a: ang(cave) } };
+    const pts = [pol(352, 52), pol(22, 56)], trip = (s, L) => [s.p.clone().addScaledVector(s.t, -L), s.p.clone(), s.p.clone().addScaledVector(s.t, L)];
+    const H = this.S.house, G = this.S.grave, K = this.S.cave, mid = (a, b) => pol((a.a + b.a) / 2, 102);
+    pts.push(...trip(H, 24), mid(H, G), ...trip(G, 26), mid(G, K), ...trip(K, 36), pol(K.a + 32, 92), pol(K.a + 52, 62));
+    for (const p of pts) p.y = 0;
+    this.curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal'); this.L = this.curve.getLength();
+    for (const k in this.S) { const s = this.S[k]; let bu = 0, bd = 1e9; for (let u = 0; u < 1; u += 0.001) { const q = this.curve.getPointAt(u); const d = Math.hypot(q.x - s.p.x, q.z - s.p.z); if (d < bd) { bd = d; bu = u; } } s.u = bu; const t = this.curve.getTangentAt(bu); t.y = 0; s.t = t.normalize(); }
+    this.S.pond = { p: pol(0, 52), u: 0.0, t: new V3(0, 0, 1) };
+    return this.curve;
+  },
+  build() { this.house(); this.grave(); this.cave(); },
+  // ---------------------------------------------------------------- shared bits
+  rock() { if (this._rock) return this._rock; const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#6f6c66'; g.fillRect(0, 0, 256, 256); const r = mulberry32(7);
+    for (let i = 0; i < 900; i++) { const v = 70 + r() * 70 | 0; g.fillStyle = `rgba(${v},${v - 2},${v - 6},${0.15 + r() * 0.3})`; g.beginPath(); g.ellipse(r() * 256, r() * 256, 2 + r() * 16, 1 + r() * 9, r() * 3, 0, TAU); g.fill(); }
+    for (let i = 0; i < 90; i++) { g.strokeStyle = `rgba(20,20,22,${0.12 + r() * 0.2})`; g.lineWidth = 1 + r() * 2; g.beginPath(); const x = r() * 256, y = r() * 256; g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 60, y + (r() - 0.5) * 60); g.stroke(); }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return (this._rock = t); },
+  glowTex() { if (this._glow) return this._glow; const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(0.4, 'rgba(255,255,255,.25)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); return (this._glow = t); },
+  snag(x, z, h, seed) { const r = mulberry32(seed), g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0x2c2723, roughness: 1 }), y = height(x, z);
+    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.34, h, 7), m); tr.position.y = h / 2; g.add(tr);
+    for (let i = 0; i < 5; i++) { const L = 1.2 + r() * 2.2, b = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.09, L, 5), m), a = r() * TAU, yy = h * (0.45 + r() * 0.5); b.position.set(Math.cos(a) * L * 0.35, yy + L * 0.3, Math.sin(a) * L * 0.35); b.rotation.set(Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9); g.add(b); }
+    g.position.set(x, y - 0.2, z); g.rotation.y = r() * TAU; g.traverse((o) => { if (o.isMesh) o.castShadow = true; }); scene.add(g); addObstacle(x, z, 0.5, h, 'snag'); return g; },
+  mistSprites(p, n, spread, col = 0xbfd0e0, op = 0.2) { const mat = new THREE.SpriteMaterial({ map: this.glowTex(), color: col, transparent: true, opacity: op, depthWrite: false, fog: false }); for (let i = 0; i < n; i++) { const s = new THREE.Sprite(mat); const a = Math.random() * TAU, d = Math.random() * spread; s.position.set(p.x + Math.cos(a) * d, height(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d) + 1 + Math.random() * 1.2, p.z + Math.sin(a) * d); s.scale.set(11 + Math.random() * 8, 3.6 + Math.random() * 2, 1); s.userData = { b: s.position.clone(), ph: Math.random() * 6 }; scene.add(s); this.mist.push(s); } },
+  // ---------------------------------------------------------------- Marrow House
+  house() {
+    const S = this.S.house, P = S.p, t = S.t, out = new V3(P.x - POND.x, 0, P.z - POND.z).normalize(), pos = P.clone().addScaledVector(out, 14).addScaledVector(t, 7);
+    const yaw = Math.atan2(P.x - pos.x, P.z - pos.z), { g, y } = placeHouse(pos.x, pos.z, yaw, { w: 11, d: 8, floors: 2, fh: 3.1, jetty: 0.4, roof: 'slate', porch: true, chimney: true, shutters: 0x2a2f33, seed: 77 });
+    g.traverse((o) => { if (!o.isMesh) return; const m = o.material.clone(); if (m.emissive && m.emissiveIntensity > 0.05 && m.emissive.getHex() !== 0) { m.emissive.setHex(0x6fd8ff); m.emissiveIntensity = 0.5; this.win.push(m); } else if (m.color) m.color.multiplyScalar(0.46); o.material = m; });
+    g.rotation.z = 0.012; S.house = pos; S.y = y; S.front = P;
+    for (let i = 0; i < 7; i++) { const a = i / 7 * TAU + 0.4, d = 10 + (i % 3) * 5; this.snag(pos.x + Math.cos(a) * d - out.x * 6, pos.z + Math.sin(a) * d - out.z * 6, 4 + (i % 4), 100 + i); }
+    this.mistSprites(pos, 7, 18, 0xb6c8da, 0.17);
+    // a gate and a leaning post at the road
+    const gm = new THREE.MeshStandardMaterial({ color: 0x1f2326, roughness: 0.8 }); for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.2, 0.28), gm), x = P.x + out.x * 4 + t.x * s * 2.4, z = P.z + out.z * 4 + t.z * s * 2.4; p.position.set(x, height(x, z) + 1.1, z); scene.add(p); }
+    // the lamp in the upstairs window is the first clue
+    S.clue = new V3(pos.x - Math.sin(yaw) * 4.2, y + 5.2, pos.z - Math.cos(yaw) * 4.2);
+  },
+  // ---------------------------------------------------------------- Hollow Rest
+  grave() {
+    const S = this.S.grave, P = S.p, t = S.t, n = new V3(-t.z, 0, t.x), r = mulberry32(31), stone = new THREE.MeshStandardMaterial({ color: 0x8a8d90, roughness: 0.95, map: this.rock() });
+    const sh = new THREE.Shape(); sh.moveTo(-0.45, 0); sh.lineTo(0.45, 0); sh.lineTo(0.45, 1.0); sh.absarc(0, 1.0, 0.45, 0, Math.PI, false); sh.lineTo(-0.45, 0);
+    const gg = new THREE.ExtrudeGeometry(sh, { depth: 0.2, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 1 }), N = 34, IM = new THREE.InstancedMesh(gg, stone, N), d = new THREE.Object3D(); let k = 0;
+    for (let i = 0; i < 6 && k < N; i++) for (let j = -3; j <= 3 && k < N; j++) { if (Math.abs(i * 4.4 - 11 + 2.2) < 3.1 && false) continue; const u = -11 + i * 4.6 + (r() - 0.5) * 1.2, v = j * 4.1 + (r() - 0.5) * 1.5; if (Math.abs(v) < 3.2) continue; const x = P.x + t.x * u + n.x * v, z = P.z + t.z * u + n.z * v; d.position.set(x, height(x, z) - 0.05, z); d.rotation.set((r() - 0.5) * 0.16, Math.atan2(n.x * -Math.sign(v), n.z * -Math.sign(v)) + (r() - 0.5) * 0.3, (r() - 0.5) * 0.2); const s = 0.8 + r() * 0.6; d.scale.set(s, s * (0.8 + r() * 0.5), 1); d.updateMatrix(); IM.setMatrixAt(k++, d.matrix); }
+    IM.count = k; IM.castShadow = true; scene.add(IM);
+    // crosses + iron fence + lychgates
+    const dark = new THREE.MeshStandardMaterial({ color: 0x25282b, roughness: 0.7, metalness: 0.4 }), cb = new THREE.BoxGeometry(0.14, 1.3, 0.14), ch = new THREE.BoxGeometry(0.7, 0.14, 0.14), CI = new THREE.InstancedMesh(cb, stone, 10), CH = new THREE.InstancedMesh(ch, stone, 10);
+    for (let i = 0; i < 10; i++) { const u = -10 + r() * 20, v = (r() < 0.5 ? -1 : 1) * (4.5 + r() * 9), x = P.x + t.x * u + n.x * v, z = P.z + t.z * u + n.z * v, y = height(x, z), a = r() * TAU; d.rotation.set((r() - 0.5) * 0.2, a, (r() - 0.5) * 0.2); d.scale.setScalar(0.9 + r() * 0.5); d.position.set(x, y + 0.6, z); d.updateMatrix(); CI.setMatrixAt(i, d.matrix); d.position.set(x, y + 0.95, z); d.updateMatrix(); CH.setMatrixAt(i, d.matrix); }
+    scene.add(CI, CH);
+    const fence = (ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az), m = Math.ceil(L / 2.2), dx = (bx - ax) / L, dz = (bz - az) / L; for (let i = 0; i <= m; i++) { const x = ax + dx * i * L / m, z = az + dz * i * L / m, p = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.5, 0.1), dark); p.position.set(x, height(x, z) + 0.75, z); scene.add(p); const sp = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.2, 4), dark); sp.position.set(x, height(x, z) + 1.6, z); scene.add(sp); } for (const hh of [0.5, 1.2]) { const mx = (ax + bx) / 2, mz = (az + bz) / 2, rl = new THREE.Mesh(new THREE.BoxGeometry(L, 0.06, 0.06), dark); rl.position.set(mx, (height(ax, az) + height(bx, bz)) / 2 + hh, mz); rl.rotation.y = -Math.atan2(dz, dx); scene.add(rl); } };
+    const W = 17, D = 17.5, cr = (a, b) => [P.x + t.x * a + n.x * b, P.z + t.z * a + n.z * b];
+    for (const sx of [-1, 1]) { const A = cr(sx * W, -D), B = cr(sx * W, -3), C = cr(sx * W, 3), E = cr(sx * W, D); fence(A[0], A[1], B[0], B[1]); fence(C[0], C[1], E[0], E[1]); }
+    for (const sv of [-1, 1]) { const A = cr(-W, sv * D), B = cr(W, sv * D); fence(A[0], A[1], B[0], B[1]); }
+    const roofM = new THREE.MeshStandardMaterial({ color: 0x3b2f27, roughness: 0.9 });
+    for (const sx of [-1, 1]) { for (const sv of [-1, 1]) { const q = cr(sx * W, sv * 2.4), p = new THREE.Mesh(new THREE.BoxGeometry(0.34, 3.2, 0.34), roofM); p.position.set(q[0], height(q[0], q[1]) + 1.6, q[1]); scene.add(p); } const q = cr(sx * W, 0), rf = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.16, 6.2), roofM); rf.position.set(q[0], height(q[0], q[1]) + 3.35, q[1]); rf.rotation.y = -Math.atan2(t.z, t.x) + Math.PI / 2 + Math.PI / 2 * 0; scene.add(rf); }
+    // mausoleum off to one side
+    const mq = cr(-4, D * 0.62), ms = new THREE.Group(), mm = new THREE.MeshStandardMaterial({ color: 0x9a9da0, roughness: 0.95, map: this.rock() });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3.6, 6.2), mm); body.position.y = 1.8; ms.add(body); const ped = new THREE.Mesh(new THREE.CylinderGeometry(3.7, 3.7, 5.4, 3, 1), mm); ped.rotation.set(0, Math.PI / 2, Math.PI / 2); ped.position.set(0, 4.6, 0); ped.scale.set(1, 1, 0.55); ped.rotation.y = 0; ms.add(ped);
+    const door = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.4), new THREE.MeshBasicMaterial({ color: 0x050607 })); door.position.set(0, 1.3, 3.12); ms.add(door);
+    ms.position.set(mq[0], height(mq[0], mq[1]) - 0.2, mq[1]); ms.rotation.y = Math.atan2(P.x - mq[0] + t.x * 4, P.z - mq[1] + t.z * 4) * 0 + Math.atan2(-n.x, -n.z); ms.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); scene.add(ms); addObstacle(mq[0], mq[1], 3.6, 8, 'rock');
+    for (let i = 0; i < 5; i++) { const a = r() * TAU, dd = 8 + r() * 9; this.snag(P.x + Math.cos(a) * dd, P.z + Math.sin(a) * dd, 4.5 + r() * 3, 300 + i); }
+    this.mistSprites(P, 11, 17, 0xaec4d6, 0.2);
+    // the clue: one stone that is always a little brighter
+    const cq = cr(3, -8.4); S.clue = new V3(cq[0], height(cq[0], cq[1]) + 1.0, cq[1]); S.cq = cq;
+    S.glow = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.3, 0.24), new THREE.MeshBasicMaterial({ color: 0xcfeaff, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false })); S.glow.position.copy(S.clue); S.glow.position.y += 0.1; scene.add(S.glow);
+  },
+  // ---------------------------------------------------------------- the Deep Hollow
+  cave() {
+    const S = this.S.cave, P = S.p, t = S.t; let fy = -1e9; for (let s = -36; s <= 36; s += 3) fy = Math.max(fy, height(P.x + t.x * s, P.z + t.z * s)); S.floor = fy + 0.15; S.c = P.clone();
+    const g = new THREE.Group(); g.position.set(P.x, S.floor, P.z); g.rotation.y = Math.atan2(-t.z, t.x); const rock = this.rock(), r = mulberry32(55);
+    const rm = new THREE.MeshStandardMaterial({ color: 0x77736c, roughness: 1, map: rock }), geo = new THREE.SphereGeometry(1, 26, 16), pa = geo.attributes.position;
+    for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i), n = 1 + 0.12 * Math.sin(x * 5 + z * 3) + 0.08 * Math.sin(y * 7 + x * 2) + 0.06 * Math.sin(z * 9); pa.setXYZ(i, x * n, y * n, z * n); } geo.computeVertexNormals();
+    rock.repeat.set(5, 2); const mound = new THREE.Mesh(geo, rm); mound.scale.set(30, 10.5, 17); mound.position.y = -0.6; g.add(mound);
+    const tb = new THREE.MeshBasicMaterial({ color: 0x4a5058, map: rock, side: THREE.BackSide }), tun = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 46, 18, 1, true), tb); tun.rotation.z = Math.PI / 2; tun.position.y = 1.7; g.add(tun);
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(46, 6.2), new THREE.MeshBasicMaterial({ color: 0x2c3036, map: rock })); fl.rotation.x = -Math.PI / 2; fl.position.y = 0.04; g.add(fl);
+    // boulders framing both mouths
+    for (const sx of [-1, 1]) for (let i = 0; i < 9; i++) { const a = (i / 8) * Math.PI - 0.1, b = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), rm), s = 1.1 + r() * 1.5; b.scale.set(s * 1.1, s, s * 1.2); b.position.set(sx * (22.5 + r() * 2.2), 0.4 + Math.sin(a) * 4.2, Math.cos(a) * 4.6 + (r() - 0.5) * 1.5); b.rotation.set(r() * 3, r() * 3, r() * 3); g.add(b); }
+    for (let i = 0; i < 16; i++) { const b = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), rm), s = 1 + r() * 2.4, a = r() * TAU; b.scale.set(s * 1.2, s * 0.8, s); b.position.set(Math.cos(a) * 24, 0.2 + r() * 3, Math.sin(a) * 13); b.rotation.set(r() * 3, r() * 3, r() * 3); g.add(b); }
+    // glowing crystals along the walls
+    const mk = (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }), cg = new THREE.OctahedronGeometry(0.28, 0), CA = new THREE.InstancedMesh(cg, mk(0x69f0e0), 34), CB = new THREE.InstancedMesh(cg, mk(0xb18cff), 30), d = new THREE.Object3D(); let a1 = 0, b1 = 0;
+    for (let i = 0; i < 64; i++) { const x = -20 + r() * 40, ang = -0.5 + r() * 4.1, rr = 3.25, y = 1.7 + Math.sin(ang) * rr, z = Math.cos(ang) * rr; d.position.set(x, y, z); d.lookAt(x, 1.7, 0); d.rotateX(Math.PI / 2); const s = 0.7 + r() * 1.8; d.scale.set(s * 0.6, s * 1.6, s * 0.6); d.updateMatrix(); if (i % 2 === 0 && a1 < 34) CA.setMatrixAt(a1++, d.matrix); else if (b1 < 30) CB.setMatrixAt(b1++, d.matrix); }
+    CA.count = a1; CB.count = b1; g.add(CA, CB);
+    const gm = new THREE.SpriteMaterial({ map: this.glowTex(), color: 0x69f0e0, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), gm2 = gm.clone(); gm2.color.setHex(0xb18cff);
+    for (let i = 0; i < 12; i++) { const s = new THREE.Sprite(i % 2 ? gm : gm2); s.scale.set(5, 5, 1); s.position.set(-18 + i * 3.3, 2.4 + r(), (r() - 0.5) * 5); g.add(s); }
+    // the carving: the second clue's wall
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c2 = cv.getContext('2d'); c2.clearRect(0, 0, 256, 256); c2.strokeStyle = '#fff0b8'; c2.lineWidth = 6; c2.lineCap = 'round'; c2.beginPath(); c2.arc(128, 150, 60, 0.2, Math.PI * 2 - 0.2); c2.stroke(); c2.beginPath(); c2.moveTo(128, 90); c2.lineTo(98, 40); c2.lineTo(70, 56); c2.moveTo(98, 40); c2.lineTo(90, 14); c2.moveTo(128, 90); c2.lineTo(158, 40); c2.lineTo(186, 56); c2.moveTo(158, 40); c2.lineTo(166, 14); c2.stroke(); c2.beginPath(); c2.arc(112, 150, 5, 0, TAU); c2.arc(144, 150, 5, 0, TAU); c2.fill();
+    const ct = new THREE.CanvasTexture(cv); ct.colorSpace = THREE.SRGBColorSpace; const car = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), new THREE.MeshBasicMaterial({ map: ct, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })); car.position.set(5, 2.0, 3.38); car.rotation.y = Math.PI; g.add(car); S.car = car;
+    scene.add(g); S.g = g; const cl = new V3(5, 2.0, 3.0).applyMatrix4(g.matrixWorld.clone().identity().makeRotationY(g.rotation.y)); S.clue = new V3(P.x + cl.x, S.floor + 2.0, P.z + cl.z);
+    // a ring of obstacles so nothing walks through the hill
+    addObstacle(P.x, P.z, 14, 12, 'rock');
+  },
+  // the rail's height: terrain/water, lifted to the cave floor inside the hill
+  railY(p) {
+    let y = Math.max(height(p.x, p.z), waterAt(p.x, p.z)); const K = this.S.cave; if (!K || K.floor === undefined) return y;
+    const s = Math.abs((p.x - K.c.x) * K.t.x + (p.z - K.c.z) * K.t.z); if (s < 36) y = lerp(y, K.floor, smoothstep(36, 21, s)); return y;
+  },
+  update(dt) {
+    this.t += dt; const t = this.t;
+    for (const m of this.win) m.emissiveIntensity = 0.25 + 0.45 * (0.5 + 0.5 * Math.sin(t * 3.1) * Math.sin(t * 7.3 + 1)) * (Math.sin(t * 0.7) > -0.6 ? 1 : 0.1);
+    for (const s of this.mist) { const u = s.userData; s.position.x = u.b.x + Math.sin(t * 0.07 + u.ph) * 3; s.position.z = u.b.z + Math.cos(t * 0.06 + u.ph) * 3; }
+    const G = this.S.grave; if (G && G.glow) G.glow.material.opacity = 0.1 + 0.08 * Math.sin(t * 1.7);
+  },
+};
+
+// ============================================================================
 //  WILDFRAME — a photo safari. You ride a slow loop around the pond; the wildlife
 //  goes about its day. Frame it, zoom, shoot. Photos are scored on size, centring,
 //  how the animal is posed and how rare it is. The Warden grades your roll at the end.
@@ -6339,39 +6602,21 @@ const Snap = {
   speed: 3.2, v: 3.2, t: 0, film: 24, FILM: 24, shots: [], best: {}, total: 0, done: false, results: false, zoom: 0, zoomWant: 0, pend: false, relYaw: 0, y0: 0, cand: null, ct: 0, lockedOn: null,
   CAST: ['deer', 'rabbit', 'fox', 'roedeer', 'squirrel', 'boar', 'hedgehog', 'badger', 'marten', 'bear', 'heron', 'mallard'],
   init() {
-    const C = POND, pt = (a, d) => [C.x + Math.cos(a * Math.PI / 180) * d, C.z + Math.sin(a * Math.PI / 180) * d];
-    const dry = (x, z) => { for (const [dx, dz] of [[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]]) if (height(x + dx, z + dz) < waterAt(x + dx, z + dz) + 0.7) return false; return true; };
-    const pick = (a, d) => { for (let k = 0; k < 40; k++) for (const da of [0, 6, -6, 12, -12]) for (const dd of [0, 5, -5, 10]) { const [x, z] = pt(a + da * (k / 12), d + dd + k * 0.6); if (dry(x, z)) return new V3(x, 0, z); } const [x, z] = pt(a, d); return new V3(x, 0, z); };
-    const pts = []; for (let a = 0; a < 360; a += 36) pts.push(pick(a + 10, C.r + 24));
-    this.curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal'); this.L = this.curve.getLength();
-    // the cast: pull one of each onto the route, away from the track, calm so they don't bolt
-    const n = this.CAST.length, tmp = new V3(), tan = new V3();
-    this.CAST.forEach((key, i) => {
-      const a = ANIMALS.find((q) => q.key === key); if (!a) return;
-      const u = (0.07 + i * (0.9 / n)) % 1; this.curve.getPointAt(u, tmp); this.curve.getTangentAt(u, tan);
-      const nx = -tan.z, nz = tan.x; let p = null;
-      const water = key === 'heron' || key === 'mallard';
-      if (water) { const dx = tmp.x - C.x, dz = tmp.z - C.z, d = Math.hypot(dx, dz) || 1; const rr = key === 'heron' ? C.r - 2 : C.r - 8; p = new V3(C.x + dx / d * rr, 0, C.z + dz / d * rr); }
-      else for (const side of [(i % 2) ? 1 : -1, (i % 2) ? -1 : 1]) for (const off of [11, 14, 9, 17, 7]) { const x = tmp.x + nx * off * side, z = tmp.z + nz * off * side; if (dry(x, z) && Math.hypot(x - C.x, z - C.z) > C.r + 4) { p = new V3(x, 0, z); break; } if (p) break; }
-      if (!p) p = new V3(tmp.x + nx * 12, 0, tmp.z + nz * 12);
-      p.y = water ? waterAt(p.x, p.z) : height(p.x, p.z);
-      a.pos.copy(p); a.home.set(p.x, 0, p.z); a.haunt.copy(p); a.base.copy(p); a.root.position.copy(p); a.calm = true; a.snap = true; a.state = 'idle'; a.timer = 2 + a.rng() * 4;
-      a.heading = Math.atan2(tmp.x - p.x, tmp.z - p.z) + (a.rng() - 0.5) * 1.2;
-    });
-    DayNight.speed = 1 / 2400; DayNight.setHour(16.6);
+    this.curve = Sites.plan(); this.L = Sites.L; Sites.build();
     try { this.album = JSON.parse(localStorage.getItem('wf-album') || '{}'); this.hi = +localStorage.getItem('wf-hi') || 0; } catch (_) { this.album = {}; this.hi = 0; }
-    this.dom(); this.reset();
+    this.dom();
     addEventListener('mousedown', (e) => { if (!started || this.results || this.done) return; if (!(locked || lockErr)) return; if (e.button === 0) this.shoot(); if (e.button === 2) this.zoomWant = 1; });
     addEventListener('mouseup', (e) => { if (e.button === 2) this.zoomWant = 0; });
     addEventListener('keydown', (e) => { if (!started || this.results) return; if (e.code === 'Enter') this.shoot(); });
   },
   reset() {
-    this.t = 0; this.film = this.FILM; this.shots = []; this.best = {}; this.total = 0; this.done = false; this.results = false; this.relYaw = 0;
+    this.FILM = 30 + 4 * Story.done(); this.paused = false; this.t = 0; this.film = this.FILM; this.shots = []; this.best = {}; this.total = 0; this.done = false; this.results = false; this.relYaw = 0;
+    Ghost.reset(); Story.onRide();
     this.pose(0); this.y0 = this.yawAt(0); player.yaw = this.y0; player.pitch = -0.02; this.film_(); document.body.classList.remove('calmpanel');
     $('wfres') && ($('wfres').style.display = 'none');
   },
   yawAt(u) { const t = this.curve.getTangentAt(u % 1); return Math.atan2(-t.x, -t.z); },
-  pose(u) { const p = this.curve.getPointAt(u % 1); player.pos.set(p.x, Math.max(height(p.x, p.z), waterAt(p.x, p.z)), p.z); player.vel.set(0, 0, 0); },
+  pose(u) { const p = this.curve.getPointAt(u % 1); player.pos.set(p.x, Sites.railY(p), p.z); player.vel.set(0, 0, 0); },
   dom() {
     const st = document.createElement('style');
     st.textContent = `
@@ -6400,11 +6645,11 @@ const Snap = {
     `;
     document.head.appendChild(st);
     const w = document.createElement('div'); w.id = 'wf';
-    w.innerHTML = '<div id="wfframe"><i></i><i></i><i></i><i></i></div><div id="wfret"></div><div id="wftag"></div><div id="wftop"><b id="wffilm">24</b><span>FILM</span></div><div id="wfscore"><b id="wfsc">0</b><span>SCORE</span></div><div id="wfpop"></div><div id="wfprog"><div></div></div><div id="wfhint"><span class="k">Click</span> photo &nbsp;·&nbsp; hold <span class="k">Right mouse</span> zoom &nbsp;·&nbsp; <span class="k">W</span>/<span class="k">S</span> ride faster / slower &nbsp;·&nbsp; arrows look if the mouse isn\'t captured</div>';
+    w.innerHTML = '<div id="wfframe"><i></i><i></i><i></i><i></i></div><div id="wfret"></div><div id="wftag"></div><div id="wftop"><b id="wffilm">24</b><span>FILM</span></div><div id="wfscore"><b id="wfsc">0</b><span>SCORE</span></div><div id="wfpop"></div><div id="wfprog"><div></div></div><div id="wfhint"><span class="k">J</span> index &nbsp;·&nbsp; hold <span class="k">Right mouse</span> raise the lens &nbsp;·&nbsp; keep a spirit in the ring &nbsp;·&nbsp; <span class="k">Click</span> photo &nbsp;·&nbsp; <span class="k">W</span>/<span class="k">S</span> ride faster / slower &nbsp;·&nbsp; arrows look if the mouse isn\'t captured</div>';
     $('hud').appendChild(w);
     const f = document.createElement('div'); f.id = 'wfflash'; document.body.appendChild(f);
     const r = document.createElement('div'); r.id = 'wfres'; document.body.appendChild(r);
-    r.addEventListener('click', (e) => { if (e.target.id === 'wfagain') { this.reset(); renderer.domElement.requestPointerLock(); } });
+    r.addEventListener('click', (e) => { if (e.target.id === 'wfix') Story.show(); if (e.target.id === 'wfagain') { this.reset(); renderer.domElement.requestPointerLock(); } });
     this.fit(); addEventListener('resize', () => this.fit());
     setTimeout(() => { const h = $('wfhint'); if (h) h.style.opacity = 0; }, 22000);
   },
@@ -6412,6 +6657,7 @@ const Snap = {
   film_() { $('wffilm').textContent = this.film; $('wfsc').textContent = this.total.toLocaleString(); },
   // ---- what would a photo of this animal be worth right now?
   rate(a) {
+    if (!a.ghost || !a.ghost.live || this.zoom < 0.6) return null;
     if (!a.built || !a.awake || !a.root.visible) return null;
     const sp = a.sp, pos = a.root.position, c = new V3(pos.x, pos.y + Math.max(sp.size, 0.3) * 0.45, pos.z);
     const to = c.clone().sub(camera.position), d = to.length(); if (d > 70 || d < 1.2) return null;
@@ -6421,14 +6667,16 @@ const Snap = {
     const cen = 1 - clamp(Math.hypot(ndc.x / this.fx, ndc.y / this.fy) / 0.85, 0, 1);
     const toCam = new V3(camera.position.x - pos.x, 0, camera.position.z - pos.z).normalize(), face = Math.max(0, Math.sin(a.heading) * toCam.x + Math.cos(a.heading) * toCam.z);
     const act = { flee: 1, walk: 0.8, alert: 0.9, graze: 0.7, idle: 0.45, fly: 1, curl: 0.5 }[a.state] ?? 0.6;
-    const total = Math.round(size * 40 + cen * 25 + face * 15 + act * 20), rar = sp.rarity || 1, pts = Math.round(total * 10 * (1 + (rar - 1) * 0.4));
+    const total = Math.round(size * 40 + cen * 25 + face * 15 + act * 20), pts0 = Math.round(total * 10 * Ghost.TIERS[a.ghost.def.tier].m), fo = a.ghost.focus, pts = Math.round(pts0 * (0.45 + 0.75 * fo));
     const notes = []; if (size > 0.7) notes.push('Close-up'); else if (size < 0.15) notes.push('Too far away'); if (cen > 0.8) notes.push('Dead centre'); if (face > 0.75) notes.push('Looking right at you'); if (a.state === 'flee') notes.push('Caught on the run'); else if (a.state === 'alert') notes.push('Alert'); else if (a.state === 'graze') notes.push('Grazing');
-    return { a, key: a.key, name: sp.name, total, pts, stars: total >= 80 ? 4 : total >= 62 ? 3 : total >= 42 ? 2 : 1, note: notes[0] || 'In frame', d };
+    if (fo >= 0.99) notes.unshift('In focus'); else if (fo < 0.4) notes.unshift('Blurred');
+    return { focus: fo, a, key: a.gid, gid: a.gid, tier: a.ghost.def.tier, site: a.ghost.def.site, name: a.ghost.def.name || sp.name, total, pts, stars: total >= 80 ? 4 : total >= 62 ? 3 : total >= 42 ? 2 : 1, note: notes[0] || 'In frame', d };
   },
   scan() { let best = null; for (const a of ANIMALS) { const r = this.rate(a); if (r && (!best || r.pts > best.pts)) best = r; } return best; },
   shoot() {
     if (this.film <= 0) { toast('<i>Out of film.</i>', 1400); return; }
-    this.film--; this.shotRes = this.scan(); this.pend = true; this.film_();
+    if (this.zoom < 0.6) { toast('<i>Raise the lens first. Hold right mouse.</i>', 1700); return; }
+    this.film--; this.shotRes = Ghost.clueShot() || this.scan(); this.pend = true; this.film_();
     const f = $('wfflash'); f.style.transition = 'none'; f.style.opacity = 0.85; requestAnimationFrame(() => { f.style.transition = 'opacity .45s'; f.style.opacity = 0; });
     if (Audio_.ctx) { Audio_.burst(Audio_.master, 4200, 0.8, 0.05, 0.5, 'highpass'); setTimeout(() => Audio_.burst(Audio_.master, 2600, 1, 0.06, 0.45, 'highpass'), 70); }
   },
@@ -6436,18 +6684,18 @@ const Snap = {
   grab() {
     this.pend = false; const r = this.shotRes; if (!r) { this.pop('', 'Nothing in frame'); return; }
     const src = renderer.domElement, w = src.width, h = src.height, cw = w * this.fx, ch = h * this.fy, c = document.createElement('canvas'); c.width = 320; c.height = 240;
-    c.getContext('2d').drawImage(src, (w - cw) / 2, (h - ch) / 2, cw, ch, 0, 0, 320, 240); r.img = c.toDataURL('image/jpeg', 0.82); r.a = null;
+    c.getContext('2d').drawImage(src, (w - cw) / 2, (h - ch) / 2, cw, ch, 0, 0, 320, 240); r.img = c.toDataURL('image/jpeg', 0.82); r.obj = r.a; r.a = null;
     const prev = this.best[r.key]; if (!prev || r.pts > prev.pts) { if (prev) this.total -= prev.pts; this.best[r.key] = r; this.total += r.pts; this.film_(); }
-    this.pop('★'.repeat(r.stars) + '☆'.repeat(4 - r.stars), `${r.name} — ${r.note}  ·  +${r.pts}${prev && r.pts <= prev.pts ? ' (you have a better one)' : ''}`);
+    Ghost.onShot(r);
   },
   pop(a, b) { const p = $('wfpop'); p.innerHTML = `<b>${a}</b>${b}`; p.style.opacity = 1; clearTimeout(this._pt); this._pt = setTimeout(() => (p.style.opacity = 0), 2400); },
   pre(dt) {
-    if (this.results) { this.pose(this.t); return; }
+    if (this.results || this.paused) { this.pose(this.t); return; }
     const k = (c) => keys.has(c); const want = k('KeyW') ? 5.2 : k('KeyS') ? 1.4 : 3.2; this.v = lerp(this.v, want, clamp(dt * 2, 0, 1));
     if (k('ArrowLeft')) player.yaw += dt * 1.4; if (k('ArrowRight')) player.yaw -= dt * 1.4; if (k('ArrowUp')) player.pitch = clamp(player.pitch + dt, -1.45, 1.45); if (k('ArrowDown')) player.pitch = clamp(player.pitch - dt, -1.45, 1.45);
     if (k('Space')) { if (!this._sp) { this._sp = true; this.shoot(); } } else this._sp = false;
     // the view keeps its offset from the direction of travel
-    let rel = player.yaw - this.y0; rel = Math.atan2(Math.sin(rel), Math.cos(rel)); rel = clamp(rel, -1.5, 1.5);
+    let rel = player.yaw - this.y0; rel = Math.atan2(Math.sin(rel), Math.cos(rel)); rel = clamp(rel, -2.0, 2.0);
     if (!this.done) this.t += this.v * dt / this.L;
     if (this.t >= 1) { this.t = 1; if (!this.done) { this.done = true; setTimeout(() => this.finish(), 600); } }
     this.pose(this.t); this.y0 = this.yawAt(Math.min(this.t, 0.9999)); player.yaw = this.y0 + rel; player.pitch = clamp(player.pitch, -0.7, 0.55);
@@ -6457,18 +6705,109 @@ const Snap = {
     this.zoom = lerp(this.zoom, this.zoomWant, clamp(dt * 6, 0, 1));
     const fov = lerp(62, 24, this.zoom * this.zoom * (3 - 2 * this.zoom)); if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     $('wfprog').firstChild.style.width = (this.t * 100) + '%';
-    this.ct -= dt; if (this.ct <= 0 && !this.results) { this.ct = 0.15; const r = this.scan(), tag = $('wftag'), ret = $('wfret'); this.cand = r; ret.classList.toggle('on', !!r && r.total > 30); if (r) { tag.innerHTML = `${r.name}<small>${Math.round(r.d)} m</small>`; tag.style.opacity = 1; } else tag.style.opacity = 0; }
+    this.ct -= dt; if (this.ct <= 0 && !this.results) { this.ct = 0.15; const r = this.scan(), tag = $('wftag'), ret = $('wfret'); this.cand = r; ret.classList.toggle('on', !!r && r.total > 30); if (r) { tag.innerHTML = `${r.name}<small style="color:${Ghost.TIERS[r.tier].c}">${Ghost.TIERS[r.tier].n} · ${Math.round(r.d)} m</small>`; tag.style.opacity = 1; } else { const ct = Ghost.clueFocus(); if (ct) { tag.innerHTML = `${ct.name}<small style="color:#ffe9a8">Clue</small>`; tag.style.opacity = 1; } else tag.style.opacity = 0; } }
   },
   finish() {
     this.results = true; if (document.pointerLockElement) document.exitPointerLock(); document.body.classList.add('calmpanel'); $('wf').style.display = 'none';
-    const list = Object.values(this.best).sort((a, b) => b.pts - a.pts), tot = this.total; const rank = tot < 1500 ? 'Novice Shutterbug' : tot < 4000 ? 'Field Naturalist' : tot < 8000 ? 'Wildframe Pro' : 'Master of the Lens';
-    const newHi = tot > this.hi; if (newHi) { this.hi = tot; try { localStorage.setItem('wf-hi', tot); } catch (_) {} }
-    const cards = list.map((r, i) => { const old = this.album[r.key], nb = !old || r.pts > old.pts; if (nb) this.album[r.key] = { pts: r.pts, stars: r.stars }; return `<div class="wfc" style="--r:${((i * 37) % 7 - 3) * 0.7}deg"><img src="${r.img}"><b>${r.name}</b><span class="st">${'★'.repeat(r.stars)}${'☆'.repeat(4 - r.stars)}</span> <i>${r.note}</i><br><i>${r.pts.toLocaleString()} pts</i> ${nb ? '<span class="nb">NEW BEST</span>' : ''}</div>`; }).join('');
+    const list = Object.values(this.best).sort((a, b) => b.pts - a.pts), tot = this.total; const rank = tot < 1500 ? 'Candle-bearer' : tot < 4000 ? 'Lantern-keeper' : tot < 8000 ? 'Warden of the Quiet' : 'Keeper of the Valley';
+    const newHi = tot > this.hi; if (newHi) { this.hi = tot; try { localStorage.setItem('wf-hi', tot); localStorage.setItem('gl-hi', tot); } catch (_) {} }
+    const cards = list.map((r, i) => { const old = this.album[r.key], nb = !old || r.pts > old.pts; if (nb) this.album[r.key] = { pts: r.pts, stars: r.stars }; return `<div class="wfc" style="--r:${((i * 37) % 7 - 3) * 0.7}deg"><img src="${r.img}"><b>${r.name}</b>${r.tier != null ? '<span style="color:' + Ghost.TIERS[r.tier].d + ';font-size:12px;letter-spacing:.14em">' + Ghost.TIERS[r.tier].n.toUpperCase() + '</span><br>' : '<span style="color:#b3801a;font-size:12px;letter-spacing:.14em">CLUE</span><br>'}<span class="st">${'★'.repeat(r.stars)}${'☆'.repeat(4 - r.stars)}</span> <i>${r.note}</i><br><i>${r.pts.toLocaleString()} pts</i>${r.epi ? '<br><i style="font-size:14px">“' + r.epi + '”</i>' : ''} ${nb ? '<span class="nb">NEW BEST</span>' : ''}</div>`; }).join('');
     try { localStorage.setItem('wf-album', JSON.stringify(this.album)); } catch (_) {}
-    const missed = this.CAST.length - list.length, line = list.length ? `${list.length} of ${this.CAST.length} animals photographed` : 'No animals in your photos this time';
-    $('wfres').innerHTML = `<h2>THE WARDEN'S VERDICT</h2><div class="rank">${rank}</div><div class="tot">${tot.toLocaleString()} points · ${line}${newHi ? ' · <b style="color:#e8c47a">new record!</b>' : this.hi ? ' · best ' + this.hi.toLocaleString() : ''}${missed > 0 && list.length ? '<br><i style="opacity:.6;font-size:16px">' + missed + ' still hiding in the valley. Try zooming, and ride slowly past the pond.</i>' : ''}</div><div id="wfgrid">${cards}</div><button id="wfagain">RIDE AGAIN</button>`;
+    const missed = Ghost.CASTDEF.length - list.length, line = list.length ? `${list.length} of ${Ghost.CASTDEF.length} spirits laid to rest` : 'No spirits laid to rest this time';
+    $('wfres').innerHTML = `<h2>THE KEEPER'S LEDGER</h2><div class="rank">${rank}</div><div class="tot">${tot.toLocaleString()} points · ${line}${newHi ? ' · <b style="color:#e8c47a">new record!</b>' : this.hi ? ' · best ' + this.hi.toLocaleString() : ''}${missed > 0 && list.length ? '<br><i style="opacity:.6;font-size:16px">' + missed + ' still linger. Raise the lens, centre one, and wait for the ring to fill.</i>' : ''}</div><div id="wfgrid">${cards}</div><button id="wfagain">RIDE AGAIN</button> <button id="wfix" style="background:#d8d2c2">OPEN INDEX</button>`;
     $('wfres').style.display = 'flex'; Audio_.victory && Audio_.ctx && Audio_.victory();
   },
+};
+
+// ============================================================================
+//  GHOST LENS — the story and the Index. Keeper Ilse's letters, five chapters, three clues,
+//  and a book of every spirit you have laid to rest (J).
+// ============================================================================
+const Story = {
+  KEY: 'gl-save2', save: { album: {}, clues: {}, ch: 0, letters: [], rides: 0 },
+  INTRO: { t: 'The Lens', from: 'Ilse Marrow, Keeper', text: 'To whoever finds this lens: the great fire took more than the trees. It took the quiet. The animals that burned did not leave. They linger where they were happiest, and they cannot rest until someone sees them truly. The lens sees them. Raise it, keep one in the ring until it clears, and let it go. Begin at the pond. I will leave you notes along the way.' },
+  CH: [
+    { t: 'First Light', goals: [{ txt: 'Lay 3 spirits to rest at Orchard Pond', n: 3, val: () => Story.cnt('pond') }],
+      done: { t: 'The House on the Hill', text: 'You are gentler than I feared. Thank you. The house up the road was mine, Marrow House. Something in the upstairs window still burns. I cannot bring myself to look at it. Will you?' } },
+    { t: 'Marrow House', goals: [{ txt: 'Lay 2 spirits to rest at Marrow House', n: 2, val: () => Story.cnt('house') }, { txt: "Photograph Ilse's Lamp", n: 1, val: () => Story.save.clues.lamp ? 1 : 0 }],
+      done: { t: 'The Lamp', text: 'That lamp. I lit it every night for my brother Edric, who went out into the smoke and did not come home. I never found where the fire took him. We had no body to bury, but I raised a stone anyway. Hollow Rest, past the house. Look for the one that is always a little brighter.' } },
+    { t: 'Hollow Rest', goals: [{ txt: 'Lay 2 spirits to rest at Hollow Rest', n: 2, val: () => Story.cnt('grave') }, { txt: "Photograph Edric's Stone", n: 1, val: () => Story.save.clues.stone ? 1 : 0 }],
+      done: { t: 'The Mountain Hums', text: 'He used to say the mountain hums when the valley dreams. He wanted to listen. I think he went into the Deep Hollow and the stone closed behind him. The road runs straight through it. Do not be afraid of the dark. The crystals light it.' } },
+    { t: 'The Deep Hollow', goals: [{ txt: 'Lay 2 spirits to rest in the Deep Hollow', n: 2, val: () => Story.cnt('cave') }, { txt: 'Photograph the Stag Carving', n: 1, val: () => Story.save.clues.carving ? 1 : 0 }],
+      done: { t: 'Edric’s Stag', text: 'A white stag, with a circle of light between its antlers. Edric drew it for me when we were children and I told him it was only a story. He saw it, Ilse. It comes when every secret is found and the valley is quiet. It will be at the pond, where the road begins. Ride one more time and look.' } },
+    { t: 'The White Stag', goals: [{ txt: 'Lay the White Stag to rest', n: 1, val: () => Story.save.album.whitestag ? 1 : 0 }],
+      done: { t: 'Quiet', text: 'The lamp in the window has gone out. At last. Fifty years, and it only wanted to be seen. Thank you, Keeper. The valley is quiet now. Ride whenever you like. They will be here, and they are not afraid.' } },
+  ],
+  load() { try { const s = JSON.parse(localStorage.getItem(this.KEY) || 'null'); if (s) this.save = Object.assign(this.save, s); } catch (_) {} },
+  store() { try { localStorage.setItem(this.KEY, JSON.stringify(this.save)); } catch (_) {} },
+  cnt(site) { return Object.values(this.save.album).filter((e) => e.site === site && !e.clue).length; },
+  total() { return Object.values(this.save.album).filter((e) => !e.clue).length; },
+  stagOpen() { return !!(this.save.clues.lamp && this.save.clues.stone && this.save.clues.carving); },
+  done() { return Math.min(this.save.ch, this.CH.length); },
+  init() {
+    this.load();
+    const st = document.createElement('style');
+    st.textContent = `
+      #glq { position: absolute; left: 24px; top: 92px; max-width: 330px; font-size: 16px; line-height: 1.5; text-shadow: 0 1px 8px #000; }
+      #glq h4 { margin: 0 0 3px; font-family: Cinzel, serif; font-weight: 500; font-size: 12px; letter-spacing: .24em; color: #e8c47a; } #glq div { opacity: .88; } #glq .ok { color: #a8ffc8; opacity: 1; }
+      #glletter { position: fixed; left: 50%; top: 13%; transform: translate(-50%, -14px); width: min(520px, 86vw); padding: 22px 28px 20px; background: #efe3c6; color: #2b2217; box-shadow: 0 14px 44px rgba(0,0,0,.6); opacity: 0; transition: opacity .8s, transform .8s; pointer-events: none; z-index: 21; font-size: 19px; line-height: 1.5; }
+      #glletter.show { opacity: 1; transform: translate(-50%, 0); } #glletter h3 { margin: 0 0 6px; font-family: Cinzel, serif; font-weight: 500; letter-spacing: .16em; font-size: 17px; color: #7a4f12; } #glletter .fr { margin-top: 10px; text-align: right; font-style: italic; font-size: 16px; opacity: .75; }
+      #glindex { position: fixed; inset: 0; z-index: 27; display: none; flex-direction: column; align-items: center; background: radial-gradient(ellipse at 50% 20%, #232a2e, #0b0e10 85%); overflow: auto; padding: 24px 16px 40px; box-sizing: border-box; }
+      #glindex h2 { margin: 0; font-family: Cinzel, serif; font-weight: 500; letter-spacing: .3em; font-size: 24px; color: #bff7ff; } #glindex .sub { opacity: .7; margin: 4px 0 16px; } #glindex h5 { margin: 22px 0 8px; font-family: Cinzel, serif; font-weight: 500; letter-spacing: .26em; font-size: 13px; color: #e8c47a; width: 100%; max-width: 1000px; }
+      .glg { display: flex; flex-wrap: wrap; gap: 12px; max-width: 1000px; width: 100%; } .glx { width: 150px; padding: 6px 6px 8px; background: rgba(20,26,30,.8); border: 1px solid var(--tc, #456); cursor: pointer; text-align: center; font-size: 15px; } .glx:hover { background: rgba(40,52,60,.9); }
+      .glx .im { height: 100px; display: flex; align-items: center; justify-content: center; background: #0a0d0f; overflow: hidden; font-size: 38px; color: #34424a; } .glx .im img { width: 100%; height: 100%; object-fit: cover; } .glx b { display: block; margin-top: 5px; font-weight: 500; } .glx small { display: block; opacity: .6; letter-spacing: .1em; color: var(--tc); }
+      #gldet { max-width: 1000px; width: 100%; min-height: 150px; display: flex; gap: 18px; align-items: center; background: rgba(20,26,30,.7); border: 1px solid rgba(191,247,255,.25); padding: 14px; box-sizing: border-box; margin-bottom: 6px; } #gldet img { width: 200px; border: 4px solid #efe6d2; } #gldet h3 { margin: 0; font-family: Cinzel, serif; font-weight: 500; letter-spacing: .12em; } #gldet i { opacity: .85; }
+      #glindex button { margin-top: 24px; padding: 12px 36px; font-family: Cinzel, serif; font-size: 16px; letter-spacing: .24em; color: #1a1208; background: linear-gradient(180deg, #f3d791, #c99a45); border: 0; border-radius: 3px; cursor: pointer; }
+      .jl { max-width: 1000px; width: 100%; background: rgba(239,227,198,.07); border-left: 3px solid #e8c47a; padding: 10px 16px; margin: 8px 0; } .jl b { font-family: Cinzel, serif; font-weight: 500; letter-spacing: .1em; color: #e8c47a; }
+    `;
+    document.head.appendChild(st);
+    const q = document.createElement('div'); q.id = 'glq'; $('wf').appendChild(q); this.q = q;
+    const l = document.createElement('div'); l.id = 'glletter'; document.body.appendChild(l); this.letter = l;
+    const ix = document.createElement('div'); ix.id = 'glindex'; document.body.appendChild(ix); this.ix = ix;
+    ix.addEventListener('click', (e) => { const x = e.target.closest('.glx'); if (x) this.detail(x.dataset.id); if (e.target.id === 'glxclose') this.close(); });
+    addEventListener('keydown', (e) => { if (!started || (Snap.results && !this.open)) return; if (e.code === 'KeyJ' && !e.repeat) this.open ? this.close() : this.show(); if (e.code === 'Escape' && this.open) this.close(); });
+    this.hud();
+  },
+  // chapter state shown top-left
+  hud() {
+    const c = this.CH[this.save.ch];
+    if (!c) { this.q.innerHTML = '<h4>THE VALLEY IS QUIET</h4><div>Every secret is found. Ride whenever you like.</div>'; return; }
+    this.q.innerHTML = `<h4>CHAPTER ${this.save.ch + 1} · ${c.t.toUpperCase()}</h4>` + c.goals.map((g) => { const v = Math.min(g.n, g.val()); return `<div class="${v >= g.n ? 'ok' : ''}">${v >= g.n ? '✓' : '·'} ${g.txt}${g.n > 1 ? ` (${v}/${g.n})` : ''}</div>`; }).join('');
+  },
+  letterCard(L, secs = 16) { this.letter.innerHTML = `<h3>${L.t.toUpperCase()}</h3>${L.text}<div class="fr">— ${L.from || 'Ilse'}</div>`; this.letter.classList.add('show'); clearTimeout(this._lt); this._lt = setTimeout(() => this.letter.classList.remove('show'), secs * 1000); },
+  onRide() {
+    this.save.rides++; this.store();
+    if (!this.save.letters.includes(-1)) { this.save.letters.push(-1); this.store(); this.letterCard(this.INTRO, 20); } else { const c = this.CH[this.save.ch]; if (c) this.letterCard({ t: 'Chapter ' + (this.save.ch + 1) + ': ' + c.t, text: c.goals.map((g) => '• ' + g.txt).join('<br>'), from: 'the lens' }, 7); }
+    this.hud();
+  },
+  record(r) {
+    const A = this.save.album, id = r.isClue ? r.key.slice(5) : r.gid || r.key;
+    if (r.isClue) { if (!this.save.clues[id]) { this.save.clues[id] = true; A['clue:' + id] = { id, clue: 1, name: r.name, site: r.site, img: r.img, epi: r.epi, pts: r.pts, stars: 3 }; } }
+    else { const old = A[id]; if (!old || r.pts > old.pts) A[id] = { id, name: r.name, site: r.site, tier: r.tier, pts: r.pts, stars: r.stars, img: r.img, epi: r.epi, note: r.note }; }
+    this.store(); this.check();
+  },
+  check() {
+    let adv = false;
+    while (this.save.ch < this.CH.length && this.CH[this.save.ch].goals.every((g) => g.val() >= g.n)) { const c = this.CH[this.save.ch]; this.save.ch++; this.save.letters.push(this.save.ch - 1); adv = true; this.store(); setTimeout(() => { Audio_.ctx && Audio_.victory && Audio_.victory(); this.letterCard(c.done, 24); }, 2600); }
+    this.hud(); return adv;
+  },
+  // ---- the Index
+  show() {
+    this.open = true; Snap.paused = true; if (document.pointerLockElement) document.exitPointerLock(); document.body.classList.add('calmpanel');
+    const A = this.save.album, tot = Ghost.CASTDEF.length, have = this.total();
+    const card = (id, e, def) => { const t = def.tier != null ? Ghost.TIERS[def.tier] : { n: 'Clue', c: '#ffe9a8' }; return `<div class="glx" data-id="${id}" style="--tc:${t.c}"><div class="im">${e ? `<img src="${e.img}">` : '?'}</div><b>${e ? e.name : (def.stag ? '???' : '? ? ?')}</b><small>${t.n.toUpperCase()}</small></div>`; };
+    const sites = ['pond', 'house', 'grave', 'cave'];
+    this.ix.innerHTML = `<h2>THE INDEX</h2><div class="sub">${have} of ${tot} spirits laid to rest · ${Object.keys(this.save.clues).length} of 3 clues · best ride ${(+localStorage.getItem('gl-hi') || 0).toLocaleString()}</div><div id="gldet"><i>Tap a card to read it.</i></div>` +
+      sites.map((s) => `<h5>${Ghost.SITES[s].toUpperCase()}</h5><div class="glg">${Ghost.CASTDEF.filter((d) => d.site === s).map((d) => card(d.id, A[d.id], d)).join('')}${Ghost.CLUES.filter((c) => c.site === s).map((c) => card('clue:' + c.id, A['clue:' + c.id], { tier: null })).join('')}</div>`).join('') +
+      `<h5>KEEPER ILSE'S LETTERS</h5>` + [this.INTRO, ...this.CH.map((c) => c.done)].filter((_, i) => this.save.letters.includes(i - 1)).map((L) => `<div class="jl"><b>${L.t}</b><br>${L.text}</div>`).join('') + `<button id="glxclose">BACK TO THE RIDE</button>`;
+    this.ix.style.display = 'flex';
+  },
+  detail(id) {
+    const e = this.save.album[id], def = Ghost.CASTDEF.find((d) => d.id === id), cl = Ghost.CLUES.find((c) => 'clue:' + c.id === id), el = $('gldet'), t = def ? Ghost.TIERS[def.tier] : null;
+    if (!e) { el.innerHTML = `<div><h3>${def && def.stag ? 'A legend' : 'Not yet seen'}</h3><i>${def && def.stag ? 'Find every clue, then look for it where the road begins.' : 'Found near ' + Ghost.SITES[(def || cl).site] + '. Raise the lens and look.'}</i></div>`; return; }
+    el.innerHTML = `<img src="${e.img}"><div><h3>${e.name}</h3><span style="color:${t ? t.c : '#ffe9a8'}">${t ? t.n : 'Clue'}</span> · ${Ghost.SITES[e.site]} · ${'★'.repeat(e.stars)}${'☆'.repeat(4 - e.stars)} · ${e.pts.toLocaleString()} pts<br><i>“${e.epi || ''}”</i></div>`;
+  },
+  close() { this.open = false; this.ix.style.display = 'none'; document.body.classList.remove('calmpanel'); Snap.paused = false; if (!Snap.results && started) renderer.domElement.requestPointerLock(); },
 };
 
 // ============================================================================
@@ -7260,7 +7599,7 @@ async function boot() {
   setupSleepSpots();
   Challenges.init();
   Combat.init();
-  Loot.load(); Combat.refreshStats(); window.Loot = Loot; window.Modal = Modal; if (!CALM) { Journey.init(); HudX.init(); } Calm.init(); Snap.init();
+  Loot.load(); Combat.refreshStats(); window.Loot = Loot; window.Modal = Modal; if (!CALM) { Journey.init(); HudX.init(); } Calm.init(); Snap.init(); Story.init(); Ghost.init(); Snap.reset();
   window.Sleep_choose = (i) => Sleep.choose(i); window.Sleep_cancel = () => { Sleep.hide(); if (started) renderer.domElement.requestPointerLock(); };
   await (document.fonts ? document.fonts.ready : Promise.resolve());
   Notebook.init();
@@ -7330,7 +7669,7 @@ function loop(now) {
   if (!CALM) Challenges.update(dt);
   if (!CALM) Guide.update();
   if (!CALM) Tutorial.update();
-  Combat.update(dt); Bosses.update(Combat.hitstop > 0 ? dt * 0.12 : dt); if (!CALM) { Journey.update(dt); HudX.update(dt); } Calm.update(dt); Snap.update(dt);
+  Combat.update(dt); Bosses.update(Combat.hitstop > 0 ? dt * 0.12 : dt); if (!CALM) { Journey.update(dt); HudX.update(dt); } Calm.update(dt); Snap.update(dt); Ghost.update(dt); Sites.update(dt);
   updateCampfires(U.time.value);
   motes.visible = !player.inCave && U.night.value > 0.05;
   motes.material.uniforms.shadowMap.value = sun.shadow.map ? sun.shadow.map.texture : null;
@@ -7340,7 +7679,7 @@ function loop(now) {
   Post.dt = dt; Post.render(); if (Snap.pend) Snap.grab();
   if (pendingCapture) { (pendingCapture === 'cookie' ? Notebook.cookie : Notebook.data[pendingCapture]).sketch = captureSketch(); pendingCapture = null; Notebook.refresh(); }
 }
-window.__wd = { Snap, Audio_, Calm, Journey, Bosses, Loot, Modal, Combat, Sparks, regionAt: (x, z) => regionAt(x, z), caveFloorAt, height, POND, HG, Guide, Challenges, buildAnimal, scene: () => scene, Inventory, Satchel, Sleep, Tutorial, INTERACTS, SITES, Discovery, Lantern, DayNight, TEX, RIVER, CAVES, LAKE, MARSH, START, QUALITY, applyQuality, Intro, Adventure, Robin, Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
+window.__wd = { Story, Sites, Ghost, Snap, Audio_, Calm, Journey, Bosses, Loot, Modal, Combat, Sparks, regionAt: (x, z) => regionAt(x, z), caveFloorAt, height, POND, HG, Guide, Challenges, buildAnimal, scene: () => scene, Inventory, Satchel, Sleep, Tutorial, INTERACTS, SITES, Discovery, Lantern, DayNight, TEX, RIVER, CAVES, LAKE, MARSH, START, QUALITY, applyQuality, Intro, Adventure, Robin, Cookie, SecretStone, Cutscene, player, Notebook, ANIMALS, toggleNotebook, camera, SPECIES, keys };
 boot().catch((e) => { $('loadmsg').textContent = 'Error: ' + e.message; console.error(e); });
 
 </script>
