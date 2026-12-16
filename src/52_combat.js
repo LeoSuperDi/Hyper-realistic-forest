@@ -122,6 +122,7 @@ const Combat = {
     `; document.head.appendChild(st); const hb = document.createElement('div'); hb.id = 'hotbar'; $('hud').appendChild(hb); this.hb = hb;
     this.itemCd = 0; this.tonicT = 0;
     addEventListener('keydown', (e) => {
+      if (typeof CALM !== 'undefined' && CALM) return;
       if (!/^Digit[1-6]$/.test(e.code) || Satchel.open || Sleep.open || Modal.open || player.notebook || !started || this.dead) return;
       const n = +e.code.slice(5), g = Loot.gear, say = (it, d) => toast(it ? `<span style="color:${RARITY[it.tier].c}">${it.name}</span> — ${Loot.describe(it)}` : `<i>${d}</i>`, 2600);
       if (n === 1) say(g.weapon, 'Just a rusty blade. Bosses drop better.'); else if (n === 2) say(g.armor, 'No armor yet.'); else if (n === 3) say(g.charm, 'No charm yet. Charms raise your luck.');
