@@ -193,7 +193,7 @@ const DayNight = {
 };
 
 // ---------------------------------------------------------------- materials
-function windPatch(mat, { flutter = 0, sway = 1, translucent = false, grassy = false } = {}) {
+function windPatch(mat, { flutter = 0, sway = 1, translucent = false, grassy = false, cover = false } = {}) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = U.time;
     sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -209,8 +209,16 @@ function windPatch(mat, { flutter = 0, sway = 1, translucent = false, grassy = f
         transformed.x += sw; transformed.z += sw * 0.6;
         transformed += objectNormal * sin(uTime * 5.0 + position.x * 3.1 + position.z * 2.7 + position.y * 1.7 + ip.x) * ${(0.04 * flutter).toFixed(4)} * gust;
       }`);
+    if (cover) {
+      // true alpha-to-coverage: texture alpha (mip-averaged at range) becomes MSAA coverage, so distant foliage thins
+      // smoothly instead of flipping between solid and gone around a hard threshold (the crunchy stipple)
+      sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', 'diffuseColor.a = smoothstep(0.12, 0.7, diffuseColor.a); if (diffuseColor.a < 0.03) discard;');
+    }
     if (translucent) {
       sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
+      // leaf cards are thin double-sided sheets: push the shadow lookup out along the (crown) normal
+      // so they don't shadow themselves in blocky acne patterns
+      sh.vertexShader = sh.vertexShader.replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replace(/shadowWorldNormal \* (\w+)\[ i \]\.shadowNormalBias/g, 'shadowWorldNormal * ($1[ i ].shadowNormalBias + 0.14)'));
       sh.vertexShader = 'varying vec3 vIP;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
           vIP = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
@@ -233,17 +241,24 @@ function windPatch(mat, { flutter = 0, sway = 1, translucent = false, grassy = f
       }`);
     }
   };
-  mat.customProgramCacheKey = () => `wind${flutter}${sway}${translucent}${grassy}`;
+  mat.customProgramCacheKey = () => `wind${flutter}${sway}${translucent}${grassy}${cover}`;
   return mat;
 }
 
 const MATS = {};
 function makeMaterials(tex) {
-  // waxy leaves with real surface relief (cupping, midrib, veins) instead of flat paper
-  const leafN = tex.atlas.userData.normal, ns = new THREE.Vector2(1.6, 1.6);
-  MATS.leaves = windPatch(new THREE.MeshStandardMaterial({ map: tex.atlas, normalMap: leafN, normalScale: ns, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true, roughness: 0.5, alphaToCoverage: true }), { flutter: 1, translucent: true });
-  MATS.leavesLow = windPatch(new THREE.MeshStandardMaterial({ map: tex.atlas, normalMap: leafN, normalScale: ns, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true, roughness: 0.55, alphaToCoverage: true }), { flutter: 0, translucent: true });
-  MATS.fern = windPatch(new THREE.MeshStandardMaterial({ map: tex.atlas, normalMap: leafN, normalScale: ns, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true, roughness: 0.45, alphaToCoverage: true }), { flutter: 0.4, sway: 0, translucent: true });
+  // leaves: no per-texel normal map (its high-frequency veins sparkled and crawled under MSAA/post and
+  // cost a texture fetch); the smooth crown normals give a soft painterly shading instead
+  const leafMat = (rough, o) => windPatch(new THREE.MeshStandardMaterial({ map: tex.atlas, side: THREE.DoubleSide, vertexColors: true, roughness: rough, alphaToCoverage: true }), Object.assign({ cover: true }, o));
+  MATS.leaves = leafMat(0.62, { flutter: 1, translucent: true });
+  MATS.leavesLow = leafMat(0.65, { flutter: 0, translucent: true });
+  MATS.fern = leafMat(0.55, { flutter: 0.4, sway: 0, translucent: true });
+  // shadow caster for foliage: sample the atlas a couple of mips blurrier so leaf shadows are soft clumps,
+  // not a texel-scale stipple (the shadow map is ~7cm/texel, far coarser than the leaf detail)
+  const leafDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex.atlas, alphaTest: 0.4 });
+  leafDepth.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', 'vec4 sampledDiffuseColor = texture2D( map, vMapUv, 2.5 ); diffuseColor *= sampledDiffuseColor;'); };
+  leafDepth.customProgramCacheKey = () => 'leafdepth';
+  MATS.leaves.userData.depth = MATS.leavesLow.userData.depth = MATS.fern.userData.depth = leafDepth;
   MATS.oak = windPatch(new THREE.MeshStandardMaterial({ map: tex.oak.map, normalMap: tex.oak.normalMap, normalScale: new THREE.Vector2(1.4, 1.4), roughness: 0.95, vertexColors: true }));
   MATS.birch = windPatch(new THREE.MeshStandardMaterial({ map: tex.birch.map, normalMap: tex.birch.normalMap, roughness: 0.8, vertexColors: true }));
   MATS.pine = windPatch(new THREE.MeshStandardMaterial({ map: tex.pine.map, normalMap: tex.pine.normalMap, normalScale: new THREE.Vector2(1.5, 1.5), roughness: 0.95, vertexColors: true }));
@@ -482,6 +497,7 @@ class Field {
       L.meshes = L.parts.map(([g, mat, cast]) => {
         const im = new THREE.InstancedMesh(g, mat, Math.max(1, this.n));
         im.count = 0; im.frustumCulled = false; im.castShadow = !!cast; im.receiveShadow = true; im.matrixAutoUpdate = false;
+        if (cast && mat.userData.depth) im.customDepthMaterial = mat.userData.depth;
         im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         scene.add(im); return im;
       });
@@ -696,9 +712,10 @@ function populate(tex) {
   for (let k = 0; k < 14; k++) {
     const r = mulberry32(k + 300), x = (r() - 0.5) * 0.8, z = (r() - 0.5) * 0.8, h = 1.2 + r() * 0.8;
     const tip = new V3(x + (r() - 0.5) * 0.15, h, z + (r() - 0.5) * 0.15);
-    addTube(reed, [new V3(x, 0, z), new V3(x, h * 0.6, z), tip], [0.008, 0.006, 0.004], 4, 1, 1, null, () => [0.32, 0.4, 0.16], false);
+    const gr = (y, k) => { const t = clamp(y / h, 0, 1), v = 0.85 + 0.3 * r(); return [lerp(0.14, 0.3, t) * v * k, lerp(0.21, 0.4, t) * v * k, lerp(0.07, 0.14, t) * v * k]; };
+    addTube(reed, [new V3(x, 0, z), new V3(x, h * 0.6, z), tip], [0.008, 0.006, 0.004], 4, 1, 1, null, (p) => gr(p.y, 1), false);
     if (k % 2 === 0) addTube(reed, [tip.clone().add(new V3(0, -0.28, 0)), tip.clone().add(new V3(0, -0.06, 0))], [0.022, 0.022], 6, 1, 1, null, () => [0.27, 0.16, 0.08], true);
-    else { const d = new V3(r() - 0.5, 1.6, r() - 0.5).normalize(); addCard(reed, new V3(x, 0, z), new V3(d.z, 0, -d.x).normalize(), d, 0.03, h * 0.9, [0.5, 0.5, 0.5, 0.5], 0.4, 3, null, [0.3, 0.42, 0.14]); }
+    else { const d = new V3(r() - 0.5, 1.6, r() - 0.5).normalize(); addCard(reed, new V3(x, 0, z), new V3(d.z, 0, -d.x).normalize(), d, 0.045, h * 0.9, [0.5, 0.5, 0.5, 0.5], 0.4, 3, null, (p) => gr(p.y, 0.95)); }
   }
   const rg = reed.build();
   const reedF = new Field([{ parts: [[rg, windPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), { sway: 3 }), false]], dist: 140 }], 1.5);
